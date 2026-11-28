@@ -366,7 +366,9 @@ async function loadResume() {
     resumeSrv.value = m
   } catch { /* нет журнала — просто без «с места» */ }
 }
-watch(() => props.id, loadResume, { immediate: true })
+// «С места» нужно только на странице курса. Пока открыт урок (или адрес #/path?…&l=… — обновление страницы внутри упражнения) оно закрыто уроком,
+// а сам урок восстанавливается по адресу, так что сервер не просим; вышли из урока — читаем заново: место, где оборвались, только что изменилось.
+watch([() => props.id, () => !!open.value || !!route.query.l], ([, inLesson]) => { if (!inLesson) loadResume() }, { immediate: true })
 const stepName = (s) => String(s?.text || stepWord(s) || exName(s) || '').replace(/\s+/g, ' ').trim().slice(0, 80)
 function resumeOf(x, u) {
   if (props.of || u?.rs === 'off' || !ready(x) || x.type === 'checkpoint' || x.virtual) return null          // 26.11.2026: и у пройденного — проходил заново и вышел на середине
