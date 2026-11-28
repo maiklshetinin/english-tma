@@ -4,7 +4,7 @@
 // Строка: когда ответил, упражнение и вопрос, курс и урок, результат (балл ИИ, ✓ / ✗ или «без оценки»), сколько пробыл.
 // Преподаватель (и разработчик) может очистить журнал — прогресс курса и словарь при этом не меняются.
 // Данные — GET /progress/log (server/learn.ts → lessonLogs); пишет просмотр курса по ходу урока (utils/runlog.js). Без сервера — этот браузер.
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { apiRequest, isDemo, API, fb } from '../firebase'
 import { readLocal, removeLocal, saveLocal, isDone, dur, durExact, exList, exDays, exWord } from '../utils/runlog'
 import { useAuthStore } from '../stores/auth'
@@ -28,10 +28,8 @@ async function load(quiet = false) {
   } catch (e) { if (n === reqN && !quiet) err.value = e.message } finally { if (n === reqN) loading.value = false }
 }
 watch(() => props.studentId, () => load(), { immediate: true })
-// ученик сейчас в уроке — журнал тихо подтягивается раз в 10 с (заход пишется пачкой раз в несколько секунд)
-let poll = null
-onMounted(() => { poll = setInterval(() => { if (document.visibilityState === 'visible' && !loading.value) load(true) }, 10_000) })
-onUnmounted(() => clearInterval(poll))
+// 28.11.2026: журнал читается один раз — при открытии. Раньше подтягивался раз в 10 с (запрос /progress/log и чтение журнала на сервере круглые сутки);
+// свежее — открыть журнал заново.
 
 const auth = useAuthStore()
 const canDel = computed(() => auth.role === 'teacher')
