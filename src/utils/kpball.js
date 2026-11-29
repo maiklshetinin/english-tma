@@ -249,16 +249,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
   function deliver() {
     clearTimeout(pendTm); if (!pend) return
     const got = pend, h = heard.trim(); pend = null; if (flow) { heard = ''; turnDone = false }          // поток: следующий отрезок — заново
-    let ok = got, bad = []
-    if (fresh) {          // «· текст» (шаг 3): Live пишет польский кириллицей — сверяем не буквы, а число слов: «услышала» 8 слов, а микрофон распознал 0–2 — выдумка
-      const hw = h ? h.split(/\s+/).filter(Boolean).length : 0; ok = []; bad = []
-      for (const x of got) { const sw = String(x.said || x.ref).split(/\s+/).filter(Boolean).length; ((h ? hw >= Math.max(2, Math.ceil(sw * 0.4)) : lastVoice >= 1500) ? ok : bad).push(x) }
-      if (bad.length) { cuts += bad.length; n.cut = cuts; lg('cut', `отсечено ${bad.length}: в расшифровке ${hw} сл., голоса ${(lastVoice / 1000).toFixed(1).replace('.', ',')} с — модель выдумала · ` + bad.map((x) => x.said || x.ref).join(' | ')); if (!ok.length) n.cover = { st: 'on', txt: 'не расслышал — скажите ещё раз' } }
-    } else if (h) {
-      const hs = new Set(stems(h)); ok = []; bad = []
-      for (const x of got) { const ss = stems(x.said || x.ref); (ss.length && ss.filter((v) => hs.has(v)).length / ss.length >= 0.5 ? ok : bad).push(x) }
-      if (bad.length) { cuts += bad.length; n.cut = cuts; lg('cut', `отсечено ${bad.length}: в услышанном этого нет · ` + bad.map((x) => x.said || x.ref).join(' | ')) }
-    } else if (got.length) lg('app', 'расшифровки реплики нет — проверить нечем, засчитано как прислала модель')
+    const ok = got, bad = []          // 29.11.2026: фильтры отсева (по расшифровке, по голосу) убраны — всё, что прислала модель, засчитываем
     if (n.lv?.last) n.lv.last.n = ok.length
     onCover?.(ok, { heard: h, bad })
   }
@@ -291,12 +282,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
           voiceMs = lvs.reduce((m, [v, d]) => m + (v > thr ? d : 0), 0); lastVoice = voiceMs
           lg('app', `за реплику голоса ${(voiceMs / 1000).toFixed(1).replace('.', ',')} с · шум ${Math.round(floor * 100)} % · порог ${Math.round(thr * 100)} % · пик ${Math.round(lvMax * 100)} %`)
         }
-        if (fresh && voiceMs < QUIET_MS) {          // тишина — «сверяй» не отправляем
-          if (perTurn) { talking = false; hearH = null; L.ph = ''; lg('app', `тишина: голоса ${(voiceMs / 1000).toFixed(1).replace('.', ',')} с — модель не спрашивали`); n.cover = { st: 'on', txt: 'ничего не услышал — скажите ещё раз' }; drop('тишина'); return }
-          talking = false; hearH = null; L.ph = ''; mute = true; answered = false; loops = 0; sess.talkEnd()          // реплику закрываем (иначе Live ждёт её конца), но ответ на неё не засчитаем
-          lg('app', `тишина: голоса ${(voiceMs / 1000).toFixed(1).replace('.', ',')} с — ответ модели на эту реплику не засчитаем`)
-          n.cover = { st: 'on', txt: 'ничего не услышал — скажите ещё раз' }; return
-        }
+        // 29.11.2026: проверка «тишина — модель не спрашиваем» убрана: реплика всегда уходит модели, что бы ни показала громкость
         talking = false; answered = false; loops = 0; sess.talkEnd(); lg('mic', 'микрофон выключен — Live сверяет всё сказанное'); wait = true; think(); n.cover = { st: 'busy', txt: 'сверяет речь' }
         clearTimeout(waitTm); waitTm = setTimeout(() => endWait('нет ответа за 12 с'), 12_000)          // ответа нет 12 с — не держим
         return
@@ -331,8 +317,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
           if (flow && (talking || Date.now() < finalUntil)) {          // поток: конец отрезка — сколько в нём было голоса; тишина/шум — что прислала модель, отсекаем
             const v = voiceOf(); lastVoice = v.ms; lvs = []; lvMax = 0
             lg('app', `отрезок: голоса ${fmtS(v.ms)} с · шум ${Math.round(v.floor * 100)} % · порог ${Math.round(v.thr * 100)} %`)
-            if (pend && v.ms < QUIET_MS) { cuts += pend.length; n.cut = cuts; lg('cut', `отсечено ${pend.length}: в отрезке тишина — модель выдумала · ` + pend.map((x) => x.said || x.ref).join(' | ')); pend = null; heard = '' }
-            else if (!pend) setTimeout(() => { if (!pend) heard = '' }, 700)
+            if (!pend) setTimeout(() => { if (!pend) heard = '' }, 700)
           }
           if (mute && !talking) mute = false; if ((guard || fresh) && pend && !turnDone) { turnDone = true;          /* 26.11.2026: только первый конец хода — повторные «ход окончен» (модель гоняет по кругу) откладывали засчитывание на секунды */ later(heard ? 600 : 1500) } if (!(fresh && loops)) lg('turn', 'модель закончила ход · ' + ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' с'); hearH?.turn?.(); if (L.ph === 'think') L.ph = talking ? 'rec' : ''; if (wait) endWait(); onTurn?.() },
         text: (role, t) => { if (role === 'me') { if (guard || fresh) { heard += t; if (pend && turnDone) later(600) } lg('heard', t, true); hearH?.text?.(t) } else lg('said', t, true) },          // said — модель заговорила вместо функции (не должна)
@@ -341,19 +326,11 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
           const sec = ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' с'
           // одна сессия (26.11.2026): на реплику — ОДИН ответ модели. Повторы без новой реплики (модель гоняет nothing / cover по кругу) —
           // молча гасим: ответ функции с SILENT, в журнал — одна строка
-          if (flow && !(talking || Date.now() < finalUntil)) { if (!loops++) lg('app', 'модель прислала, когда микрофон выключен — не засчитываем, дальше молча'); return { $silent: true, ok: true } }          // поток: принимаем только пока говорит (и ответ на последний отрезок)
-          if (fresh && !flow) { if (answered || talking) { if (!loops++) lg('app', talking ? 'модель ответила, пока микрофон включён (хвост прошлой реплики) — не засчитываем' : 'модель повторяет ответ без новой реплики — не засчитываем, дальше молча'); return { $silent: true, ok: true } } answered = true }          // 26.11.2026: ответ принимаем только ПОСЛЕ выключения микрофона — запоздалый повтор прошлой реплики съедал ответ на новую
           if (name === 'cover') {
             lg('cover', JSON.stringify(args).slice(0, 400) + ' · ' + sec, false, JSON.stringify(args, null, 1))
             const got = (Array.isArray(args?.found) ? args.found : []).map((x) => ({ ref: String(x?.ref ?? '').trim(), said: String(x?.said ?? '').trim(), fix: String(x?.fix ?? '').trim() })).filter((x) => x.ref)
             n.cover = { st: 'on', txt: (got.length ? `найдено ${got.length}` : 'нового нет') + ` · ${sec}` }
             if (L.ph === 'think') L.last = { n: got.length, ms: Date.now() - L.at }
-            if (guard && got.length && !(talking || wait || Date.now() < hearUntil)) {          // вне окна реплики — модель сама, без речи
-              cuts += got.length; n.cut = cuts; lg('cut', `отсечено ${got.length}: микрофон не нажимали — модель прислала сама · ` + got.map((x) => x.ref).join(' | '))
-              return { ok: true }
-            }
-            if (guard) { if (!(talking || wait || Date.now() < hearUntil)) return { ok: true }; if (got.length || !pend) { pend = [...(pend ?? []), ...got]; later(3000) } return { ok: true } }          // пустой вне окна — модель гоняет по кругу, молча          // ждём конец хода и расшифровку
-            if (fresh && mute) { if (got.length) { cuts += got.length; n.cut = cuts; lg('cut', `отсечено ${got.length}: реплика была тишиной — модель выдумала · ` + got.map((x) => x.said || x.ref).join(' | ')) } return { $silent: true, ok: true } }
             if (fresh) { if (got.length) { pend = [...(pend ?? []), ...got]; later(3000) } return { $silent: true, ok: true } }          // ждём конец хода и расшифровку — потом deliver() сверит
             onCover?.(got); return { ok: true }
           }
