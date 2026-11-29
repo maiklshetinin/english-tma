@@ -607,6 +607,7 @@ function jsApply() {
 .kqw { position: relative; flex: 1; min-width: 0; display: flex; align-items: center }
 .kq:has(.kqtx) { min-height: 0 }          /* 26.11.2026: без пустоты под вопросом — ниже сразу эталон / список */
 .kqw.kqtx { align-items: stretch; border-radius: 10px; background: #f2dab5 } .kqw.kqtx .kqt { background: transparent }
+.kqw.kqtx .krb.kx { align-self: center; margin: 0 6px 0 2px }          /* 29.11.2026: вопрос в 2 строки — «Эталон» по центру плашки и с отступом справа, а не прилипшим к верхнему углу */
 .kqg { flex: none; display: flex; align-items: center; gap: 6px; margin: 6px 0; padding: 0 12px; border-left: 1px solid rgba(123, 66, 36, .18) }
 .kqg svg { width: 34px; height: 19px; overflow: visible } .kqg .tr { fill: none; stroke: rgba(0, 0, 0, .1); stroke-width: 13; stroke-linecap: round }
 .kqg .fl { fill: none; stroke: #ff9600; stroke-width: 13; stroke-linecap: round } .kqg.ok .fl { stroke: #58cc02 } .kqg.low .fl { stroke: #ff4b4b }
