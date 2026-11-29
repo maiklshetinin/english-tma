@@ -213,7 +213,9 @@ const panelW = ref((() => { try { return +localStorage.getItem(PW) || 560 } catc
 const LESSON_MIN = 320, PANEL_MIN = 240, SPL = 10
 const winW = ref(window.innerWidth), winH = ref(window.innerHeight)
 const onWin = () => { winW.value = window.innerWidth; winH.value = window.innerHeight }
-const isSplit = computed(() => !!(open.value && rvChart.value && steps.value.length && !props.of && auth.role === 'teacher' && winW.value >= 900))
+const GRAPHS_MIN_W = 1024          // 29.11.2026: уже окна — «Графики» нет вовсе (кнопки и панели)
+const graphsOk = computed(() => winW.value >= GRAPHS_MIN_W)
+const isSplit = computed(() => !!(open.value && rvChart.value && steps.value.length && !props.of && auth.role === 'teacher' && graphsOk.value))
 const panelNow = computed(() => Math.round(Math.max(PANEL_MIN, Math.min(winW.value - SPL - LESSON_MIN, panelW.value))))      // окно сузили — панель уступает уроку
 const lessonW = computed(() => winW.value - SPL - panelNow.value)
 const simMobile = computed(() => isSplit.value && lessonW.value < 1024)
@@ -366,9 +368,7 @@ async function loadResume() {
     resumeSrv.value = m
   } catch { /* нет журнала — просто без «с места» */ }
 }
-// «С места» нужно только на странице курса. Пока открыт урок (или адрес #/path?…&l=… — обновление страницы внутри упражнения) оно закрыто уроком,
-// а сам урок восстанавливается по адресу, так что сервер не просим; вышли из урока — читаем заново: место, где оборвались, только что изменилось.
-watch([() => props.id, () => !!open.value || !!route.query.l], ([, inLesson]) => { if (!inLesson) loadResume() }, { immediate: true })
+watch(() => props.id, loadResume, { immediate: true })
 const stepName = (s) => String(s?.text || stepWord(s) || exName(s) || '').replace(/\s+/g, ' ').trim().slice(0, 80)
 function resumeOf(x, u) {
   if (props.of || u?.rs === 'off' || !ready(x) || x.type === 'checkpoint' || x.virtual) return null          // 26.11.2026: и у пройденного — проходил заново и вышел на середине
@@ -503,10 +503,10 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 
     <!-- открытое задание — во весь экран, как в Busuu -->
     <Teleport to="body">
-      <div v-if="open" class="full" :class="{ split: rvChart && steps.length && !of && auth.role === 'teacher', simm: simMobile }" :style="{ '--pw': panelNow + 'px' }">
+      <div v-if="open" class="full" :class="{ split: rvChart && graphsOk && steps.length && !of && auth.role === 'teacher', simm: simMobile }" :style="{ '--pw': panelNow + 'px' }">
         <div v-if="isSplit && sizeTip" class="szt" :style="{ right: panelNow + 18 + 'px' }">{{ lessonW }} × {{ winH }}</div>
         <!-- преподаватель: график Review сверху урока — сразу видно, куда ушло слово после ответа (как график колоды в сессии) -->
-        <template v-if="steps.length && !of && auth.role === 'teacher'">
+        <template v-if="graphsOk && steps.length && !of && auth.role === 'teacher'">
           <button class="rvt" :class="{ on: rvChart }" title="График слов Review: куда ушло слово после ответа" @click="rvChart = !rvChart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg><span>{{ rvChart ? 'Скрыть графики' : 'Графики' }}</span></button>
           <div v-if="rvChart" class="spl" title="Потяните, чтобы изменить ширину урока — до ширины телефона" @pointerdown="dragSplit" />
           <div v-if="rvChart" class="rvd" :class="{ dark: gDark }">
