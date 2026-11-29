@@ -78,7 +78,7 @@ function rebuild(fresh = []) {          // шар Live: блоки шара = н
 }
 function onLiveFound(list, meta = null) {
   liveChecked.value = true
-  const at = Date.now(), add = list.map((x, k) => ({ ...x, at: at - k }))          // 29.11.2026: дубликаты больше не отбрасываем — всё, что прислала модель, идёт в список
+  const have = new Set(found.value.map((x) => x.ref.toLowerCase())), at = Date.now(), add = list.filter((x) => !have.has(x.ref.toLowerCase())).map((x, k) => ({ ...x, at: at - k }))
   const start = found.value.length; found.value = [...found.value, ...add]
   rebuild(add.map((_, k) => start + k)); liveRes()
   if (tx.value) add.forEach((_, k) => {          // журнал колонкой (25.11.2026): что приложение сделало с куском — сколько слов открыто, что осталось размытым
@@ -86,6 +86,7 @@ function onLiveFound(list, meta = null) {
     const off = it.parts.filter((w) => !w.on).map((w) => w.w)
     ballLog(props.step.id, 'app', it.parts.length ? `открыто ${it.parts.length - off.length} из ${it.parts.length} слов` + (off.length ? ` · не сказано — размыто (в процент не идёт): «${off.join(' ')}»` : ' · всё сказано') : 'кусок не найден в эталоне — не засчитан')
   })
+  if (tx.value && list.length && !add.length) ballLog(props.step.id, 'app', 'повтор — уже засчитано раньше')
   if (tx.value && meta) msgs.value = [...msgs.value, { at, heard: meta.heard || '', idx: add.map((_, k) => start + k), bad: meta.bad || [], rep: list.length - add.length }]
 }
 
