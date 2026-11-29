@@ -345,6 +345,11 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 :global(.lp:has(.kball.v2:not(.idle)) .kpt), :global(.lp:has(.kball.v2:not(.idle)) .kcst) { max-width: 916px; margin-left: auto !important; margin-right: auto !important }
 @media (min-width: 561px) { :global(.lp:has(.kball.tx:not(.idle)) .kpt), :global(.lp:has(.kball.tx:not(.idle)) .kcst) { max-width: 916px; margin-left: auto !important; margin-right: auto !important } }
 :global(.lp:has(.kball.tx) .fb) { min-width: 0; grid-template-columns: minmax(0, 1fr) }          /* 25.11.2026: на телефоне подвал уезжал за правый край (auto-поля в сетке) — ширина подвала только на компьютере */          /* «· текст»: подвал шириной с экран ответа (25.11.2026) */
+/* 29.11.2026: подвал «· текст» компактнее — без линии сверху (сообщения обрываются прямо у карточки), меньше отступы и до края экрана */
+:global(.lp:has(.kball.tx:not(.idle)) .foot:not(.good):not(.bad)) { border-top: 0; padding-top: 6px; padding-bottom: 8px }
+:global(.lp:has(.kball.tx:not(.idle)) .kpt) { padding: 8px 10px }
+:global(.lp:has(.kball.tx:not(.idle)) .kptt), :global(.lp:has(.kball.tx:not(.idle)) .kpdone) { min-height: 42px }
+:global(.lp:has(.kball.tx:not(.idle)) .kcst) { margin-top: 2px }
 /* темы нового вида — на весь экран урока */
 :global(.lp:has(.kball.v2.th-white:not(.idle))), :global(.lp:has(.kball.v2.th-white:not(.idle)) .body), :global(.lp:has(.kball.v2.th-white:not(.idle)) .foot:not(.good):not(.bad)) { background: #f5f6f8 !important }
 :global(.lp:has(.kball.v2.th-sphere:not(.idle))), :global(.lp:has(.kball.v2.th-sphere:not(.idle)) .body), :global(.lp:has(.kball.v2.th-sphere:not(.idle)) .foot:not(.good):not(.bad)) { background: #090b10 !important; color: #f1f5f9 }
@@ -377,7 +382,8 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 .th-sphere .kblvf, .th-space .kblvf { color: #cbd5e1 } .th-sphere .kfx s, .th-space .kfx s { background: rgba(229, 72, 77, .15); color: #fca5a5 } .th-sphere .kfx ins, .th-space .kfx ins { background: rgba(26, 127, 75, .25); color: #86efac }
 .kblvl.no li { background: #fff7f5 }
 /* «· текст» (kpblurtext): карточка эталона под размытием */
-.kball.tx { margin-top: 10px } .kball.tx .kblv { margin-top: 0 }          /* 26.11.2026: под вопросом зазор 10px */
+.kball.tx { margin-top: -4px } .kball.tx .kblv { margin-top: 0 }          /* 29.11.2026: зазор вопрос → эталон = 10px, как эталон → ответ: между детьми .body уже gap 14px (на компьютере 18px, ниже), поэтому отступ отрицательный */
+@media (min-width: 900px) { :global(.lp:not(.embedded):not(.single)) .kball.tx { margin-top: -8px } }
 .kbtx { margin: 0 0 10px; padding: 16px 20px 18px; border-radius: 20px; background: #fff6e8; border: 1px solid #f1dcbc; display: flex; flex-direction: column; gap: 12px }
 .kbtx.shut { padding-bottom: 14px }
 .kbtxh { display: flex; align-items: center; gap: 14px } .kbtxp { font-size: 34px; font-weight: 900; color: #cd8a30; line-height: 1 } .kbtxp.bad { color: #d92d20 }
