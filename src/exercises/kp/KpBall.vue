@@ -346,10 +346,13 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 @media (min-width: 561px) { :global(.lp:has(.kball.tx:not(.idle)) .kpt), :global(.lp:has(.kball.tx:not(.idle)) .kcst) { max-width: 916px; margin-left: auto !important; margin-right: auto !important } }
 :global(.lp:has(.kball.tx) .fb) { min-width: 0; grid-template-columns: minmax(0, 1fr) }          /* 25.11.2026: на телефоне подвал уезжал за правый край (auto-поля в сетке) — ширина подвала только на компьютере */          /* «· текст»: подвал шириной с экран ответа (25.11.2026) */
 /* 29.11.2026: подвал «· текст» компактнее — без линии сверху (сообщения обрываются прямо у карточки), меньше отступы и до края экрана */
-:global(.lp:has(.kball.tx:not(.idle)) .foot:not(.good):not(.bad)) { border-top: 0; padding-top: 6px; padding-bottom: 8px }
+:global(.lp:has(.kball.tx:not(.idle)) .foot:not(.good):not(.bad)) { border-top: 0; padding-top: 6px; padding-bottom: 2px }
 :global(.lp:has(.kball.tx:not(.idle)) .kpt) { padding: 8px 10px }
 :global(.lp:has(.kball.tx:not(.idle)) .kptt), :global(.lp:has(.kball.tx:not(.idle)) .kpdone) { min-height: 42px }
-:global(.lp:has(.kball.tx:not(.idle)) .kcst) { margin-top: 2px }
+:global(.lp:has(.kball.tx:not(.idle)) .kcst) { margin-top: 0; min-height: 24px; gap: 0 14px }
+/* 29.11.2026: строка статуса — как строка состояния VS Code: тонкая (24px), текст 13px; чёрная кнопка «Журнал» убрана — журнал открывается по «журнал ▾» в самой строке */
+:global(.lp:has(.kball.tx:not(.idle)) .kcst :is(.knt, .kntbtn, .knts, .kntlg)) { font-size: 13px }
+:global(.lp:has(.kball.tx:not(.idle)) .kcst .kjlb) { display: none }
 /* темы нового вида — на весь экран урока */
 :global(.lp:has(.kball.v2.th-white:not(.idle))), :global(.lp:has(.kball.v2.th-white:not(.idle)) .body), :global(.lp:has(.kball.v2.th-white:not(.idle)) .foot:not(.good):not(.bad)) { background: #f5f6f8 !important }
 :global(.lp:has(.kball.v2.th-sphere:not(.idle))), :global(.lp:has(.kball.v2.th-sphere:not(.idle)) .body), :global(.lp:has(.kball.v2.th-sphere:not(.idle)) .foot:not(.good):not(.bad)) { background: #090b10 !important; color: #f1f5f9 }
