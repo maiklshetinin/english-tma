@@ -602,7 +602,7 @@ function jsApply() {
 </template>
 
 <style scoped>
-.kq { display: flex; align-items: center; gap: 14px; min-height: 84px }
+.kq { display: flex; align-items: center; gap: 14px; min-height: 84px; flex-shrink: 0 }          /* 29.11.2026: .kq лежит в прокручиваемой flex-колонке .body; при min-height: 0 (ниже) её сжимало, когда контента много, — карточка эталона наезжала на вопрос, а прокрутки не было */
 /* вопрос — как заголовок вопроса в ответах домашки: номер и текст на подложке, звезда наползает слева */
 .kqw { position: relative; flex: 1; min-width: 0; display: flex; align-items: center }
 .kq:has(.kqtx) { min-height: 0 }          /* 26.11.2026: без пустоты под вопросом — ниже сразу эталон / список */
