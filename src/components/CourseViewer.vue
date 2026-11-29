@@ -638,7 +638,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 /* карточка урока перед стартом (как в Busuu) */
 .vrow.peek { margin: 0 -14px; padding-left: 20px; padding-right: 14px; border-radius: 18px; background: color-mix(in srgb, var(--c) 9%, #fff) }
 .vrow.peek::before { left: 59px }
-.pv { position: relative; z-index: 2; flex: 0 0 100%; display: grid; gap: 6px; margin: -14px 0 18px; padding: 18px 20px 20px; border-radius: 18px; background: var(--c); color: #fff; box-shadow: 0 10px 28px color-mix(in srgb, var(--c) 35%, transparent) }
+.pv { position: relative; z-index: 2; flex: 0 0 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: -14px 0 18px; padding: 18px 20px 20px; border-radius: 18px; background: var(--c); color: #fff; box-shadow: 0 10px 28px color-mix(in srgb, var(--c) 35%, transparent) }
 .pv::before { content: ''; position: absolute; left: 30px; top: -9px; border: 10px solid transparent; border-top: 0; border-bottom-color: var(--c) }
 .pth { display: flex; justify-content: space-between; align-items: center; gap: 10px }
 .pth small:first-child { display: flex; align-items: center; gap: 6px } .pth svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
@@ -719,7 +719,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .rpt-t { display: grid; gap: 3px; min-width: 0 } .rpt-t b { font-size: 16px; font-weight: 900 } .rpt-t p { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--hint); line-height: 1.45 }
 .rec { justify-self: start; font-size: 11px; font-weight: 900; color: #fff; background: #6b3fd1; padding: 2px 9px; border-radius: 8px }
 .rpv { margin: -4px 0 12px } .rpv::before { left: 40px }
-.rpl { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px }
+.rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px }
 .rpl li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 13px } .rpl i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8fdcff } .rpl i.screen { background: var(--card) }
 .pv .rpl b { flex: none; max-width: 40%; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rpl span { flex: 1; min-width: 0; opacity: .85; font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rpl em { font-style: normal; font-weight: 900; font-size: 12px; background: rgba(255, 255, 255, .2); padding: 1px 6px; border-radius: 6px }
 .sh { position: relative; flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 30px 24px; text-align: center }
