@@ -211,7 +211,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
           <div class="th"><b>{{ title(active.i) }}</b><span>{{ active.items.length }} {{ word(active.items.length) }}</span></div>
           <slot name="tip" :bin="active" :pinned="pinned === active.i" :max="MAXW">
             <div class="tl">
-              <button v-for="r in active.items.slice(0, pinned === active.i ? 99 : MAXW)" :key="r.id" class="tw" :class="['k-' + r.k, { fresh: r.id === fresh }]" :disabled="pinned !== active.i" @click.stop="emit('pick', r.id)">
+              <button v-for="r in active.items.slice(0, pinned === active.i ? 99 : MAXW)" :key="r.id" class="tw" :class="['k-' + r.k, { fresh: r.id === fresh }]" :title="r.hint || null" :disabled="pinned !== active.i" @click.stop="emit('pick', r.id)">
                 <i class="dot" /><b>{{ r.front }}</b><small>{{ r.back }}</small><span class="cd">{{ r.when }}</span></button>
               <small v-if="pinned !== active.i && active.items.length > MAXW" class="more">и ещё {{ active.items.length - MAXW }}… — нажмите на столбик</small>
             </div>

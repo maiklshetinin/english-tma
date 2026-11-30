@@ -141,7 +141,8 @@ function qnOf(x, u) {
 const GRADED = ['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp'], CK_MAX = 8
 const open = ref(null)                         // открытое во весь экран задание
 // 24.11.2026: урок открыт во весь экран — страница под ним не крутится (иначе справа торчит лишняя полоса прокрутки окна, даже на пустом экране)
-const lockPage = (v) => { document.documentElement.style.overflow = v ? 'hidden' : ''; document.body.style.overflow = v ? 'hidden' : '' }
+// 29.11.2026: пока урок открыт, страница не прокручивается — и пустое место под полосу (html { scrollbar-gutter: stable } в theme.css) не нужно: оно торчало белой полосой справа от урока
+const lockPage = (v) => { document.documentElement.style.overflow = v ? 'hidden' : ''; document.body.style.overflow = v ? 'hidden' : ''; document.documentElement.style.scrollbarGutter = v ? 'auto' : '' }
 watch(open, (v) => lockPage(!!v), { immediate: true })
 const misses = reactive(new Set())             // экраны с ошибкой в открытом сейчас уроке
 const okSteps = (x) => (x.steps ?? []).filter(s => !stepIssue(s))
@@ -298,6 +299,9 @@ function repeatOf(u) {
   return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list, steps: list.slice(0, RV_MAX).map(o => o.st), words: words.size, screens: list.filter(o => o.kind === 'screen').length, next: next === Infinity ? null : next, started }
 }
 const repeats = computed(() => Object.fromEntries(units.value.map(u => [u.id, repeatOf(u)])))
+// 30.11.2026: «сегодня в 18:30» / «завтра в 09:15» — когда подойдёт следующее повторение (дальше — «через N дн»)
+const hhmm = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+const relWhen = (t) => { const d = relDay(t); return d === 'сегодня' || d === 'завтра' ? `${d} в ${hhmm(t)}` : d }
 const relDay = (t) => { if (!t) return ''; const d = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000); return d <= 0 ? 'сегодня' : d === 1 ? 'завтра' : `через ${d} дн` }
 // «Повторить сейчас» — по всему курсу (18.11.2026, как в песочнице «по всему курсу»): одна карточка наверху пути собирает всё,
 // чему пора, со всех глав — вместо блока «Повторяй изученный материал» после каждой главы. Сначала ошибки и самое забытое.
@@ -319,7 +323,7 @@ const ckMap = computed(() => units.value.filter(u => u.tasks.some(t => t.type ==
   lessons: u.tasks.filter(t => t.type !== 'checkpoint' && INTERACTIVE.includes(t.type)).map(t => ({ id: t.id, title: t.title || (T[t.type] ?? T.lesson).t, state: state(t), miss: missOf(t.id).length, live: open.value?.id === t.id })),
   cks: u.tasks.filter(t => t.type === 'checkpoint').map(c => { const p = ckParts(c); return { id: c.id, title: c.title || 'Чекпоинт', state: state(c), fromErrors: p.fromErrors, own: p.own.length,
     items: p.autoFrom.map(a => ({ id: a.s.id, ex: exName(a.s), w: stepWord(a.s), from: titleOf(a.from) })) } }),
-  rv: (() => { const r = repeats.value[u.id]; return r?.started ? { n: r.steps.length, words: r.words, screens: r.screens, next: r.next ? relDay(r.next) : '', items: r.list.map(o => ({ id: o.st.id, kind: o.kind, ex: exName(o.st), w: o.w, from: o.t.title, pct: o.pct })) } : null })(),
+  rv: (() => { const r = repeats.value[u.id]; return r?.started ? { n: r.steps.length, words: r.words, screens: r.screens, next: r.next ? relWhen(r.next) : '', items: r.list.map(o => ({ id: o.st.id, kind: o.kind, ex: exName(o.st), w: o.w, from: o.t.title, pct: o.pct })) } : null })(),
 })))
 // вкладка панели запоминается на устройстве: после обновления страницы открыта та же, а не первая
 const DOCK_TABS = ['mem', 'curve', 'words', 'ck']
@@ -430,7 +434,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
         <div class="rpt-t">
           <b>Повторить сейчас</b>
           <p v-if="repeatAll.steps.length">Со всего курса — в какой бы главе ни был: {{ repeatAll.words ? repeatAll.words + ' ' + plural(repeatAll.words, 'слово', 'слова', 'слов') : '' }}{{ repeatAll.words && repeatAll.screens ? ' и ' : '' }}{{ repeatAll.screens ? repeatAll.screens + ' ' + plural(repeatAll.screens, 'упражнение', 'упражнения', 'упражнений') : '' }}</p>
-          <p v-else>Повторять пока нечего — всё свежее{{ repeatAll.next ? `, следующее ${relDay(repeatAll.next)}` : '' }}.</p>
+          <p v-else>Повторять пока нечего — всё свежее{{ repeatAll.next ? `, следующее ${relWhen(repeatAll.next)}` : '' }}.</p>
         </div>
         <span v-if="repeatAll.steps.length" class="rpn">{{ repeatAll.list.length }}</span>
       </div>
