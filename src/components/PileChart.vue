@@ -120,7 +120,7 @@ function placeTip() {
   const w = plotw.value, i = activeI.value; if (!w || i == null) return
   const bar = w.querySelectorAll('.bc')[i]?.querySelector('.bn') || w.querySelectorAll('.bc')[i]?.querySelector('.pile'); if (!bar) return
   const wr = w.getBoundingClientRect(), br = bar.getBoundingClientRect()
-  tipPos.value = { bottom: Math.round(wr.bottom - br.top + 8), maxH: Math.max(140, Math.min(300, Math.round(br.top - 16))) }
+  tipPos.value = { bottom: Math.round(wr.bottom - br.top + 8), maxH: Math.max(220, Math.round(br.top - 8)) }
 }
 watch([activeI, () => bins.value.map(b => b.items.length).join()], () => nextTick(placeTip))
 onMounted(() => addEventListener('resize', placeTip)); onUnmounted(() => removeEventListener('resize', placeTip))
@@ -129,7 +129,7 @@ const pin = (i) => { pinned.value = pinned.value === i ? null : i; hover.value =
 const root = ref(null)
 const outside = (e) => { if (pinned.value != null && root.value && !root.value.querySelector('.plotw')?.contains(e.target)) { pinned.value = null; emit('unpin') } }
 onMounted(() => document.addEventListener('pointerdown', outside)); onUnmounted(() => document.removeEventListener('pointerdown', outside))
-const MAXW = 8
+const MAXW = 12
 /** Открыть столбик со словом (снаружи: «слово только что ушло» — показать, куда) */
 function reveal(id) { const b = bins.value.find(x => x.items.some(r => r.id === id)); if (b) { pinned.value = b.i; hover.value = null } }
 defineExpose({ reveal })
@@ -138,7 +138,10 @@ defineExpose({ reveal })
 const phys = new Map()
 let last = null, raf = 0, prevT = 0, stirUntil = 0
 const sweeping = ref(false); let sweepT = 0
-const enter = (i) => { if (performance.now() > stirUntil && hover.value !== i) hover.value = i }
+let leaveT = 0
+const keepTip = () => clearTimeout(leaveT)
+const leaveTip = () => { clearTimeout(leaveT); leaveT = setTimeout(() => { hover.value = null }, 220) }   // не гасим сразу — можно перевести курсор на подсказку
+const enter = (i) => { clearTimeout(leaveT); if (performance.now() > stirUntil && hover.value !== i) hover.value = i }
 const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 function stir(e) {
   if (mode.value === 'tiles') return                  // «плашки» — без веника
@@ -196,7 +199,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
       <slot name="actions" />
     </div>
     <div ref="plotw" class="plotw">
-      <div class="plot" :class="{ sweep: sweeping, tiles: mode === 'tiles' }" :style="{ '--n': bins.length }" @mouseleave="hover = null" @pointermove="stir">
+      <div class="plot" :class="{ sweep: sweeping, tiles: mode === 'tiles' }" :style="{ '--n': bins.length }" @mouseleave="leaveTip" @pointermove="stir">
         <div class="grid"><i /><i /><i /></div>
         <button v-for="b in bins" :key="b.i" class="bc" :class="{ on: activeI === b.i, pin: pinned === b.i, later: b.i === sc.n, hot: b.items.some(r => r.id === fresh) }"
           :aria-label="`${title(b.i)}: ${b.items.length} ${word(b.items.length)}`" @mouseenter="enter(b.i)" @mousemove="enter(b.i)" @click="pin(b.i)">
@@ -207,7 +210,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
       </div>
       <div class="ax" :style="{ '--n': bins.length }"><span v-for="b in bins" :key="b.i" :class="{ now: b.i === 0 }">{{ axis(b.i) }}</span></div>
       <Transition name="tipf">
-        <div v-if="active && active.items.length" class="tip" :class="{ pinned: pinned === active.i }" :style="{ '--x': tipLeft + '%', '--b': tipPos.bottom + 'px', '--mh': tipPos.maxH + 'px' }">
+        <div v-if="active && active.items.length" class="tip" :class="{ pinned: pinned === active.i }" @mouseenter="keepTip" @mouseleave="leaveTip" :style="{ '--x': tipLeft + '%', '--b': tipPos.bottom + 'px', '--mh': tipPos.maxH + 'px' }">
           <div class="th"><b>{{ title(active.i) }}</b><span>{{ active.items.length }} {{ word(active.items.length) }}</span></div>
           <slot name="tip" :bin="active" :pinned="pinned === active.i" :max="MAXW">
             <div class="tl">
@@ -259,17 +262,16 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .ax { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; height: 14px; border-top: 1px solid var(--border); padding-top: 3px }
 .ax span { display: flex; justify-content: center; width: 0; justify-self: center; font-size: 10px; font-weight: 800; color: var(--hint-2); white-space: nowrap } .ax span.now { color: var(--blue) }
 .plotw { position: relative }
-.tip { position: absolute; z-index: 20; bottom: var(--b, 100%); pointer-events: none; left: clamp(min(130px, 50%), var(--x), calc(100% - min(130px, 50%))); transform: translateX(-50%); width: min(260px, 100%); box-sizing: border-box; max-height: var(--mh, 260px); overflow-y: auto;
+.tip { position: absolute; z-index: 20; bottom: var(--b, 100%); pointer-events: auto; left: clamp(min(var(--hw, 200px), 50%), var(--x), calc(100% - min(var(--hw, 200px), 50%))); transform: translateX(-50%); width: max-content; min-width: min(260px, 100%); max-width: min(460px, 100%); box-sizing: border-box; max-height: var(--mh, 400px); overflow-y: auto; overflow-x: hidden;
   display: grid; gap: 4px; padding: 8px 8px 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0, 0, 0, .16) }
-.tip.pinned { pointer-events: auto }
 .tipf-enter-active, .tipf-leave-active { transition: opacity .12s, transform .12s } .tipf-enter-from, .tipf-leave-to { opacity: 0; transform: translate(-50%, -4px) }
-.th { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px 2px; font-size: 13px } .th span { flex: none; font-size: 12px; font-weight: 800; color: var(--hint) }
+.th b { white-space: nowrap } .th { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; white-space: nowrap; padding: 0 4px 2px; font-size: 13px } .th span { flex: none; font-size: 12px; font-weight: 800; color: var(--hint) }
 .tl { display: grid; gap: 1px }
 .tw { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
 .tw:disabled { cursor: default; color: var(--text); opacity: 1 } .tw:not(:disabled):hover { background: var(--surface) }
 .tw .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--hint-2) }
 .tw.k-weak .dot { background: var(--red) } .tw.k-medium .dot { background: var(--orange) } .tw.k-strong .dot { background: var(--green) }
-.tw b { flex: none; max-width: 45%; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tw small { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; color: var(--hint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tw { align-items: flex-start } .tw .dot { margin-top: 6px } .tw b { flex: none; max-width: 55%; font-size: 13px; overflow-wrap: anywhere } .tw small { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; color: var(--hint); overflow-wrap: anywhere; padding-top: 2px } .tw .cd { white-space: nowrap }
 .tw .cd { flex: none; font-size: 12px; font-weight: 800; color: var(--hint); font-variant-numeric: tabular-nums } .tw.k-weak .cd { color: var(--red-d) }
 .tw.fresh { background: #fff3d6; box-shadow: inset 0 0 0 2px var(--orange) } html[data-theme='dark'] .tw.fresh { background: var(--surface) }
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }
