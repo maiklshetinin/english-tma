@@ -29,12 +29,15 @@ const lessons = computed(() => [...new Set(Object.values(props.items).map(x => x
 const pass = (x) => filter.value === 'all' || x.kind === filter.value || (filter.value.startsWith('lesson:') && (x.lesson === filter.value.slice(7) || x.hist.some(h => h.lesson === filter.value.slice(7))))
 const startOf = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
 const rel = (t) => { const d = Math.round((startOf(t) - startOf(now.value)) / DAY); return d <= 0 ? 'сегодня' : d === 1 ? 'завтра' : `через ${d} дн` }
+// 30.11.2026: срок уже прошёл — «пора»; сегодня и завтра — с точным временем («сегодня в 18:30»), дальше — «через N дн»
+const hhmm = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+const whenOf = (t) => { if (t <= now.value) return 'пора'; const r = rel(t); return r === 'сегодня' || r === 'завтра' ? `${r} в ${hhmm(t)}` : r }
 
 const states = computed(() => Object.values(props.items).filter(pass).map(x => ({ x, st: stateOf(x, now.value, props.cfg) })))
 const fresh = computed(() => states.value.filter(r => r.st.isNew).length)
 const rows = computed(() => states.value.filter(r => !r.st.isNew).map(({ x, st }) => ({
   id: x.key, front: x.text, back: x.kind === 'screen' && x.course ? [x.course, x.tr || x.lesson].filter(Boolean).join(' · ') : x.tr, hint: [x.course, x.lesson].filter(Boolean).join(' › '), image: x.image, k: st.failed ? 'weak' : st.level, at: st.due,          // 30.11.2026: у упражнений в подсказке — «курс · урок», чтобы было видно, из какого они курса
-  when: st.failed ? 'ошибка' : `${st.recall}% · ${rel(st.due)}`,
+  when: st.failed ? 'ошибка' : `${st.recall}% · ${whenOf(st.due)}`,
 })))
 const count = computed(() => { const o = { weak: 0, medium: 0, strong: 0 }; for (const r of rows.value) o[r.k]++; return o })
 
