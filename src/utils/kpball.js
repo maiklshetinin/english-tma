@@ -252,7 +252,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
     let ok = got, bad = []
     if (fresh) {          // «· текст» (шаг 3): Live пишет польский кириллицей — сверяем не буквы, а число слов: «услышала» 8 слов, а микрофон распознал 0–2 — выдумка
       const hw = h ? h.split(/\s+/).filter(Boolean).length : 0; ok = []; bad = []
-      for (const x of got) { const sw = String(x.said || x.ref).split(/\s+/).filter(Boolean).length; ((h ? hw >= Math.max(2, Math.ceil(sw * 0.4)) : lastVoice >= 1500) ? ok : bad).push(x) }
+      for (const x of got) { const sw = String(x.said || x.ref).split(/\s+/).filter(Boolean).length; ((h ? (hw >= Math.max(2, Math.ceil(sw * 0.4)) || lastVoice >= 5000) : lastVoice >= 1500) ? ok : bad).push(x) }
       if (bad.length) { cuts += bad.length; n.cut = cuts; lg('cut', `отсечено ${bad.length}: в расшифровке ${hw} сл., голоса ${(lastVoice / 1000).toFixed(1).replace('.', ',')} с — модель выдумала · ` + bad.map((x) => x.said || x.ref).join(' | ')); if (!ok.length) n.cover = { st: 'on', txt: 'не расслышал — скажите ещё раз' } }
     } else if (h) {
       const hs = new Set(stems(h)); ok = []; bad = []
