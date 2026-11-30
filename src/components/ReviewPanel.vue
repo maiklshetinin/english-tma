@@ -1,8 +1,9 @@
 <script setup>
 // Review — как «Your vocabulary» в Busuu: слова и фразы из пройденных уроков, сила каждого (слабое / среднее / сильное).
 // Нажал на строку — история: где встречалось, верно / ошибка, когда повторить. Пока — данные этого браузера (stores/review.ts).
-import { ref, computed, watch } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { review, resetReview, removeReview, toggleFav, recordStep } from '../stores/review'
+import { apiRequest, isDemo, API, fb } from '../firebase'
 import { useAuthStore } from '../stores/auth'
 import { practiceSteps, askable } from '../utils/practice'
 import LessonPlayer from './LessonPlayer.vue'
@@ -64,12 +65,42 @@ const all = computed(() => props.items ?? review.items)
 // 24.11.2026: в «Словаре» две сущности — слова (и фразы) и упражнения: у каждого упражнения своя память и срок повторения (ключ screen:…)
 const isScreen = (x) => x.kind === 'screen'
 const dict = computed(() => { const o = wordsOnly(all.value); for (const [k, x] of Object.entries(all.value)) if (isScreen(x)) o[k] = x; return o }), tags = computed(() => tagsOnly(all.value))
+// 30.11.2026: упражнения, которых больше нет в курсах — курс или урок удалены, либо экран пересоздан (у него другой id). Их память остаётся и висит на графике
+// «сейчас», хотя повторить их нельзя. Ключ экрана — screen:<курс>:<урок>:<экран>; проверяем по курсам с сервера (только преподаватель, только когда сервер есть).
+// Не знаем наверняка (нет сети, ошибка сервера) — не помечаем. Слова и фразы общие для курсов — их не трогаем.
+const screenParts = (k) => { const p = k.split(':'); return p.length >= 4 && p[0] === 'screen' ? { c: p[1], l: p[2], s: p.slice(3).join(':') } : null }
+const courseIdx = reactive({})              // id курса → 'gone' (404) | { id урока: Set id экранов }
+let indexing = false
+async function indexCourses() {
+  if (!canDel.value || indexing || isDemo || !API || !fb) return
+  const ids = [...new Set(Object.values(dict.value).filter(isScreen).map(x => screenParts(x.key)?.c).filter(Boolean))].filter(id => !(id in courseIdx))
+  if (!ids.length) return
+  indexing = true
+  try {
+    await Promise.all(ids.map(async (id) => {
+      try {
+        const r = await apiRequest(`/courses/${encodeURIComponent(id)}`)
+        if (r.status === 404) courseIdx[id] = 'gone'
+        else if (r.ok) { const d = await r.json(); courseIdx[id] = Object.fromEntries((d.items ?? []).map(t => [t.id, new Set((t.steps ?? []).map(st => st.id))])) }
+      } catch { /* сеть — не знаем, не помечаем */ }
+    }))
+  } finally { indexing = false }
+}
+watch(() => Object.keys(dict.value).length, indexCourses, { immediate: true })
+const orphanOf = (x) => {
+  const p = x.kind === 'screen' ? screenParts(x.key) : null, c = p ? courseIdx[p.c] : undefined
+  if (c === undefined) return ''
+  if (c === 'gone') return 'курс удалён'
+  const l = c[p.l]
+  return !l ? 'урок удалён' : l.has(p.s) ? '' : 'экран удалён или пересоздан'
+}
 const sec = ref((() => { try { return localStorage.getItem('tma.review.sec') || 'words' } catch { return 'words' } })())
 watch(sec, (v) => { try { localStorage.setItem('tma.review.sec', v) } catch { /* приватный режим */ } })
-const list = computed(() => { const now = Date.now(), cfg = { ...algo }; return Object.values(dict.value).map(x => { const st = stateOf(x, now, cfg); return { ...x, st, lv: st.level } })
+const list = computed(() => { const now = Date.now(), cfg = { ...algo }; return Object.values(dict.value).map(x => { const st = stateOf(x, now, cfg); return { ...x, st, lv: st.level, orphan: orphanOf(x) } })
   .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })) })
 const count = (lv) => list.value.filter(x => x.lv === lv).length
-const shown = computed(() => list.value.filter(x => filter.value === 'all' || (filter.value === 'fav' ? x.fav : x.kind === filter.value || x.lv === filter.value)))
+const shown = computed(() => list.value.filter(x => filter.value === 'all' || (filter.value === 'fav' ? x.fav : filter.value === 'orphan' ? x.orphan : x.kind === filter.value || x.lv === filter.value)))
+const orphans = computed(() => list.value.filter(x => x.orphan))
 // баночки как в Busuu: высота заливки — доля слов этого уровня; нажал — список только их
 const JARS = [['weak', 'слабых', '#e8413c'], ['medium', 'средних', '#ff9600'], ['strong', 'сильных', '#3aa63a']]
 const favN = computed(() => list.value.filter(x => x.fav).length)
@@ -78,11 +109,18 @@ const toAsk = computed(() => shown.value.filter(askable).sort((a, b) => (a.st.is
 const prSteps = ref(null)
 function practice() { const s = practiceSteps(toAsk.value, Object.values(dict.value)); if (s.length) prSteps.value = s; else showToast('Не из чего составить тренировку — нужно хотя бы два слова с переводом') }
 const onPrAnswer = (a) => recordStep(a.step, a, { lesson: 'Повторение слов', noTags: true })
-const FILTERS = computed(() => [['all', 'Все'], ['fav', '★ Избранное'], ['word', 'Слова'], ['phrase', 'Фразы'], ['screen', 'Упражнения'], ['weak', 'Слабые'], ['medium', 'Средние'], ['strong', 'Сильные']]
-  .map(([k, t]) => ({ k, t: `${t} (${k === 'all' ? list.value.length : k === 'fav' ? favN.value : list.value.filter(x => x.kind === k || x.lv === k).length})` })))
+const FILTERS = computed(() => [['all', 'Все'], ['fav', '★ Избранное'], ['word', 'Слова'], ['phrase', 'Фразы'], ['screen', 'Упражнения'], ['weak', 'Слабые'], ['medium', 'Средние'], ['strong', 'Сильные'], ...(orphans.value.length ? [['orphan', 'Нет в курсах']] : [])]
+  .map(([k, t]) => ({ k, t: `${t} (${k === 'all' ? list.value.length : k === 'fav' ? favN.value : k === 'orphan' ? orphans.value.length : list.value.filter(x => x.kind === k || x.lv === k).length})` })))
 let au = null
 const play = (x) => { if (!x.audio) return; au?.pause(); au = new Audio(props.resolve(x.audio, 'audio')); au.play().catch(() => {}) }
 const when = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+// «Очистить удалённые» — убрать из памяти упражнения, которых больше нет в курсах (слова и остальные упражнения не трогаем)
+async function cleanOrphans() {
+  const keys = orphans.value.map(x => x.key), n = keys.length; if (!n) return
+  if (!(await ask(`Очистить упражнения, которых нет в курсах (${n})?`, { text: 'Курс или урок этих упражнений удалён, либо экран пересоздан, поэтому повторить их уже нельзя, а в графике «сейчас» они остаются. Из словаря уйдёт только это; слова, фразы и остальные упражнения не тронем.', ok: 'Очистить', danger: true }))) return
+  openKey.value = null; filter.value = 'all'
+  if (await dropKeys(keys)) { if (!props.items) showToast(`Убрано: ${n}`) } else showToast('Не удалось убрать на сервере — попробуйте ещё раз', null, 'bad')
+}
 // «Очистить» — с подтверждением; удаляется весь словарь (и на сервере), прохождение курса не меняется
 async function reset() {
   if (!(await ask('Очистить словарь?', { text: 'Все слова и фразы и их сила удалятся — и на сервере, на всех устройствах. Прохождение курса не меняется.', ok: 'Очистить', danger: true }))) return
@@ -139,6 +177,7 @@ async function reset() {
         <select id="rv-filter" v-model="filter"><option v-for="f in FILTERS" :key="f.k" :value="f.k">{{ f.t }}</option></select>
         <span class="sp" />
         <slot name="actions" />          <!-- карточка ученика: «Сбросить прогресс» -->
+        <button v-if="canDel && orphans.length" class="ghost dsh" title="Упражнения, чьих курсов или уроков уже нет: повторить их нельзя, а в графике «сейчас» они остаются" @click="cleanOrphans">Очистить удалённые ({{ orphans.length }})</button>
         <button v-if="canDel && filter !== 'all' && shown.length" class="ghost dsh" :title="'Удалить из словаря всё, что сейчас в списке'" @click="delShown">Удалить показанные ({{ shown.length }})</button>
         <template v-if="!readonly"><button class="ghost" title="Только для проверки алгоритма" @click="reset">Очистить</button>
         <button class="go" :disabled="!toAsk.length" :title="toAsk.length ? `Короткая тренировка: до 10 слов из списка, сначала слабые` : 'В списке нет слов с переводом или звуком'" @click="practice">Повторить эти слова</button></template>
@@ -150,7 +189,7 @@ async function reset() {
         <template v-for="x in shown" :key="x.key">
           <div class="tr" :data-rk="x.key" :class="{ on: openKey === x.key }" role="button" tabindex="0" @click="openKey = openKey === x.key ? null : x.key">
             <span class="pic"><img v-if="x.image && resolve(x.image, 'image')" :src="resolve(x.image, 'image')" alt="" /><i v-else :class="{ ex: x.kind === 'screen' }">{{ x.kind === 'phrase' ? 'Фр' : x.kind === 'screen' ? 'Уп' : 'Сл' }}</i></span>
-            <span class="w"><button v-if="x.audio" class="pl" title="Послушать" @click.stop="play(x)"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg></button><span class="wt">{{ x.text }}<small v-if="x.tr" class="mt">{{ x.tr }}</small></span></span>
+            <span class="w"><button v-if="x.audio" class="pl" title="Послушать" @click.stop="play(x)"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg></button><span class="wt">{{ x.text }}<small v-if="x.orphan" class="orp" :title="'Этого упражнения нет в курсах (' + x.orphan + ')' + (x.course || x.lesson ? ' · было: ' + [x.course, x.lesson].filter(Boolean).join(' → ') : '')">нет в курсах</small><small v-if="x.tr" class="mt">{{ x.tr }}</small></span></span>
             <span class="t">{{ x.tr }}</span>
             <span class="str" :class="x.lv"><i v-for="n in 3" :key="n" :class="{ f: !x.st.isNew && n <= LV[x.lv].n }" />{{ x.st.isNew ? 'Новое' : LV[x.lv].t }}</span>
             <button v-if="!readonly" class="star" :class="{ on: x.fav }" :aria-pressed="!!x.fav" :title="x.fav ? 'Убрать из избранного' : 'В избранное'" @click.stop="toggleFav(x.key)">★</button><span v-else class="star ro" :class="{ on: x.fav }" :title="x.fav ? 'В избранном у ученика' : ''">{{ x.fav ? '★' : '' }}</span>
@@ -210,6 +249,7 @@ h2 { margin: 0; font-size: 24px; font-weight: 900 }
 .w { display: flex; align-items: center; gap: 8px; font-weight: 800; min-width: 0; overflow-wrap: anywhere }
 .pl { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 0; background: #1cb0f6; display: grid; place-items: center; cursor: pointer; padding: 0 }
 .pl svg { width: 13px; height: 13px; fill: #fff }
+.orp { justify-self: start; margin-top: 2px; padding: 1px 7px; border-radius: 6px; background: rgba(217, 45, 32, .12); color: #d92d20; font-size: 10.5px; font-weight: 800; line-height: 1.5 }
 .wt { display: grid; min-width: 0 } .mt { display: none; font-size: 12px; font-weight: 600; color: var(--hint) }          /* перевод под словом — на телефоне, где колонки «Перевод» нет */
 .t { color: var(--hint); font-weight: 600; min-width: 0; overflow-wrap: anywhere }
 .str { display: flex; align-items: flex-end; gap: 2px; font-size: 13px; font-weight: 700 }
