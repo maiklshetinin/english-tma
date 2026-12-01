@@ -217,6 +217,9 @@ onUnmounted(() => recStop(true))
 const vid = ref(null)
 function again() { const v = vid.value; if (v) { v.currentTime = 0; v.play().catch(() => {}) } else if (step.value?.audio) say(step.value.audio) }
 function sendText() { if (st.text.trim()) st.done = true }
+// «Разговор» (1.12.2026): экран без оценки, но сказанное ученик пишет в журнал заходов (Review → «Журнал») — иначе упражнение там не появлялось.
+// Время считается как у любого экрана без оценки — до ухода с него, поэтому took не передаём
+function report(text) { const s = step.value, t = String(text ?? '').trim(); if (!props.track || !s || !t) return; emit('answer', { step: s, ok: null, text: t }) }
 
 // ---- дальше ----
 const later = computed(() => (retry || props.again) && st.done && (['choice', 'order', 'gap', 'odd', 'sort', 'kp'].includes(step.value?.kind) || (step.value?.kind === 'mf' && step.value.mode !== 'info')) && !right.value && !st.ai?.error)          // ошибка → «вернёмся в конце» (без проверки ИИ — не ошибка)
@@ -329,7 +332,7 @@ const fbState = computed(() => (isFinal.value || props.edit || st.ai?.error ? ''
 watch(fbState, (v) => { if (v) sfxResult(v === 'good') })          // в правке на ветке — «изменено» и файлы (от LessonRail)
 const ex = computed(() => (isFinal.value ? null : exOf(step.value)))
 providePlay(reactive({
-  st, src, say, pick, right, later, answer, tap, put, back, rec, said, recToggle, again, setVid: (el) => { vid.value = el },
+  st, src, say, pick, right, later, answer, report, tap, put, back, rec, said, recToggle, again, setVid: (el) => { vid.value = el },
   fill, check, gapOkAt, sendText, sortPick, sortPut, sortBack, sortOkAt,
   checkAny, canCheck,          // «Ответ по смыслу» (23.11.2026): «Проверить» — в его строке ввода, как «отправить» в чате
   edit: computed(() => props.edit), idle: computed(() => props.idle), mini: computed(() => props.mini),          // mini — миниатюра в меню (шаблон может показать себя «в работе», 24.11.2026)

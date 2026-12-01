@@ -109,18 +109,19 @@ async function start() {
   if (!m) { err.value = 'Google не дал этому ключу ни одной Live-модели'; return }
   usedV.value = vpick.value || voice.value
   const c = cfg.value
-  mkCtl()
+  mkCtl(); logT0 = Date.now(); lg('app', `подключаюсь · ${liveName(m)} · голос ${usedV.value} · ${lang.value}${ptt.value ? ' · рация' : ''}`)
   sess = startTalk({ key, model: m, voice: usedV.value, lang: lang.value, system: talkRole(c, props.step), opener: c.opener, manual: ptt.value,
     silenceMs: c.silenceMs, endSens: c.endSens, temperature: c.temperature, noiseSuppression: c.noiseSuppression, extra: reqOf(c, 'live'), rec: evalOn.value || vn.value ? onPcm : null, on: {
     state: (s, info) => {
+      lg(s === 'error' ? 'err' : 'app', (s === 'error' ? '' : 'Live: ' + s) + (info ? (s === 'error' ? '' : ' · ') + info : ''))
       if (s === 'live' && info) { note.value = info; return }
       st.value = s === 'error' ? 'ended' : s
       if (s === 'error') err.value = info
       if (s === 'live') { t0.value = now.value = Date.now(); clearInterval(clock); clock = setInterval(() => { now.value = Date.now() }, 500) }
-      if (s === 'ended' || s === 'error') { clearInterval(clock); level.value = 0; sess = null; trDone(trTok); waveRun(false); micOffSnd(); if (evalOn.value && speechSec.value - sentAt >= 8) sendEval(true) }          // хвост речи — последней оценкой
+      if (s === 'ended' || s === 'error') { reportRun(); clearInterval(clock); level.value = 0; sess = null; trDone(trTok); waveRun(false); micOffSnd(); if (evalOn.value && speechSec.value - sentAt >= 8) sendEval(true) }          // хвост речи — последней оценкой
     },
-    text: (role, t) => { if (ptt.value && role === 'me') return; push(role, t); if (ptt.value && role === 'ai') aiGuard() },          // рация: свою речь пишет Transcribe
-    turn: () => { const l = lines.value.at(-1); if (l) l.closed = true; if (C.value?.pt === 'wait') C.value.pt = 'idle' },
+    text: (role, t) => { lg(role === 'ai' ? 'said' : 'heard', t, true); if (ptt.value && role === 'me') return; push(role, t); if (ptt.value && role === 'ai') aiGuard() },          // рация: свою речь пишет Transcribe
+    turn: () => { lg('turn', 'Gemini закончила ход'); const l = lines.value.at(-1); if (l) l.closed = true; if (C.value?.pt === 'wait') C.value.pt = 'idle' },
     level: (v) => { level.value = level.value * 0.6 + v * 0.4 },          // рация: громкость — с микрофона самой Live (идёт только пока нажато) — волна в подвале
   } })
   st.value = 'connecting'
@@ -148,11 +149,19 @@ function onPcm(pcm, rms) {
 const fmtS = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const CYR = /[Ѐ-ӿ]/
 const C = computed(() => tp.ctl[props.step.id] || null)          // общее с подвалом (prefs.js)
+// Журнал Live (1.12.2026, отладка): что ушло в модель и что пришло — как у «Ответа по смыслу»; копится в ctl.log, рисует подвал (кнопка «Журнал»)
+let logT0 = 0, micT0 = 0
+function lg(k, x, same = false) {
+  const c = C.value; if (!c?.log) return
+  const t = +((Date.now() - logT0) / 1000).toFixed(1), last = c.log.at(-1)
+  if (same && last?.k === k) { last.x += x; return }
+  c.log.push({ t, k, x: String(x) })
+}
 const WAVE_N = 24, WAVE_STEP = 7
 let aiWarned = null, tr = null, trTok = 0, trFinT = 0, vLine = null, waveTm = 0, waveRaf = 0, waveAt = 0, micOn = false
 function mkCtl() {
   tp.ctl[props.step.id] = { pt: 'idle', conn: false, text: '', said: '', draft: '', err: '', stt: '', wave: Array(WAVE_N).fill(0), off: 0,
-    mic: micToggle, vn: vn.value, lv: 0, dur: '0:00', trs: 'off', net: [] }
+    mic: micToggle, vn: vn.value, lv: 0, dur: '0:00', trs: 'off', net: [], log: [] }
 }
 // бегущие полоски, как в Claude и «Ответе по смыслу»: раз в 70 мс громкость — новой полоской справа
 function waveRun(on) {
@@ -173,6 +182,7 @@ async function micStart() {
   if (vLine) trDone(trTok)          // хвост прошлой реплики ещё дописывался — закрыть
   const key = firstKey(); if (!key) { c.err = 'Нужен ключ Gemini в профиле'; return }
   const tok = ++trTok
+  micT0 = Date.now(); lg('mic', 'микрофон включён — голос идёт в Live')
   sess.talkStart()          // Gemini замолкает сразу (перебить), голос пошёл в Live
   c.err = ''; c.said = ''; c.draft = ''; c.pt = 'talk'; c.conn = true
   sfxMicOn(); micOn = true
@@ -185,43 +195,50 @@ async function micStart() {
   tr = startTranscribe({ key, model, lang: lang.value, extra: reqOf(cfg.value, 'transcribe'), on: {
     state: (s, info) => {
       if (tok !== trTok) return
-      if (s === 'live' && !info) { c.conn = false; c.trs = 'open' }
-      if (s === 'error') { c.trs = 'error'; c.err = 'Показ расшифровки: ' + info + ' — Gemini вас всё равно слышит'; c.conn = false; if (c.pt !== 'talk') trDone(tok) }
+      if (s === 'live' && !info) { c.conn = false; c.trs = 'open'; lg('app', 'Transcribe Live: открыта') }
+      if (s === 'error') { lg('err', 'Transcribe Live: ' + info); c.trs = 'error'; c.err = 'Показ расшифровки: ' + info + ' — Gemini вас всё равно слышит'; c.conn = false; if (c.pt !== 'talk') trDone(tok) }
       if (s === 'ended' && c.pt !== 'talk') trDone(tok)
     },
     interim: (t) => { if (tok !== trTok) return; c.draft = t; if (vLine) vLine.t = heard(c) || '…' },
-    final: (t) => { if (tok !== trTok) return; c.said = (c.said + ' ' + t).trim(); c.draft = ''; if (vLine) { vLine.t = heard(c); clearTimeout(trFinT); trFinT = setTimeout(() => trDone(tok), 350) } },
+    final: (t) => { if (tok !== trTok) return; lg('heard', t); c.said = (c.said + ' ' + t).trim(); c.draft = ''; if (vLine) { vLine.t = heard(c); clearTimeout(trFinT); trFinT = setTimeout(() => trDone(tok), 350) } },
   } })
 }
 /** Микрофон ещё раз — договорил: activityEnd → Gemini отвечает на голос; хвост расшифровки дописывается в облачко до 1,5 с */
 function voiceSend() {
   const c = C.value; if (!c || c.pt !== 'talk') return
-  sess?.talkEnd(); sess?.quiet(false)
+  sess?.talkEnd(); sess?.quiet(false); lg('send', `реплика ушла · говорил ${((Date.now() - micT0) / 1000).toFixed(1).replace('.', ',')} с${vn.value ? ' · голосовым, без расшифровки' : ''}`)
   if (vn.value) {
     const pcm = vnPcm || [], lv = vnLv || []; vnPcm = vnLv = null; vnT0 = 0
     c.pt = 'wait'; waveRun(false); level.value = 0; micOffSnd()
     if (!pcm.length) return
     const { blob, sec: s } = wavOf(pcm), url = URL.createObjectURL(blob); urls.push(url)
     lines.value.push({ role: 'me', t: '', closed: true, vn: { url, sec: s, peaks: bars(lv), model: liveName(used.value || 'Gemini Live') } })          // под голосовым — какая модель услышала (Gemini 3.8 Live); atEnd.value = true; nextTick(() => toEnd(false))
-    return
+    reportRun(); return
   }
   c.pt = 'wait'; waveRun(false); level.value = 0; micOffSnd()
   const tok = trTok
   if (tr) { tr.hold(true); tr.flush(); c.trs = 'closing' }
   clearTimeout(trFinT); trFinT = setTimeout(() => trDone(tok), 1500)
 }
+/** В журнал заходов (Review → «Журнал»): что ученик сказал в разговоре — упражнение без оценки считается пройденным, когда он что-то сказал */
+function reportRun() {
+  if (props.part !== 'body') return
+  const me = lines.value.filter((l) => l.role === 'me' && !l.vn).map((l) => l.t).filter((t) => t && t !== '…').join(' · '), vns = lines.value.filter((l) => l.vn).length
+  const sc = t0.value ? Math.max(1, Math.round((Date.now() - t0.value) / 1000)) : 0          // главное в журнале — время: разговор без реплик тоже записываем
+  const t = me || (vns ? `голосовые реплики: ${vns}` : sc ? `разговор с Gemini · ${fmtS(sc)}` : ''); if (t) p?.report?.(t)
+}
 function trDone(tok) {
   if (tok !== trTok) return
   trTok++; clearTimeout(trFinT)
   const c = C.value, t = tr; tr = null; t?.stop()
   if (c && vLine) { vLine.t = heard(c) || vLine.t || '…'; vLine.draft = false; vLine.closed = true; if (CYR.test(vLine.t)) vLine.warn = 'похоже, по-русски — говорите ' + L.value.how }
-  vLine = null
+  vLine = null; reportRun()
   if (c) { c.said = ''; c.draft = ''; c.conn = false; if (c.trs !== 'error' && c.trs !== 'off') c.trs = 'closed' }
 }
 /** Gemini ответила не по-польски — один раз за реплику просим по-польски и помечаем пузырь */
 function aiGuard() {
   const l = lines.value.at(-1); if (!l || l.role !== 'ai' || aiWarned === l) return
-  if (CYR.test(l.t) || (l.t.match(L.value.alien) || []).length >= 2) { aiWarned = l; l.warn = `Gemini ответила не ${L.value.how}` + (cfg.value.guard ? ` — попросили ${L.value.how}` : ''); if (cfg.value.guard) sess?.send(cfg.value.guard) }          // просьба вернуться к языку — из JSON экрана (guard)
+  if (CYR.test(l.t) || (l.t.match(L.value.alien) || []).length >= 2) { aiWarned = l; lg('app', `Gemini ответила не ${L.value.how}` + (cfg.value.guard ? ' — отправили просьбу' : '')); l.warn = `Gemini ответила не ${L.value.how}` + (cfg.value.guard ? ` — попросили ${L.value.how}` : ''); if (cfg.value.guard) sess?.send(cfg.value.guard) }          // просьба вернуться к языку — из JSON экрана (guard)
 }
 const outLevel = () => sess?.outLevel?.() ?? 0          // громкость голоса Gemini — для персонажа (step.avatar)
 
@@ -250,9 +267,15 @@ async function sendEval(final = false) {
 }
 function resetEval() { recA.length = 0; segs.value = []; speechSec.value = 0; sentAt = 0 }
 function mute() { muted.value = !muted.value; sess?.mute(muted.value) }
-onBeforeUnmount(() => { if (props.part !== 'body') return; trDone(trTok); waveRun(false); sess?.stop(); dropNotes(); clearInterval(clock); clearTimeout(scT); delete tp.busy[props.step.id]; delete tp.ctl[props.step.id] })
+onBeforeUnmount(() => { if (props.part !== 'body') return; reportRun(); trDone(trTok); waveRun(false); sess?.stop(); dropNotes(); clearInterval(clock); clearTimeout(scT); delete tp.busy[props.step.id]; delete tp.ctl[props.step.id] })
 const hasKeys = computed(() => ai.keys.length > 0)
 const qText = computed(() => (props.step.n ? props.step.n + '. ' : '') + (props.step.text || 'Собеседование на Карту поляка: консул задаёт вопросы — отвечайте по-польски'))
+const logOpen = ref(false), logEl = ref(null), jf = ref('all'), jCopied = ref(false)
+const LOGK = { app: '= приложение', mic: '🎙 микрофон', send: '→ ушло в Live', heard: 'Transcribe слышит', said: '← Gemini сказала', turn: '← ход окончен', err: '⚠ ошибка' }
+const JF = [{ k: 'all', t: 'Всё' }, { k: 'out', t: '→ ушло' }, { k: 'in', t: '← пришло' }, { k: 'err', t: '⚠ ошибки' }]
+const jList = computed(() => (C.value?.log ?? []).filter((x) => jf.value === 'all' || (jf.value === 'out' ? x.k === 'mic' || x.k === 'send' : jf.value === 'in' ? ['heard', 'said', 'turn'].includes(x.k) : x.k === 'err')))
+watch(() => C.value?.log?.length, () => nextTick(() => { const e = logEl.value; if (e) e.scrollTop = e.scrollHeight }))
+async function jCopy() { const t = (C.value?.log ?? []).map((x) => `${x.t.toFixed(1)} с\t${LOGK[x.k] || x.k}\t${x.x}`).join('\n'); try { await navigator.clipboard.writeText(t); jCopied.value = true; setTimeout(() => { jCopied.value = false }, 1500) } catch { /* */ } }
 const anyBusy = computed(() => busy.value || !!tp.busy[props.step.id])          // подвал — свой экземпляр: «идёт разговор» — общий флаг
 // ⓘ у «Оценивать речь» (24.11.2026): облачко — сколько нейросетей работает и какие: собеседник, текст речи, экзаменатор
 const info = ref(false), infoEl = ref(null)
@@ -368,8 +391,16 @@ watchEffect(() => {
             <optgroup label="Женские"><option v-for="v in VOICES.filter((x) => x[1] === 'женский')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup>
             <optgroup label="Мужские"><option v-for="v in VOICES.filter((x) => x[1] === 'мужской')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label>
       </div>
-      <div v-if="C?.net?.length" class="net" aria-live="polite"><span v-for="x in C.net" :key="x.k" class="nt" :class="x.st" :title="x.name + ' — ' + x.txt"><i class="nd" /><b>{{ x.name }}</b> {{ x.txt }}<em v-if="x.st === 'busy'" class="dd"><i>.</i><i>.</i><i>.</i></em></span></div>
+      <div v-if="C?.net?.length" class="net" aria-live="polite"><span v-for="x in C.net" :key="x.k" class="nt" :class="x.st" :title="x.name + ' — ' + x.txt"><i class="nd" /><b>{{ x.name }}</b> {{ x.txt }}<em v-if="x.st === 'busy'" class="dd"><i>.</i><i>.</i><i>.</i></em></span>
+        <button v-if="C?.log?.length" type="button" class="jb" :class="{ on: logOpen }" title="Журнал Live: что ушло в модель и что она ответила" @click="logOpen = !logOpen">Журнал · {{ C.log.length }}</button></div>
     </div>
+    <Teleport to="body">
+      <aside v-if="logOpen && C?.log" class="jl" @pointerdown.stop @wheel.stop>
+        <div class="jlh"><b>Журнал Live</b><small>{{ liveName(used || 'Live') }}</small><button type="button" class="jc" @click="jCopy">{{ jCopied ? 'Скопировано' : 'Копировать' }}</button><button type="button" class="jx" aria-label="Закрыть" @click="logOpen = false">✕</button></div>
+        <div class="jlf"><button v-for="f in JF" :key="f.k" type="button" :class="{ on: jf === f.k }" @click="jf = f.k">{{ f.t }}</button></div>
+        <ol ref="logEl" class="jll"><li v-if="!jList.length" class="j0">пока пусто</li><li v-for="(x, i) in jList" :key="i" :class="'j-' + x.k"><span class="jt">{{ x.t.toFixed(1).replace('.', ',') }} с</span><b>{{ LOGK[x.k] || x.k }}</b><span class="jx2">{{ x.x }}</span></li></ol>
+      </aside>
+    </Teleport>
   </div>
 </template>
 
@@ -448,4 +479,14 @@ watchEffect(() => {
 .b { max-width: 82%; padding: 7px 11px; border-radius: 14px; font-size: 14px; line-height: 1.4; white-space: pre-wrap }
 .b.ai { align-self: flex-start; background: rgba(75, 141, 248, .12); border-bottom-left-radius: 4px }
 .b.me { align-self: flex-end; background: var(--green-l, #d7ffb8); border-bottom-right-radius: 4px }
+/* журнал Live (1.12.2026): тёмная колонка справа, как у «Ответа по смыслу» */
+.jb { padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 600; color: #8f8f8f; cursor: pointer } .jb:hover, .jb.on { color: #3a3a3a; text-decoration: underline }
+.jl { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(380px, 100vw); background: #12151a; color: #d7dce4; box-shadow: -8px 0 28px rgba(0, 0, 0, .28); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+.jlh { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px } .jlh b { font-size: 14px; color: #fff } .jlh small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ff6b6b; font-weight: 700 }
+.jc, .jx { padding: 4px 9px; border: 0; border-radius: 8px; background: #232831; color: #d7dce4; font: inherit; font-weight: 700; cursor: pointer } .jc:hover, .jx:hover { background: #2f3541 }
+.jlf { display: flex; gap: 4px; padding: 0 12px 8px } .jlf button { padding: 3px 9px; border: 0; border-radius: 7px; background: none; color: #8d96a6; font: inherit; font-weight: 700; cursor: pointer } .jlf button.on { background: #232831; color: #fff }
+.jll { flex: 1; min-height: 0; margin: 0; padding: 0 12px 12px; overflow-y: auto; list-style: none; overscroll-behavior: contain }
+.jll li { display: grid; grid-template-columns: 52px 1fr; gap: 2px 10px; padding: 8px 0; border-top: 1px solid #232831 } .jll li b { color: #9fb4d6; font-size: 11px } .jll .jt { grid-row: span 2; color: #6f7888; font-size: 11px }
+.jll .jx2 { grid-column: 2; white-space: pre-wrap; overflow-wrap: anywhere; color: #e6eaf0 }
+.jll .j-said b { color: #7fd99a } .jll .j-send b, .jll .j-mic b { color: #f0c36a } .jll .j-err b, .jll .j-err .jx2 { color: #ff7b72 } .jll .j-app b { color: #8d96a6 } .jll .j0 { display: block; color: #6f7888; border: 0 }
 </style>
