@@ -326,15 +326,6 @@ watchEffect(() => {
     <!-- 24.11.2026: вверху — одна маленькая строка, всегда одинаковая: текст экрана (вопрос или задание; ★ — обязательный).
          Голос, PL и «Оценивать речь» — в подвале -->
     <p v-if="!p.edit" class="tq" :title="qText"><b v-if="step.star" class="tqs">★</b>{{ qText }}</p>
-    <div v-if="!p.edit && noteItems.length" class="nts" @pointerdown.stop>
-      <button type="button" class="ntb" :class="{ on: notesOpen }" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen">📋 Задание · {{ noteItems.length }}<i aria-hidden="true">{{ notesOpen ? '▴' : '▾' }}</i></button>
-      <Teleport to="body">          <!-- справа поверх страницы, как журнал: экран не двигается (1.12.2026) -->
-        <aside v-if="notesOpen" class="ntp" @pointerdown.stop @wheel.stop>
-          <div class="nth"><b>Задание</b><small>{{ notesDone.size }} из {{ noteItems.length }}</small><button v-if="notesDone.size" type="button" class="ntr" title="Снять все отметки" @click="notesDone = new Set()">Сбросить</button><button type="button" aria-label="Закрыть" @click="notesOpen = false">✕</button></div>
-          <ol class="ntl"><li v-for="(x, i) in noteItems" :key="i" role="checkbox" tabindex="0" :aria-checked="notesDone.has(i)" :class="{ done: notesDone.has(i) }" @click="noteToggle(i)" @keydown.enter.prevent="noteToggle(i)" @keydown.space.prevent="noteToggle(i)"><b>{{ x.n }}</b><span>{{ x.t }}</span></li></ol>
-        </aside>
-      </Teleport>
-    </div>
 
     <template v-if="p.edit">
       <label class="tl">Роль Gemini <small>видит только ИИ · пусто — консул на Карту поляка</small></label>
@@ -404,6 +395,13 @@ watchEffect(() => {
             <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />Каждые {{ STEP }} с вашей речи переслушивает запись (последние 3 мин) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Реплики собеседника — только контекст. Меньше 20 с речи — не оценивает; чем короче запись, тем ниже уверенность.</span></span>
             <small>Как оценивать — промпт evalPrompt в JSON экрана («{ }»)</small>
           </span></span>
+        <button v-if="noteItems.length" type="button" class="ntb" :class="{ on: notesOpen }" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen">📋 Задание · {{ noteItems.length }}<i aria-hidden="true">{{ notesOpen ? '▴' : '▾' }}</i></button>
+        <Teleport v-if="noteItems.length" to="body">          <!-- справа поверх страницы, как журнал: экран не двигается (1.12.2026) -->
+          <aside v-if="notesOpen" class="ntp" @pointerdown.stop @wheel.stop>
+          <div class="nth"><b>Задание</b><small>{{ notesDone.size }} из {{ noteItems.length }}</small><button v-if="notesDone.size" type="button" class="ntr" title="Снять все отметки" @click="notesDone = new Set()">Сбросить</button><button type="button" aria-label="Закрыть" @click="notesOpen = false">✕</button></div>
+          <ol class="ntl"><li v-for="(x, i) in noteItems" :key="i" role="checkbox" tabindex="0" :aria-checked="notesDone.has(i)" :class="{ done: notesDone.has(i) }" @click="noteToggle(i)" @keydown.enter.prevent="noteToggle(i)" @keydown.space.prevent="noteToggle(i)"><b>{{ x.n }}</b><span>{{ x.t }}</span></li></ol>
+          </aside>
+        </Teleport>
         <span v-if="ptt" class="lk" :title="`Язык зашит в тип упражнения: ${L.ru} — и распознавание (Transcribe Live), и ответ Gemini. Поменять нельзя`"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{{ L.code }}</span>
         <label class="pill" :class="{ off: anyBusy }" :title="editor ? 'Голос Gemini — пишется в экран (voice в JSON)' : 'Голос Gemini — из урока; выбор здесь — только на этот раз'">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg><span class="pv">{{ vShort }}</span>
@@ -502,8 +500,7 @@ watchEffect(() => {
 .b.ai { align-self: flex-start; background: rgba(75, 141, 248, .12); border-bottom-left-radius: 4px }
 .b.me { align-self: flex-end; background: var(--green-l, #d7ffb8); border-bottom-right-radius: 4px }
 /* «Задание» (1.12.2026): список по номерам — над разговором */
-.nts { display: flex; justify-content: center; margin: -2px 0 8px }
-.ntb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer } .ntb i { font-style: normal; font-size: 11px; color: var(--hint) } .ntb:hover, .ntb.on { background: var(--surface) }
+.ntb { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer } .ntb i { font-style: normal; font-size: 11px; color: var(--hint) } .ntb:hover, .ntb.on { background: var(--surface) }
 .ntp { position: fixed; z-index: 55; top: 72px; right: 12px; bottom: 16px; display: flex; flex-direction: column; width: min(300px, calc(100vw - 24px)); border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); animation: ntp .15s ease-out }
 @keyframes ntp { from { opacity: 0; transform: translateX(8px) } } @media (prefers-reduced-motion: reduce) { .ntp { animation: none } }
 .nth { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 6px } .nth b { font-size: 15px } .nth small { flex: 1; font-size: 12px; font-weight: 800; color: var(--hint) }
