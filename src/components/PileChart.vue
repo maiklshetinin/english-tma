@@ -262,16 +262,16 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .ax { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; height: 14px; border-top: 1px solid var(--border); padding-top: 3px }
 .ax span { display: flex; justify-content: center; width: 0; justify-self: center; font-size: 10px; font-weight: 800; color: var(--hint-2); white-space: nowrap } .ax span.now { color: var(--blue) }
 .plotw { position: relative }
-.tip { position: absolute; z-index: 20; bottom: var(--b, 100%); pointer-events: auto; left: clamp(min(var(--hw, 200px), 50%), var(--x), calc(100% - min(var(--hw, 200px), 50%))); transform: translateX(-50%); width: max-content; min-width: min(260px, 100%); max-width: min(460px, 100%); box-sizing: border-box; max-height: var(--mh, 400px); overflow-y: auto; overflow-x: hidden;
+.tip { position: absolute; z-index: 20; bottom: var(--b, 100%); pointer-events: auto; left: 0; right: 0; box-sizing: border-box;      /* на всю ширину графика: строки читаются в одну линию, без переносов по слогам */ max-height: var(--mh, 400px); overflow-y: auto; overflow-x: hidden;
   display: grid; gap: 4px; padding: 8px 8px 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0, 0, 0, .16) }
-.tipf-enter-active, .tipf-leave-active { transition: opacity .12s, transform .12s } .tipf-enter-from, .tipf-leave-to { opacity: 0; transform: translate(-50%, -4px) }
+.tipf-enter-active, .tipf-leave-active { transition: opacity .12s, transform .12s } .tipf-enter-from, .tipf-leave-to { opacity: 0; transform: translateY(-4px) }
 .th b { white-space: nowrap } .th { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; white-space: nowrap; padding: 0 4px 2px; font-size: 13px } .th span { flex: none; font-size: 12px; font-weight: 800; color: var(--hint) }
 .tl { display: grid; gap: 1px }
 .tw { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
 .tw:disabled { cursor: default; color: var(--text); opacity: 1 } .tw:not(:disabled):hover { background: var(--surface) }
 .tw .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--hint-2) }
 .tw.k-weak .dot { background: var(--red) } .tw.k-medium .dot { background: var(--orange) } .tw.k-strong .dot { background: var(--green) }
-.tw { align-items: flex-start } .tw .dot { margin-top: 6px } .tw b { flex: none; max-width: 55%; font-size: 13px; overflow-wrap: anywhere } .tw small { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; color: var(--hint); overflow-wrap: anywhere; padding-top: 2px } .tw .cd { white-space: nowrap }
+.tw { align-items: flex-start } .tw .dot { margin-top: 6px } .tw b { flex: 1 1 0; min-width: 0; font-size: 13px; overflow-wrap: break-word } .tw small { flex: 0 1 34%; min-width: 0; margin-left: auto; font-size: 11px; font-weight: 600; color: var(--hint); overflow-wrap: break-word; padding-top: 2px } .tw .cd { white-space: nowrap }
 .tw .cd { flex: none; font-size: 12px; font-weight: 800; color: var(--hint); font-variant-numeric: tabular-nums } .tw.k-weak .cd { color: var(--red-d) }
 .tw.fresh { background: #fff3d6; box-shadow: inset 0 0 0 2px var(--orange) } html[data-theme='dark'] .tw.fresh { background: var(--surface) }
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }

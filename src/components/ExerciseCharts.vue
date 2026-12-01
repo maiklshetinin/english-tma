@@ -16,6 +16,8 @@ watch(span, (v) => { try { localStorage.setItem('tma.exChart.span', String(v)) }
 watch(metric, (v) => { try { localStorage.setItem('tma.exChart.m', v) } catch { /* */ } })
 
 const pad = (n) => String(n).padStart(2, '0')
+// время в подсказке: целые минуты без округления вверх (4:35 → «4 мин»), секунды отбрасываем; меньше минуты — «< 1 мин»
+const durMin = (sec) => { const s = Math.max(0, Math.round(sec || 0)), m = Math.floor(s / 60); return !m ? (s ? '< 1 мин' : '0 мин') : m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${pad(m % 60)} мин` }
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const score = (e) => (e.sc != null ? e.sc : e.ok === true ? 100 : e.ok === false ? 0 : null)          // результат упражнения 0–100
 /** дни отрезка [конец − n + 1 … конец], конец — сегодня минус back дней */
@@ -97,7 +99,7 @@ const tip = computed(() => {
   const i = hov.value; if (i < 0) return null
   const x = days.value[i], px = metric.value === 'ok' ? xBar(i) : xAt(i)
   const wd = x.d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' })
-  const rows = metric.value === 'time' ? [[dur(x.min * 60), x.n ? `${x.n} ${exWord(x.n)}` : 'не занимался']]
+  const rows = metric.value === 'time' ? [[durMin(x.min * 60), x.n ? `${x.n} ${exWord(x.n)}` : 'не занимался']]
     : metric.value === 'avg' ? [[x.avg == null ? '—' : Math.round(x.avg) + '%', x.avg == null ? 'нет оценок' : `средний балл · ${x.sn} ${exWord(x.sn)}`]]
       : [[String(x.ok), 'зачтено', 'g'], [String(x.bad), 'не зачтено', 'b']]
   const v = val(x)
