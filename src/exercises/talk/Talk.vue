@@ -347,26 +347,28 @@ watchEffect(() => {
     </template>
 
     <div v-else class="tv" :class="st" @pointerdown.stop>
-      <TalkAvatar v-if="step.avatar" :state="st" :out="outLevel" :inp="muted ? 0 : level" :idle="!!p?.mini || (!!p?.idle && st !== 'live' && st !== 'connecting')" />
-      <div class="tc">
-        <button v-if="st !== 'live' && st !== 'connecting'" type="button" class="go" :disabled="!hasKeys" @click="start"><img v-if="icon" :src="icon" alt="" />{{ st === 'ended' ? 'Поговорить ещё раз' : 'Начать разговор' }}</button>
-        <div v-else-if="ptt" class="pt" :class="C?.pt">          <!-- рация: большой микрофон под персонажем (вернули 24.11.2026 — внизу неудобно). Нажал — говоришь, нажал ещё раз — Gemini отвечает -->
-          <button type="button" class="pr" @click="stop">Завершить</button>
-          <button type="button" class="pb" :style="{ '--l': C?.lv || 0 }" :disabled="st !== 'live'" :aria-label="C?.pt === 'talk' ? 'Отправить реплику' : 'Нажмите и говорите'" @click="micToggle">
-            <svg v-if="C?.pt === 'talk'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg>
-            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
-          </button>
-          <span class="pi">{{ st === 'live' ? sec : '' }}</span>
-          <p class="pc"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : C?.pt === 'talk' ? (vn ? '● Запись ' + C.dur : 'Говорите') : C?.pt === 'wait' ? 'Gemini отвечает' : 'Нажмите и говорите' }}</b>
-            <small>{{ st === 'connecting' ? '' : C?.pt === 'talk' ? 'нажмите ещё раз — реплика уйдёт в Gemini' : C?.pt === 'wait' ? 'нажмите — перебить и сказать своё' : 'нажмите ещё раз — Gemini ответит' }}<template v-if="note"> · {{ note }}</template></small>
-            <small v-if="C?.err" class="fme">{{ C.err }}</small></p>
+      <div class="thd" :class="{ live: st === 'live' || st === 'connecting' }">          <!-- 1.12.2026: персонаж и микрофон — одна шапка, чат листается под ней -->
+        <TalkAvatar v-if="step.avatar" :state="st" :out="outLevel" :inp="muted ? 0 : level" :idle="!!p?.mini || (!!p?.idle && st !== 'live' && st !== 'connecting')" />
+        <div class="tc">
+          <button v-if="st !== 'live' && st !== 'connecting'" type="button" class="go" :disabled="!hasKeys" @click="start"><img v-if="icon" :src="icon" alt="" />{{ st === 'ended' ? 'Поговорить ещё раз' : 'Начать разговор' }}</button>
+          <div v-else-if="ptt" class="pt" :class="C?.pt">          <!-- рация: большой микрофон под персонажем (вернули 24.11.2026 — внизу неудобно). Нажал — говоришь, нажал ещё раз — Gemini отвечает -->
+            <button type="button" class="pr" @click="stop">Завершить</button>
+            <button type="button" class="pb" :style="{ '--l': C?.lv || 0 }" :disabled="st !== 'live'" :aria-label="C?.pt === 'talk' ? 'Отправить реплику' : 'Нажмите и говорите'" @click="micToggle">
+              <svg v-if="C?.pt === 'talk'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
+            </button>
+            <span class="pi">{{ st === 'live' ? sec : '' }}</span>
+            <p class="pc"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : C?.pt === 'talk' ? (vn ? '● Запись ' + C.dur : 'Говорите') : C?.pt === 'wait' ? 'Gemini отвечает' : 'Нажмите и говорите' }}</b>
+              <small>{{ st === 'connecting' ? '' : C?.pt === 'talk' ? 'нажмите ещё раз — реплика уйдёт в Gemini' : C?.pt === 'wait' ? 'нажмите — перебить и сказать своё' : 'нажмите ещё раз — Gemini ответит' }}<template v-if="note"> · {{ note }}</template></small>
+              <small v-if="C?.err" class="fme">{{ C.err }}</small></p>
+          </div>
+          <template v-else>
+            <span class="orb" :style="{ '--l': level }"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
+            <div class="ts"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : muted ? 'Микрофон выключен' : 'Говорите — Gemini слушает' }}</b><small v-if="st === 'live'">{{ sec }} · {{ liveName(used) }} · {{ usedV }}<template v-if="note"> · {{ note }}</template></small></div>
+            <button v-if="st === 'live'" type="button" class="sm" :class="{ on: muted }" @click="mute">{{ muted ? 'Включить микрофон' : 'Пауза' }}</button>
+            <button type="button" class="sm red" @click="stop">Завершить</button>
+          </template>
         </div>
-        <template v-else>
-          <span class="orb" :style="{ '--l': level }"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
-          <div class="ts"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : muted ? 'Микрофон выключен' : 'Говорите — Gemini слушает' }}</b><small v-if="st === 'live'">{{ sec }} · {{ liveName(used) }} · {{ usedV }}<template v-if="note"> · {{ note }}</template></small></div>
-          <button v-if="st === 'live'" type="button" class="sm" :class="{ on: muted }" @click="mute">{{ muted ? 'Включить микрофон' : 'Пауза' }}</button>
-          <button type="button" class="sm red" @click="stop">Завершить</button>
-        </template>
       </div>
       <div v-if="evalOn && (st === 'live' || segs.length)" class="evb">
         <div class="evh"><b v-if="lastRep" class="lv">≈ {{ lastRep.level }}{{ lastRep.plus ? '+' : '' }}</b><span v-if="lastRep">понятность {{ lastRep.intelligibility }}%</span>
@@ -472,7 +474,8 @@ watchEffect(() => {
 .sm { flex: none; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer } .sm.on { background: #fff4d6 } .sm.red { color: var(--red-d) }
 .er { margin: 0; font-size: 13px; font-weight: 700; color: var(--red-d) }
 .txw { position: relative; display: flex; flex-direction: column }
-.tv > .tc { position: sticky; top: 0; z-index: 3; box-shadow: 0 -12px 0 var(--card) }          /* микрофон остаётся сверху, пока чат листается под ним */
+.thd { position: sticky; top: 0; z-index: 3; display: grid; gap: 10px; background: var(--card); box-shadow: 0 -12px 0 var(--card) }          /* персонаж и микрофон остаются сверху, пока чат листается под ними */
+.thd.live :deep(.ava) { width: 104px; height: 104px }          /* в разговоре персонаж меньше — чату больше места */          /* микрофон остаётся сверху, пока чат листается под ним */
 /* рация (21.11.2026) */
 /* рация: большой микрофон под персонажем — как было (76 px) */
 .tc:has(.pt) { padding: 12px 10px } .pt { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px 10px }
