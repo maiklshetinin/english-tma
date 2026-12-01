@@ -276,6 +276,15 @@ const JF = [{ k: 'all', t: 'Всё' }, { k: 'out', t: '→ ушло' }, { k: 'in
 const jList = computed(() => (C.value?.log ?? []).filter((x) => jf.value === 'all' || (jf.value === 'out' ? x.k === 'mic' || x.k === 'send' : jf.value === 'in' ? ['heard', 'said', 'turn'].includes(x.k) : x.k === 'err')))
 watch(() => C.value?.log?.length, () => nextTick(() => { const e = logEl.value; if (e) e.scrollTop = e.scrollHeight }))
 async function jCopy() { const t = (C.value?.log ?? []).map((x) => `${x.t.toFixed(1)} с\t${LOGK[x.k] || x.k}\t${x.x}`).join('\n'); try { await navigator.clipboard.writeText(t); jCopied.value = true; setTimeout(() => { jCopied.value = false }, 1500) } catch { /* */ } }
+// «Задание» (1.12.2026, поле notes): список, по номерам которого Gemini просит перевести (числа по-польски, предложения по-русски) —
+// ученик открывает его кнопкой и смотрит, что переводить; второго экрана не надо. Моделе не уходит. Пункт — строка; одна строка — режем по «;» и «,»;
+// свой номер в начале («12. …», «12) …») сохраняем, иначе нумеруем по порядку
+const notesOpen = ref(false)
+const noteItems = computed(() => {
+  const raw = String(cfg.value.notes || '').trim(); if (!raw) return []
+  const parts = /\n/.test(raw) ? raw.split(/\r?\n/) : raw.split(/[;,]/)
+  return parts.map((x) => x.trim()).filter(Boolean).map((x, i) => { const m = /^(\d+)\s*[.)\-–:]\s*(.+)$/.exec(x); return m ? { n: m[1], t: m[2] } : { n: String(i + 1), t: x } })
+})
 const anyBusy = computed(() => busy.value || !!tp.busy[props.step.id])          // подвал — свой экземпляр: «идёт разговор» — общий флаг
 // ⓘ у «Оценивать речь» (24.11.2026): облачко — сколько нейросетей работает и какие: собеседник, текст речи, экзаменатор
 const info = ref(false), infoEl = ref(null)
@@ -316,6 +325,10 @@ watchEffect(() => {
     <!-- 24.11.2026: вверху — одна маленькая строка, всегда одинаковая: текст экрана (вопрос или задание; ★ — обязательный).
          Голос, PL и «Оценивать речь» — в подвале -->
     <p v-if="!p.edit" class="tq" :title="qText"><b v-if="step.star" class="tqs">★</b>{{ qText }}</p>
+    <div v-if="!p.edit && noteItems.length" class="nts" @pointerdown.stop>
+      <button type="button" class="ntb" :class="{ on: notesOpen }" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen">📋 Задание · {{ noteItems.length }}<i aria-hidden="true">{{ notesOpen ? '▴' : '▾' }}</i></button>
+      <ol v-if="notesOpen" class="ntl"><li v-for="(x, i) in noteItems" :key="i"><b>{{ x.n }}</b><span>{{ x.t }}</span></li></ol>
+    </div>
 
     <template v-if="p.edit">
       <label class="tl">Роль Gemini <small>видит только ИИ · пусто — консул на Карту поляка</small></label>
@@ -479,6 +492,12 @@ watchEffect(() => {
 .b { max-width: 82%; padding: 7px 11px; border-radius: 14px; font-size: 14px; line-height: 1.4; white-space: pre-wrap }
 .b.ai { align-self: flex-start; background: rgba(75, 141, 248, .12); border-bottom-left-radius: 4px }
 .b.me { align-self: flex-end; background: var(--green-l, #d7ffb8); border-bottom-right-radius: 4px }
+/* «Задание» (1.12.2026): список по номерам — над разговором */
+.nts { display: grid; justify-items: start; gap: 6px; margin: -2px 0 8px }
+.ntb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer } .ntb i { font-style: normal; font-size: 11px; color: var(--hint) } .ntb:hover, .ntb.on { background: var(--surface) }
+.ntl { box-sizing: border-box; width: 100%; max-height: min(46vh, 420px); margin: 0; padding: 6px; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: 14px; background: var(--card) }
+.ntl li { display: grid; grid-template-columns: 34px 1fr; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 16px; line-height: 1.4; color: var(--text) } .ntl li:nth-child(odd) { background: var(--surface) }
+.ntl li b { text-align: right; font-size: 14px; font-weight: 900; color: var(--blue, #2f6fe0); font-variant-numeric: tabular-nums } .ntl li span { overflow-wrap: anywhere }
 /* журнал Live (1.12.2026): тёмная колонка справа, как у «Ответа по смыслу» */
 .jb { padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 600; color: #8f8f8f; cursor: pointer } .jb:hover, .jb.on { color: #3a3a3a; text-decoration: underline }
 .jl { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(380px, 100vw); background: #12151a; color: #d7dce4; box-shadow: -8px 0 28px rgba(0, 0, 0, .28); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }

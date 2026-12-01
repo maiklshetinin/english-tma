@@ -10,7 +10,7 @@ describe('«Разговор с Gemini»: JSON экрана', () => {
     const j: any = { kind: 'talk', text: '', ...talkCfg({}) }
     expect(j).toEqual({ kind: 'talk', text: '', lang: 'pl-PL', prompt: DEF_PROMPT, lock: LOCK, opener: OPENER,
       voice: 'Kore', model: 'auto', silenceMs: 1200, endSens: 'low', temperature: null, noiseSuppression: false,
-      guard: 'Odpowiadaj wyłącznie po polsku.', evalPrompt: EVAL_PROMPT, evalAsk: EVAL_ASK, request: {} })
+      guard: 'Odpowiadaj wyłącznie po polsku.', evalPrompt: EVAL_PROMPT, evalAsk: EVAL_ASK, notes: '', request: {} })
     expect(talkSystem(talkCfg({}))).toBe(LOCK + ' ' + DEF_PROMPT)
   })
 
@@ -94,5 +94,14 @@ describe('«Собеседование · рация» (24.11.2026)', () => {
     const s: any = stepsFromJson(JSON.stringify([{ kind: 'talk', exam: true, text: 'Q', ideal: 'A', star: true }]))!.steps[0]
     expect(applyStepJson(s, JSON.stringify({ ...stepJson(s), ideal: 'B' }))).toBe('')
     expect(s).toMatchObject({ exam: true, ideal: 'B', star: true, ptt: true })
+  })
+})
+
+describe('notes (1.12.2026): список «Задание» для ученика', () => {
+  it('строка или массив → одна строка с пунктами; в экране хранится только своё', () => {
+    expect(talkCfg({}).notes).toBe('')
+    expect(talkCfg({ notes: ['3', ' 7 ', ''] }).notes).toBe('3\n7')
+    expect(talkFields({ notes: '12. a\n13. b' })).toEqual({ notes: '12. a\n13. b' })
+    expect(talkFields({ notes: '' })).toEqual({})
   })
 })

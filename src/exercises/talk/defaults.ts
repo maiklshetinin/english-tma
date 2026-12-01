@@ -9,6 +9,7 @@ export interface TalkCfg {
   lang: Lang; prompt: string; lock: string; opener: string; voice: string; model: string
   silenceMs: number; endSens: EndSens; temperature: number | null; noiseSuppression: boolean
   guard: string; evalPrompt: string; evalAsk: string
+  notes: string          // список для ученика (1.12.2026): что переводить / номера — открывается кнопкой «Задание»; модели не уходит
   request: Record<string, any>          // свои поля запросов в API поверх собранных: live, transcribe, eval (utils/overlay.js; 24.11.2026)          // 21.11.2026: просьба вернуться к языку, промпт и сообщение «Оценивать речь» — тоже из JSON
 }
 
@@ -118,6 +119,7 @@ function talkCode(s: any): TalkCfg {
     guard: LANGS[lang].guard,
     evalPrompt: ownT(s, 'evalPrompt') ?? EVAL_PROMPT,
     evalAsk: ownT(s, 'evalAsk') ?? EVAL_ASK,
+    notes: Array.isArray(s?.notes) ? s.notes.map((x: unknown) => String(x ?? '').trim()).filter(Boolean).join('\n') : ownT(s, 'notes') ?? '',
     request: s?.request && typeof s.request === 'object' && !Array.isArray(s.request) ? s.request : {},
   }
 }
