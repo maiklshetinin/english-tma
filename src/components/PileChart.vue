@@ -108,7 +108,11 @@ function title(i) {
   const d = dateAt(i), dw = DOW[d.getDay()]
   return `${i === 1 ? 'Завтра' : dw[0].toUpperCase() + dw[1]}, ${d.getDate()} ${MONG[d.getMonth()]}`
 }
-const word = (n) => props.noun[n % 10 === 1 && n % 100 !== 11 ? 0 : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 1 : 2]
+const plural = (noun, n) => noun[n % 10 === 1 && n % 100 !== 11 ? 0 : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 1 : 2]
+// Подпись счётчика по составу столбика: у элементов есть unit (Review: слово / фраза / упражнение) — тогда «5 упражнений»,
+// «3 слова», а если вперемешку — «7 элементов»; без unit (колоды) — как раньше, props.noun
+const UNITS = { word: ['слово', 'слова', 'слов'], phrase: ['фраза', 'фразы', 'фраз'], screen: ['упражнение', 'упражнения', 'упражнений'], mix: ['элемент', 'элемента', 'элементов'] }
+const word = (n, items) => { const u = new Set((items ?? []).map(r => r.unit).filter(Boolean)); return plural(u.size === 0 ? props.noun : UNITS[u.size === 1 ? [...u][0] : 'mix'] ?? UNITS.mix, n) }
 
 // Открытый столбик: наведённый (на компьютере) или выбранный нажатием
 const hover = ref(null), pinned = ref(null)
@@ -202,7 +206,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
       <div class="plot" :class="{ sweep: sweeping, tiles: mode === 'tiles' }" :style="{ '--n': bins.length }" @mouseleave="leaveTip" @pointermove="stir">
         <div class="grid"><i /><i /><i /></div>
         <button v-for="b in bins" :key="b.i" class="bc" :class="{ on: activeI === b.i, pin: pinned === b.i, later: b.i === sc.n, hot: b.items.some(r => r.id === fresh) }"
-          :aria-label="`${title(b.i)}: ${b.items.length} ${word(b.items.length)}`" @mouseenter="enter(b.i)" @mousemove="enter(b.i)" @click="pin(b.i)">
+          :aria-label="`${title(b.i)}: ${b.items.length} ${word(b.items.length, b.items)}`" @mouseenter="enter(b.i)" @mousemove="enter(b.i)" @click="pin(b.i)">
           <span v-if="b.items.length" class="bn">{{ b.items.length }}</span>
           <span v-if="mode === 'tiles'" class="tls" :class="{ empty: !b.items.length }"><i v-for="r in tilesOf(b)" :key="r.id" class="tl1" :class="{ fresh: r.id === fresh }" :style="{ '--c': KC[r.k] ?? '#9aa0a6', height: TH + 'px' }">{{ TH > 14 ? r.front : '' }}</i><em v-if="b.items.length > tileFit" class="tmo">+{{ b.items.length - tileFit }}</em></span>
           <span v-else class="pile" :class="{ empty: !b.items.length }"><i v-for="(r, i) in pileOf(b)" :key="r.id" class="pc" :data-id="r.id" :class="['k-' + r.k, { fresh: r.id === fresh, ph: r.image }]" :style="cardStyle(r, i)"><small v-if="!r.image">{{ r.front }}</small></i></span>
@@ -211,7 +215,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
       <div class="ax" :style="{ '--n': bins.length }"><span v-for="b in bins" :key="b.i" :class="{ now: b.i === 0 }">{{ axis(b.i) }}</span></div>
       <Transition name="tipf">
         <div v-if="active && active.items.length" class="tip" :class="{ pinned: pinned === active.i }" @mouseenter="keepTip" @mouseleave="leaveTip" :style="{ '--x': tipLeft + '%', '--b': tipPos.bottom + 'px', '--mh': tipPos.maxH + 'px' }">
-          <div class="th"><b>{{ title(active.i) }}</b><span>{{ active.items.length }} {{ word(active.items.length) }}</span></div>
+          <div class="th"><b>{{ title(active.i) }}</b><span>{{ active.items.length }} {{ word(active.items.length, active.items) }}</span></div>
           <slot name="tip" :bin="active" :pinned="pinned === active.i" :max="MAXW">
             <div class="tl">
               <button v-for="r in active.items.slice(0, pinned === active.i ? 99 : MAXW)" :key="r.id" class="tw" :class="['k-' + r.k, { fresh: r.id === fresh }]" :title="r.hint || null" :disabled="pinned !== active.i" @click.stop="emit('pick', r.id)">
@@ -219,7 +223,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
               <small v-if="pinned !== active.i && active.items.length > MAXW" class="more">и ещё {{ active.items.length - MAXW }}… — нажмите на столбик</small>
             </div>
           </slot>
-          <small v-if="pinned !== active.i" class="hint2">нажмите на столбик — закрепить{{ $slots.tip ? ' и посмотреть историю слова' : ' и открыть слово' }}</small>
+          <small v-if="pinned !== active.i" class="hint2">нажмите на столбик — закрепить{{ $slots.tip ? ' и посмотреть историю слова' : ' и открыть' }}</small>
         </div>
       </Transition>
     </div>
