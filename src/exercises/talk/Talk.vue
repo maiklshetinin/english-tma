@@ -279,7 +279,8 @@ async function jCopy() { const t = (C.value?.log ?? []).map((x) => `${x.t.toFixe
 // «Задание» (1.12.2026, поле notes): список, по номерам которого Gemini просит перевести (числа по-польски, предложения по-русски) —
 // ученик открывает его кнопкой и смотрит, что переводить; второго экрана не надо. Моделе не уходит. Пункт — строка; одна строка — режем по «;» и «,»;
 // свой номер в начале («12. …», «12) …») сохраняем, иначе нумеруем по порядку
-const notesOpen = ref(false)
+const notesOpen = ref(false), notesDone = ref(new Set())          // чеклист: нажал на пункт — отмечен (зачёркнут), ещё раз — снять; только на время открытого экрана
+function noteToggle(i) { const d = new Set(notesDone.value); d.has(i) ? d.delete(i) : d.add(i); notesDone.value = d }
 const noteItems = computed(() => {
   const raw = String(cfg.value.notes || '').trim(); if (!raw) return []
   const parts = /\n/.test(raw) ? raw.split(/\r?\n/) : raw.split(/[;,]/)
@@ -329,8 +330,8 @@ watchEffect(() => {
       <button type="button" class="ntb" :class="{ on: notesOpen }" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen">📋 Задание · {{ noteItems.length }}<i aria-hidden="true">{{ notesOpen ? '▴' : '▾' }}</i></button>
       <Teleport to="body">          <!-- справа поверх страницы, как журнал: экран не двигается (1.12.2026) -->
         <aside v-if="notesOpen" class="ntp" @pointerdown.stop @wheel.stop>
-          <div class="nth"><b>Задание</b><small>{{ noteItems.length }}</small><button type="button" aria-label="Закрыть" @click="notesOpen = false">✕</button></div>
-          <ol class="ntl"><li v-for="(x, i) in noteItems" :key="i"><b>{{ x.n }}</b><span>{{ x.t }}</span></li></ol>
+          <div class="nth"><b>Задание</b><small>{{ notesDone.size }} из {{ noteItems.length }}</small><button v-if="notesDone.size" type="button" class="ntr" title="Снять все отметки" @click="notesDone = new Set()">Сбросить</button><button type="button" aria-label="Закрыть" @click="notesOpen = false">✕</button></div>
+          <ol class="ntl"><li v-for="(x, i) in noteItems" :key="i" role="checkbox" tabindex="0" :aria-checked="notesDone.has(i)" :class="{ done: notesDone.has(i) }" @click="noteToggle(i)" @keydown.enter.prevent="noteToggle(i)" @keydown.space.prevent="noteToggle(i)"><b>{{ x.n }}</b><span>{{ x.t }}</span></li></ol>
         </aside>
       </Teleport>
     </div>
@@ -503,9 +504,10 @@ watchEffect(() => {
 .ntp { position: fixed; z-index: 55; top: 72px; right: 12px; bottom: 16px; display: flex; flex-direction: column; width: min(300px, calc(100vw - 24px)); border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); animation: ntp .15s ease-out }
 @keyframes ntp { from { opacity: 0; transform: translateX(8px) } } @media (prefers-reduced-motion: reduce) { .ntp { animation: none } }
 .nth { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 6px } .nth b { font-size: 15px } .nth small { flex: 1; font-size: 12px; font-weight: 800; color: var(--hint) }
-.nth button { align-self: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: var(--surface); color: var(--hint); font: inherit; cursor: pointer } .nth button:hover { color: var(--text) }
+.nth .ntr { width: auto; padding: 0 9px; font-size: 11.5px; font-weight: 800 } .nth button { align-self: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: var(--surface); color: var(--hint); font: inherit; cursor: pointer } .nth button:hover { color: var(--text) }
 .ntl { flex: 1; min-height: 0; margin: 0; padding: 4px 8px 10px; overflow-y: auto; list-style: none; overscroll-behavior: contain }
 .ntl li { display: grid; grid-template-columns: 30px 1fr; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 17px; line-height: 1.4; color: var(--text) } .ntl li:nth-child(odd) { background: var(--surface) }
+.ntl li { cursor: pointer; user-select: none } .ntl li:hover { background: var(--border) } .ntl li.done { opacity: .45 } .ntl li.done span { text-decoration: line-through } .ntl li.done b::after { content: ' ✓'; color: var(--green, #2bb34a) }
 .ntl li b { text-align: right; font-size: 14px; font-weight: 900; color: var(--blue, #2f6fe0); font-variant-numeric: tabular-nums } .ntl li span { overflow-wrap: anywhere }
 @media (max-width: 760px) { .ntp { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 46vh } }
 /* журнал Live (1.12.2026): тёмная колонка справа, как у «Ответа по смыслу» */
