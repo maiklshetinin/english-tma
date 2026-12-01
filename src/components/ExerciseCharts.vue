@@ -109,17 +109,18 @@ const tip = computed(() => {
 
 <template>
   <section class="exc">
+    <!-- 01.12.2026: метрики и период — одной строкой в шапке; кнопки периода справа, низ у них общий с метриками -->
     <div class="top">
+      <div class="cards" role="tablist">
+        <button v-for="c in cards" :key="c.k" role="tab" :aria-selected="metric === c.k" class="card" :class="{ on: metric === c.k }" @click="metric = c.k">
+          <span class="ct">{{ c.t }}</span>
+          <b class="cv">{{ c.v }}</b>
+          <span class="cs">{{ c.sub }}<template v-if="c.d != null"><i :class="c.d > 0 ? 'up' : c.d < 0 ? 'dn' : ''">{{ c.d > 0 ? '▲' : c.d < 0 ? '▼' : '' }} {{ Math.abs(c.d) }}{{ c.pts ? ' п.' : '%' }}</i></template></span>
+        </button>
+      </div>
       <div class="seg" role="radiogroup" aria-label="Период">
         <button v-for="s in [7, 28, 90]" :key="s" role="radio" :aria-checked="span === s" :class="{ on: span === s }" @click="span = s">{{ s }} дней</button>
       </div>
-    </div>
-    <div class="cards" role="tablist">
-      <button v-for="c in cards" :key="c.k" role="tab" :aria-selected="metric === c.k" class="card" :class="{ on: metric === c.k }" @click="metric = c.k">
-        <span class="ct">{{ c.t }}</span>
-        <b class="cv">{{ c.v }}</b>
-        <span class="cs">{{ c.sub }}<template v-if="c.d != null"><i :class="c.d > 0 ? 'up' : c.d < 0 ? 'dn' : ''">{{ c.d > 0 ? '▲' : c.d < 0 ? '▼' : '' }} {{ Math.abs(c.d) }}{{ c.pts ? ' п.' : '%' }}</i></template></span>
-      </button>
     </div>
     <div ref="box" class="plot">
       <div class="lgd" :class="{ hid: metric !== 'ok' }" :aria-hidden="metric !== 'ok'"><span><i class="g" />зачтено</span><span><i class="b" />не зачтено</span></div>          <!-- место под легенду есть на всех вкладках — высота не прыгает -->
@@ -151,17 +152,17 @@ const tip = computed(() => {
 </template>
 
 <style scoped>
-.exc { background: var(--card); border-radius: 18px; box-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 6px 22px rgba(0, 0, 0, .05); padding: 14px 16px 10px; display: grid; gap: 12px; min-width: 0 }
-.top { display: flex; justify-content: flex-end }
-.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--surface, #f2f3f5) }
-.seg button { border: 0; background: none; padding: 5px 11px; border-radius: 8px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--hint); cursor: pointer }
+.exc { background: var(--card); border-radius: 18px; box-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 6px 22px rgba(0, 0, 0, .05); padding: 10px 16px 10px; display: grid; gap: 6px; min-width: 0 }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 12px; border-bottom: 1px solid var(--border) }
+.seg { display: inline-flex; flex: none; margin: 0 0 8px auto; padding: 2px; border-radius: 10px; background: var(--surface, #f2f3f5) }
+.seg button { border: 0; background: none; padding: 4px 10px; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 800; color: var(--hint); cursor: pointer }
 .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12) }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--border) }
-.card { all: unset; box-sizing: border-box; display: grid; gap: 2px; padding: 8px 12px 12px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; min-width: 0 }
+.cards { flex: 1 1 340px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; margin-bottom: -1px }
+.card { all: unset; box-sizing: border-box; display: grid; gap: 0; padding: 2px 10px 6px; cursor: pointer; border-bottom: 2px solid transparent; min-width: 0 }
 .card:hover { background: var(--surface) } .card.on { border-bottom-color: #1cb0f6 } .card:focus-visible { outline: 2px solid #1cb0f6; outline-offset: -2px }
-.ct { font-size: 12.5px; font-weight: 800; color: var(--hint) } .card.on .ct { color: var(--text) }
-.cv { font-size: 24px; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.cs { font-size: 12px; font-weight: 700; color: var(--hint); display: flex; gap: 6px; flex-wrap: wrap }
+.ct { font-size: 11.5px; font-weight: 800; color: var(--hint); line-height: 1.3 } .card.on .ct { color: var(--text) }
+.cv { font-size: 18px; line-height: 1.2; font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cs { font-size: 11px; line-height: 1.3; font-weight: 700; color: var(--hint); display: flex; gap: 6px; flex-wrap: wrap }
 .cs i { font-style: normal; font-weight: 800 } .cs i.up { color: #2e8b00 } .cs i.dn { color: #d92d20 }
 .plot { position: relative; min-width: 0 }
 .plot svg { display: block; overflow: visible; touch-action: pan-y }
@@ -177,5 +178,5 @@ i.g { background: #58cc02 } i.b { background: #ff4b4b }
 .tip { position: absolute; top: 6px; pointer-events: none; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 7px 10px; display: grid; gap: 3px; white-space: nowrap; z-index: 2 }
 .tip small { font-size: 11.5px; font-weight: 700; color: var(--hint) }
 .tr { display: flex; align-items: center; gap: 6px; font-size: 13px } .tr b { font-weight: 900; color: var(--text); font-variant-numeric: tabular-nums } .tr span { color: var(--hint); font-weight: 700 }
-@media (max-width: 560px) { .exc { padding: 12px 10px 8px } .card { padding: 6px 8px 10px } .cv { font-size: 19px } }
+@media (max-width: 560px) { .exc { padding: 8px 10px 8px } .card { padding: 2px 6px 6px } .cv { font-size: 16px } .cs { font-size: 10.5px } .seg { margin-bottom: 6px } }
 </style>
