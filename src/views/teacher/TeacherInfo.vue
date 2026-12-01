@@ -176,13 +176,19 @@ function demoLessons(from, to) {
     </div>
 
     <!-- Сумма слева, период — справа в той же строке: шапка короче, график без прокрутки -->
-    <div class="top">
+    <div class="topw"><div class="top">
       <div class="sum">
         <span class="cap">Заработано {{ months ? `за ${months} месяцев` : 'за всё время' }}</span>
         <b class="big">{{ lessons ? fmtMoney(total.real) : '…' }}</b>
       </div>
+      <!-- 01.12.2026: итоги по видам уроков и отменам — в шапку, между суммой и периодом: график без отдельной полосы под ним -->
+      <div class="legend">
+        <div class="lg"><span><i class="d ind" />Индивидуальные</span><b>{{ fmtMoney(total.ind) }}</b></div>
+        <div class="lg"><span><i class="d grp" />Групповые</span><b>{{ fmtMoney(total.grp) }}</b></div>
+        <div class="lg"><span><i class="d lost" />Отмены · {{ total.cancels }}<template v-if="total.lost"> ({{ lostPct(total) }}%)</template></span><b class="r">−{{ fmtMoney(total.lost) }}</b></div>
+      </div>
       <div class="seg per"><button :class="{ on: months === 6 }" @click="months = 6">6 месяцев</button><button :class="{ on: months === 12 }" @click="months = 12">12 месяцев</button><button :class="{ on: months === 0 }" @click="months = 0">За всё время</button></div>
-    </div>
+    </div></div>
     <p v-if="err" class="hint bad">{{ err }}</p>
 
     <div class="card chart">
@@ -208,11 +214,6 @@ function demoLessons(from, to) {
           <span v-if="bars[hover].r.lost" class="r">Отмены ({{ lostPct(bars[hover].r) }}%) <em>−{{ fmtMoney(bars[hover].r.lost) }}</em></span>
           <span v-if="bars[hover].r.now && bars[hover].r.plan"><i class="d plan" />Всего на месяц запланировано <em>{{ fmtMoney(bars[hover].r.real + bars[hover].r.plan) }}</em></span>
         </div>
-      </div>
-      <div class="legend">
-        <div class="lg"><span><i class="d ind" />Индивидуальные</span><b>{{ fmtMoney(total.ind) }}</b></div>
-        <div class="lg"><span><i class="d grp" />Групповые</span><b>{{ fmtMoney(total.grp) }}</b></div>
-        <div class="lg"><span><i class="d lost" />Отмены · {{ total.cancels }}<template v-if="total.lost"> ({{ lostPct(total) }}%)</template></span><b class="r">−{{ fmtMoney(total.lost) }}</b></div>
       </div>
     </div>
 
@@ -247,7 +248,13 @@ h2 { margin: 14px 0 0; font-size: 20px; font-weight: 900 }
 .tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--border) }
 .tabs button { padding: 8px 0 10px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 15px; font-weight: 800; color: var(--hint); cursor: pointer }
 .tabs button.on { color: var(--blue); border-color: var(--blue) }
-.top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px } .top .per { margin-top: 2px }
+.topw { container-type: inline-size }
+/* узко: сумма и период — одна строка с общим низом, итоги — своей строкой ниже; широко (от 760px): всё в одну строку, у плашек и периода одинаковая высота и общий низ */
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px } .top .sum { order: 1 } .top .per { order: 2; margin-left: auto; align-self: flex-end }
+.top .legend { order: 3; flex: 1 0 100% }
+@container (min-width: 760px) {
+  .top { flex-wrap: nowrap } .top .legend { order: 2; flex: 1 1 0 } .top .per { order: 3; align-self: stretch; align-items: stretch; margin-left: 0 } .top .per button { display: grid; place-items: center }
+}
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface) }
 .seg button { border: 0; border-radius: 9px; padding: 7px 14px; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--hint); cursor: pointer }
 .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12) }
@@ -269,9 +276,9 @@ h2 { margin: 14px 0 0; font-size: 20px; font-weight: 900 }
 /* Подсказка месяца как чек: индивидуальные и групповые — обычным шрифтом, под ними черта и «Итого» жирнее, ниже — отмены */
 .tip span:not(.tot):not(.r) em { font-weight: 600 } .tip span { white-space: nowrap }
 .tip .tot { margin-top: 3px; padding-top: 5px; border-top: 1px solid var(--border); font-weight: 900 } .tip .tot em { font-weight: 900 }
-.legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
-.lg { display: grid; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 12px }
-.lg span { font-size: 13px; font-weight: 700; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .lg b { font-size: 17px; font-weight: 900 }
+.legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0 }
+.lg { display: grid; gap: 1px; padding: 4px 12px; border: 1.5px solid var(--border); border-radius: 10px; min-width: 0 }
+.lg span { font-size: 12px; font-weight: 700; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .lg b { font-size: 15px; line-height: 1.2; font-weight: 900 }
 .r { color: var(--red-d) }
 .sk { height: 220px; border-radius: 12px; background: var(--surface); opacity: .6 }
 .tbl { padding: 6px 16px } table { width: 100%; border-collapse: collapse; font-size: 14px }
@@ -289,7 +296,8 @@ td { padding: 14px 6px; border-bottom: 1px solid var(--border); font-weight: 600
 .bad { color: var(--red-d) }
 @media (max-width: 600px) {
   h1 { font-size: 22px } .big { font-size: 26px }
-  .legend { grid-template-columns: 1fr 1fr } .legend .lg:last-child { grid-column: 1 / -1 }
+  /* телефон: итоги тремя в ряд, помельче */
+  .legend { gap: 6px } .lg { padding: 4px 8px } .lg span { font-size: 11px } .lg b { font-size: 14px }
   .tbl { padding: 2px 10px } th, td { padding-left: 3px; padding-right: 3px } th:nth-child(3), td:nth-child(3) { display: none }
   .tip { min-width: 190px } .mn { display: none } .ms { display: inline } .badge { margin-left: 4px }
   /* 21.11.2026: телефон — период в одну строку, «+ … запланировано» под суммой переносится, таблица не шире экрана */
