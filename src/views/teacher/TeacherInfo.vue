@@ -89,6 +89,8 @@ const total = computed(() => byMonth.value.reduce((a, r) => ({ real: a.real + r.
 // Доля отмен: сколько денег из всех уроков месяца (проведённые + запланированные + отменённые) ушло на отмены, в процентах
 const lostPct = (r) => { const all = r.real + r.plan + r.lost; return all ? Math.round(r.lost / all * 100) : 0 }
 const label = (r, step = by.value) => (step === 'month' ? MON[r.d.getMonth()] + (r.d.getMonth() === 0 || r === rows.value[0] ? ` ${String(r.d.getFullYear()).slice(2)}` : '') : `${r.d.getDate()} ${MON[r.d.getMonth()]}`)
+const share = (v) => (total.value.real ? Math.round(v / total.value.real * 100) : 0)
+const plural = (n, f) => f[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 1 : 2]
 const monthName = (r) => `${MONTH[r.d.getMonth()]} ${r.d.getFullYear()}`
 
 // ---------- График ----------
@@ -175,25 +177,21 @@ function demoLessons(from, to) {
       <nav class="tabs"><button class="on">Доходы</button></nav>
     </div>
 
-    <!-- Сумма слева, период — справа в той же строке: шапка короче, график без прокрутки -->
-    <div class="topw"><div class="top">
-      <div class="sum">
-        <span class="cap">Заработано {{ months ? `за ${months} месяцев` : 'за всё время' }}</span>
-        <b class="big">{{ lessons ? fmtMoney(total.real) : '…' }}</b>
-      </div>
-      <!-- 01.12.2026: итоги по видам уроков и отменам — в шапку, между суммой и периодом: график без отдельной полосы под ним -->
-      <div class="legend">
-        <div class="lg"><span><i class="d ind" />Индивидуальные</span><b>{{ fmtMoney(total.ind) }}</b></div>
-        <div class="lg"><span><i class="d grp" />Групповые</span><b>{{ fmtMoney(total.grp) }}</b></div>
-        <div class="lg"><span><i class="d lost" />Отмены · {{ total.cancels }}<template v-if="total.lost"> ({{ lostPct(total) }}%)</template></span><b class="r">−{{ fmtMoney(total.lost) }}</b></div>
-      </div>
-      <div class="seg per"><button :class="{ on: months === 6 }" @click="months = 6">6 месяцев</button><button :class="{ on: months === 12 }" @click="months = 12">12 месяцев</button><button :class="{ on: months === 0 }" @click="months = 0">За всё время</button></div>
-    </div></div>
     <p v-if="err" class="hint bad">{{ err }}</p>
 
     <div class="card chart">
+      <!-- 01.12.2026: шапка как в «Журнале» ученика — показатели «подпись / крупное число / пояснение», под ними линия, справа компактный выбор периода -->
+      <div class="hd">
+        <div class="stats">
+          <div class="st main"><span class="sl">Заработано {{ months ? `за ${months} месяцев` : 'за всё время' }}</span><b class="sv">{{ lessons ? fmtMoney(total.real) : '…' }}</b></div>
+          <div class="st"><span class="sl"><i class="d ind" />Индивидуальные</span><b class="sv">{{ lessons ? fmtMoney(total.ind) : '…' }}</b><small class="ss">{{ share(total.ind) }}% дохода</small></div>
+          <div class="st"><span class="sl"><i class="d grp" />Групповые</span><b class="sv">{{ lessons ? fmtMoney(total.grp) : '…' }}</b><small class="ss">{{ share(total.grp) }}% дохода</small></div>
+          <div class="st"><span class="sl"><i class="d lost" />Отмены</span><b class="sv r">{{ lessons ? (total.lost ? '−' : '') + fmtMoney(total.lost) : '…' }}</b><small class="ss">{{ total.cancels }} {{ plural(total.cancels, ['отмена', 'отмены', 'отмен']) }}<template v-if="total.lost"> · {{ lostPct(total) }}%</template></small></div>
+        </div>
+        <div class="seg per"><button :class="{ on: months === 6 }" @click="months = 6">6 месяцев</button><button :class="{ on: months === 12 }" @click="months = 12">12 месяцев</button><button :class="{ on: months === 0 }" @click="months = 0">За всё время</button></div>
+      </div>
       <div class="ch">
-        <div class="seg sm"><button :class="{ on: by === 'month' }" @click="by = 'month'">По месяцам</button><button :class="{ on: by === 'week' }" @click="by = 'week'">По неделям</button></div>
+        <div class="seg"><button :class="{ on: by === 'month' }" @click="by = 'month'">По месяцам</button><button :class="{ on: by === 'week' }" @click="by = 'week'">По неделям</button></div>
       </div>
       <div ref="plot" class="plot" @mouseleave="hover = null">
         <svg v-if="lessons" :viewBox="`0 0 ${W} ${H}`" role="img" aria-label="Доходы по периодам">
@@ -248,20 +246,32 @@ h2 { margin: 14px 0 0; font-size: 20px; font-weight: 900 }
 .tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--border) }
 .tabs button { padding: 8px 0 10px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 15px; font-weight: 800; color: var(--hint); cursor: pointer }
 .tabs button.on { color: var(--blue); border-color: var(--blue) }
-.topw { container-type: inline-size }
-/* узко: сумма и период — одна строка с общим низом, итоги — своей строкой ниже; широко (от 760px): всё в одну строку, у плашек и периода одинаковая высота и общий низ */
-.top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px } .top .sum { order: 1 } .top .per { order: 2; margin-left: auto; align-self: flex-end }
-.top .legend { order: 3; flex: 1 0 100% }
-@container (min-width: 760px) {
-  .top { flex-wrap: nowrap } .top .legend { order: 2; flex: 1 1 0 } .top .per { order: 3; align-self: stretch; align-items: stretch; margin-left: 0 } .top .per button { display: grid; place-items: center }
-}
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface) }
-.seg button { border: 0; border-radius: 9px; padding: 7px 14px; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--hint); cursor: pointer }
+.seg button { border: 0; border-radius: 9px; padding: 5px 12px; background: none; font: inherit; font-size: 13px; white-space: nowrap; font-weight: 800; color: var(--hint); cursor: pointer }
 .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12) }
-.seg.sm button { padding: 5px 12px; font-size: 13px }
-.sum { display: grid; gap: 2px } .cap { font-size: 15px; font-weight: 800 }
-.big { font-size: 30px; font-weight: 900; letter-spacing: -.5px; color: var(--text) }
-.chart { display: grid; gap: 10px; padding: 14px 16px 16px }
+.chart { display: grid; gap: 10px; padding: 4px 16px 16px; container-type: inline-size }
+/* шапка карточки: показатели слева, период справа (обычного размера, не растянут); линия под шапкой, у первого показателя — синее подчёркивание, как во вкладках «Журнала» */
+.hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 20px; border-bottom: 1px solid var(--border) }
+.stats { display: flex; align-items: stretch; gap: 10px 30px; min-width: 0 }
+.st { display: grid; gap: 1px; align-content: start; padding: 12px 0; min-width: 0 }
+/* главное — «Заработано за …» и крупная сумма; остальное — расшифровка: мельче, тоньше, серым */
+.sl { font-size: 12px; font-weight: 600; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sv { font-size: 17px; line-height: 1.2; font-weight: 800; color: var(--text) } .sv.r { color: var(--red-d) }
+.ss { font-size: 11.5px; font-weight: 600; color: var(--hint); opacity: .85; white-space: nowrap }
+.main { align-content: space-between }   /* подпись — на одной линии с остальными подписями, сумма — вниз, на уровень строк «% дохода» */
+.main .sl { font-size: 13px }
+.main .sv { font-size: 30px; line-height: 1.1; font-weight: 900; letter-spacing: -.5px }
+/* период: низ кнопок на одной линии с низом подписей (отступ = нижний отступ показателей) */
+.hd .seg.per { margin-bottom: 12px }
+@container (max-width: 720px) {
+  .hd { display: grid; border-bottom: 0; gap: 10px }
+  .stats { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; align-items: stretch; gap: 8px 14px; border-bottom: 1px solid var(--border) }
+  .main .sl { white-space: normal }
+  .hd .seg.per { justify-self: start; margin-bottom: 0 }
+}
+@container (max-width: 480px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 6px } .st { padding: 8px 0 }
+}
 .ch { display: flex; justify-content: flex-end }
 .plot { position: relative } svg { display: block; width: 100%; height: auto; overflow: visible }
 .grid { stroke: var(--border); stroke-width: 1 } .tk { font-size: 11px; font-weight: 700; fill: var(--hint) }
@@ -276,9 +286,6 @@ h2 { margin: 14px 0 0; font-size: 20px; font-weight: 900 }
 /* Подсказка месяца как чек: индивидуальные и групповые — обычным шрифтом, под ними черта и «Итого» жирнее, ниже — отмены */
 .tip span:not(.tot):not(.r) em { font-weight: 600 } .tip span { white-space: nowrap }
 .tip .tot { margin-top: 3px; padding-top: 5px; border-top: 1px solid var(--border); font-weight: 900 } .tip .tot em { font-weight: 900 }
-.legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0 }
-.lg { display: grid; gap: 1px; padding: 4px 12px; border: 1.5px solid var(--border); border-radius: 10px; min-width: 0 }
-.lg span { font-size: 12px; font-weight: 700; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .lg b { font-size: 15px; line-height: 1.2; font-weight: 900 }
 .r { color: var(--red-d) }
 .sk { height: 220px; border-radius: 12px; background: var(--surface); opacity: .6 }
 .tbl { padding: 6px 16px } table { width: 100%; border-collapse: collapse; font-size: 14px }
@@ -295,13 +302,11 @@ td { padding: 14px 6px; border-bottom: 1px solid var(--border); font-weight: 600
 .ln:disabled { opacity: .4; cursor: default } .exp .hint { font-size: 12px }
 .bad { color: var(--red-d) }
 @media (max-width: 600px) {
-  h1 { font-size: 22px } .big { font-size: 26px }
-  /* телефон: итоги тремя в ряд, помельче */
-  .legend { gap: 6px } .lg { padding: 4px 8px } .lg span { font-size: 11px } .lg b { font-size: 14px }
+  h1 { font-size: 22px }
   .tbl { padding: 2px 10px } th, td { padding-left: 3px; padding-right: 3px } th:nth-child(3), td:nth-child(3) { display: none }
   .tip { min-width: 190px } .mn { display: none } .ms { display: inline } .badge { margin-left: 4px }
-  /* 21.11.2026: телефон — период в одну строку, «+ … запланировано» под суммой переносится, таблица не шире экрана */
-  .seg.per { display: flex } .seg.per button { flex: 1; padding: 7px 6px; white-space: nowrap; font-size: 13px }
+  /* телефон: период компактный, «+ … запланировано» под суммой переносится, таблица не шире экрана */
+  .seg.per button { padding: 5px 9px; font-size: 12.5px }
   table { font-size: 13px } th { font-size: 12px } .pl, .lp { white-space: normal; font-size: 11px }
 }
 </style>
