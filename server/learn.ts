@@ -49,6 +49,9 @@ const stepLabel = (s: Record<string, unknown>) => {
 export interface LearnDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'>; get: (id: unknown) => Promise<Course & { assigned?: string[] }>; filesOf: (c: Course) => string[]; now?: () => number }
 
 const tasksOf = (c: Pick<Course, 'items'>) => c.items.filter((x) => x.type !== 'unit')
+/** «Повторение» (rv-…) и «Повторить навыки» (sk-…) — виртуальные уроки плеера: в курсе их нет, но заход в журнал пишется (30.11.2026) */
+const VIRT_RE = /^(rv|sk)-[A-Za-z0-9_-]{1,64}$/
+const virtualItem = (id: string) => (VIRT_RE.test(id) ? ({ id, type: 'repeat', title: id.startsWith('sk-') ? 'Повторить навыки' : 'Повторение' } as unknown as CourseItem) : undefined)
 const int = (v: unknown, max: number) => { const n = Number(v ?? 0); if (!Number.isInteger(n) || n < 0 || n > max) throw fail(400, 'bad number'); return n }
 const run = (r: Partial<CourseRun> | undefined): CourseRun => ({ done: r?.done ?? 0, lessons: r?.lessons ?? {} })
 
@@ -84,7 +87,7 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
   async function writeLog(who: string, c: Course, input: unknown): Promise<{ ok: true }> {
     const b = (input ?? {}) as Record<string, unknown>
     const runId = String(b.run ?? ''); if (!RUN_RE.test(runId)) throw fail(400, 'bad run')
-    const itemId = String(b.itemId ?? ''), item = tasksOf(c).find((x) => x.id === itemId)
+    const itemId = String(b.itemId ?? ''), item = tasksOf(c).find((x) => x.id === itemId) ?? virtualItem(itemId)
     if (!item) throw fail(400, 'bad item')
     const t = now(), at = Number(b.at)
     if (!Number.isInteger(at) || at <= 0 || at > t + 60_000) throw fail(400, 'bad at')
@@ -267,9 +270,10 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
           if (it.type === 'unit') unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim()
           else if (it.id === r.item) { item = it; break }
         }
+        if (!item && virtualItem(r.item)) item = virtualItem(r.item) as typeof item
         if (!item) continue
         const byId = new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const)))
-        const ids = item.type === 'checkpoint' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
+        const ids = item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
         const steps = ids.map((id) => { const s = byId.get(id) ?? {}; return { id, kind: String(s.kind ?? ''), w: stepLabel(s), ...(r.steps[id] ?? {}) } })
         const { who: _w, steps: _s, ...rest } = r
         out.push({ ...rest, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item.title ?? '', type: item.type, unit, steps })

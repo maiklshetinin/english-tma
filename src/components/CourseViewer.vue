@@ -235,11 +235,11 @@ const snap = reactive({})                      // ключ слова → ста
 const rvLog = reactive({})                     // ключ слова → журнал: какой экран, как ответили, какая стала память
 const sOf = (k) => { const m = review.items[k] && memOf(review.items[k]); return m ? Math.round(m.s * 10) / 10 : null }
 // ── Журнал заходов (21.11.2026, utils/runlog.js → server/learn.ts): каждый заход в урок пишется по ходу — какие экраны, верно / нет,
-// сколько секунд, что ответил. Так видно и незаконченный урок (вкладка Review «Журнал»). «Повторение» и карточка ученика — не пишутся.
+// сколько секунд, что ответил. Так видно и незаконченный урок (вкладка Review «Журнал»). «Повторение» пишется, карточка ученика (props.of) — нет.
 let rlog = null
 function startLog(x) {
   rlog?.close(); rlog = null
-  if (props.of || !x || x.virtual || !stepsOf(x).length) return
+  if (props.of || !x || !stepsOf(x).length) return          // 30.11.2026: «Повторение» (rv-…) и «Повторить навыки» (sk-…) тоже пишутся — сервер принимает их id
   const cidNow = props.id, list = stepsOf(x)
   const u = units.value.find(v => v.tasks.some(t => t.id === x.id))
   rlog = makeRunLog({ itemId: x.id, n: list.length, send: (b) => {

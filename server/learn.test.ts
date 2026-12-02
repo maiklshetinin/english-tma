@@ -140,4 +140,13 @@ ok('сброс всего: прохождение и словарь ученик
   ok('кэш журнала: удалённый заход пропал', !(await L.runLogs(masha, undefined)).runs.some((r) => r.run === 'cache001'))
 }
 
+// --- журнал: виртуальные уроки плеера («Повторение» rv-…, «Повторить навыки» sk-…) ---
+{ await L.log(masha, 'k1', { run: 'virt0001', itemId: 'rv-all', at: 970, sec: 8, n: 1, steps: { s1: { ok: true, sec: 8, t: 1, at: 975 }, чужой: { ok: true, sec: 1, t: 1 } } })
+  const d = store.get('lessonLogs/s1_virt0001')
+  ok('журнал: «Повторение» (rv-all) принимается, чужие экраны отброшены', d && d.item === 'rv-all' && d.ok === 1 && d.all === 1 && d.steps.s1.ok === true && !('чужой' in d.steps))
+  const v = (await L.runLogs(masha)).runs.find((r) => r.run === 'virt0001')
+  ok('журнал: виртуальный заход отдаётся с названием и только отвеченными экранами', v && v.title === 'Повторение' && v.type === 'repeat' && v.steps.length === 1 && v.steps[0].id === 's1' && v.steps[0].w === 'a')
+  await L.log(masha, 'k1', { run: 'virt0002', itemId: 'sk-a', at: 971, sec: 1, n: 1, steps: {} })
+  ok('журнал: «Повторить навыки» (sk-…) принимается', (await L.runLogs(masha)).runs.find((r) => r.run === 'virt0002')?.title === 'Повторить навыки')
+  ok('журнал: выдуманный id по-прежнему 400', (await code(L.log(masha, 'k1', { run: 'virt0003', itemId: 'zzz', at: 972, sec: 1, n: 1, steps: {} }))) === 400 && (await code(L.log(masha, 'k1', { run: 'virt0004', itemId: 'rv-a b', at: 972, sec: 1, n: 1, steps: {} }))) === 400) }
 if (bad) { console.log(`\n${bad} FAIL`); process.exit(1) } else console.log('\nall passed')

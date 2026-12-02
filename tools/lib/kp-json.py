@@ -51,7 +51,14 @@ if not os.path.exists(SRC): sys.exit(f'Нет файла: {SRC}')
 OUT = ARGS.out or os.path.splitext(SRC)[0] + '.json'
 
 
-def fail(msg): sys.exit('Не получилось: ' + msg)
+def red(s):
+    """Красный текст в консоли (в файл или канал — без цвета)"""
+    if not sys.stdout.isatty(): return s
+    os.system('')          # включает цвета в консоли Windows
+    return f'\033[91m{s}\033[0m'
+
+
+def fail(msg): sys.exit(red('Не получилось: ' + msg))
 
 
 d = fitz.open(SRC)
@@ -113,7 +120,13 @@ def lines_of(pn):
 
 
 def stars(pn):
-    return [(i['bbox'][1] + i['bbox'][3]) / 2 for i in d[pn].get_image_info() if i['bbox'][2] < 50]
+    """Высоты красных звёзд слева: картинкой или нарисованных фигурами"""
+    out = [(i['bbox'][1] + i['bbox'][3]) / 2 for i in d[pn].get_image_info() if i['bbox'][2] < 50]
+    for g in d[pn].get_drawings():
+        c, r = g.get('fill'), g['rect']
+        if c and len(c) == 3 and c[0] > 0.8 and c[1] < 0.65 and c[2] < 0.65 and r.x1 < 55 and r.width < 30 and r.height < 30:
+            out.append((r.y0 + r.y1) / 2)
+    return out
 
 
 # ── вопросы из задания (стр. 2) ──
@@ -126,6 +139,19 @@ for x0, y0, x1, sp in lines_of(TASK):
     elif cur and not t.startswith('Ответьте'): task[cur] += ' ' + t
 if not task or sorted(task) != list(range(1, len(task) + 1)): fail(f'вопросы в задании идут не по порядку: {sorted(task)}')
 N = len(task)
+
+from difflib import SequenceMatcher
+
+
+def is_heading(m, cur):
+    """Это заголовок вопроса в ответах? Через пропущенный номер прыгаем, только если текст похож на вопрос из задания"""
+    if not m or int(m[1]) not in task: return False
+    n = int(m[1])
+    if cur is None or n in (cur, cur + 1): return True
+    a, b = m[2].strip().lower(), task[n].strip().lower()
+    k = min(len(a), len(b), 30)
+    return n > cur and SequenceMatcher(None, a[:k], b[:k]).ratio() > 0.7
+
 
 # ── ответы (стр. 3–8) ──
 Q = {}          # n → {'heading', 'star', 'blocks': [[runs]], 'notes': [..]}
@@ -145,7 +171,7 @@ for pn in range(ANS0, len(d)):
         if stop_y is not None and y0 >= stop_y - 2: break
         t = ''.join(s['text'] for s in sp)
         m = re.match(r'^\s*(\d{1,2})\.\s+(.+)$', t)
-        if m and sp[0]['color'] == TEXT and x0 < 56 and (cur is None or int(m[1]) in (cur, cur + 1)):
+        if is_heading(m, cur) and sp[0]['color'] == TEXT and x0 < 56:
             n = int(m[1])
             if n not in Q:
                 Q[n] = {'heading': m[2].strip(), 'star': any(abs(s - (y0 + 9)) < 16 for s in st), 'blocks': [], 'notes': []}
@@ -189,7 +215,14 @@ for pn in range(ANS0, len(d)):
             last.extend(runs)
         prev = (x0, x1)
 
-if order != list(range(1, N + 1)): fail(f'в ответах нашёл вопросы {order}, а в задании их {N}')
+if not order: fail(f'в ответах не нашёл ни одного вопроса, а в задании их {N}')
+missing = [n for n in range(1, N + 1) if n not in Q]
+for n in missing:
+    Q[n] = {'heading': task[n], 'star': False, 'blocks': [], 'notes': []}
+order = list(range(1, N + 1))
+if missing:
+    print(red(f'  ! не получилось найти ответы на вопросы {missing}: сделаны без эталона и без звезды. '
+              f'Проверьте и предыдущие ответы: пропущенный текст мог приклеиться к ним'), file=sys.stderr)
 
 # ── «Дополнение»: текст и две колонки строк (колядки / песни) ──
 appendix = None

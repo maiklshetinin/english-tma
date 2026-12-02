@@ -53,6 +53,13 @@ ap.add_argument('--lesson', help='название урока, если в PDF �
 ARGS = ap.parse_args()
 
 
+def red(s):
+    """Красный текст в консоли (в файл или канал — без цвета)"""
+    if not sys.stdout.isatty(): return s
+    os.system('')          # включает цвета в консоли Windows
+    return f'\033[91m{s}\033[0m'
+
+
 def show_list():
     for i, (k, (t, folder)) in enumerate(TYPES.items(), 1):
         print(f'  {i:>2}. {k:<12} {t:<34} → json/{folder}/')
@@ -98,8 +105,9 @@ def lesson(src):
     fd, tmp = tempfile.mkstemp(suffix='.json'); os.close(fd)
     try:
         cmd = [sys.executable, KP, src, '-o', tmp] + (['--lesson', ARGS.lesson] if ARGS.lesson else [])
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8')
-        if r.returncode != 0: sys.exit((r.stderr or r.stdout).strip() or 'Не получилось разобрать PDF')
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+        if r.returncode != 0: sys.exit(red((r.stderr or r.stdout).strip() or 'Не получилось разобрать PDF'))
+        if r.stderr.strip(): print(red(r.stderr.rstrip()))
         return json.load(open(tmp, encoding='utf-8'))
     finally:
         os.remove(tmp)
@@ -177,6 +185,6 @@ else:                                          # пакетный режим: to
     for f in pdfs:
         print(f'\n— {f}')
         try: one(typ, os.path.join(IN, f), os.path.join(OUT, os.path.splitext(f)[0])); ok += 1          # папка урока
-        except SystemExit as e: print(e)
+        except SystemExit as e: print(red(str(e)))
     print(f'\nИтого: готово {ok} из {len(pdfs)} · {typ} · JSON — в {OUT}')
     sys.exit(0 if ok == len(pdfs) else 1)
