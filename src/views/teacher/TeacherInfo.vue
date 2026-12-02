@@ -134,9 +134,9 @@ function download(name, lines) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',')
-function exportMonths() {      // те же колонки и порядок, что в таблице «По месяцам» на экране; «Заработано» — последняя, «запланировано» (оно под ней на экране) — перед ней
-  download(`доходы по месяцам ${shown.value.from} — ${shown.value.to}.csv`, [['Месяц', 'Уроков', 'Учеников', 'Отмены', '% от суммы', 'Запланировано', 'Заработано'],
-    ...table.value.map(r => [monthName(r), r.done, r.people, r.lost ? num(-r.lost) : '', r.lost ? lostPct(r) + '%' : '', r.plan ? num(r.plan) : '', num(r.real)])])
+function exportMonths() {      // те же колонки, что в таблице «По месяцам» на экране, без «запланировано»; «Заработано» — последняя
+  download(`доходы по месяцам ${shown.value.from} — ${shown.value.to}.csv`, [['Месяц', 'Уроков', 'Учеников', 'Отмены', '% от суммы', 'Заработано'],
+    ...table.value.map(r => [monthName(r), r.done, r.people, r.lost ? num(-r.lost) : '', r.lost ? lostPct(r) + '%' : '', num(r.real)])])
 }
 const nameOf = (l, id) => find(id)?.name ?? l.names?.[id] ?? 'ученик удалён'
 const namesOf = (l, ids) => sortedByName(ids.map(id => nameOf(l, id)), n => n).join(', ')      // порядок как в панели учеников (по алфавиту)
