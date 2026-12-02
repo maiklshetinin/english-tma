@@ -343,12 +343,12 @@ h2 { margin: 14px 0 0; font-size: 20px; font-weight: 900 }
 .sk { height: 220px; border-radius: 12px; background: var(--surface); opacity: .6 }
 .tbl { padding: 6px 16px } table { width: 100%; border-collapse: collapse; font-size: 14px }
 th { padding: 8px 6px; text-align: left; font-size: 13px; font-weight: 800; color: var(--hint); border-bottom: 1.5px solid var(--border) }
-td { padding: 8px 6px; border-bottom: 1px solid var(--border); font-weight: 600; vertical-align: top } tr:last-child td { border-bottom: 0 }
+td { padding: 8px 6px; border-bottom: 1px solid var(--border); font-weight: 600; vertical-align: middle } tbody tr { height: 52px }      /* все строки одной высоты: и с «+ … запланировано» / «% от суммы», и без */ tr:last-child td { border-bottom: 0 }
 .n { text-align: right; white-space: nowrap } td.m { color: var(--hint) }
 .mn, .ms { text-transform: capitalize; font-weight: 800 } .ms { display: none }
 .badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: var(--blue-l); color: var(--blue); font-size: 11px; font-weight: 800; vertical-align: 1px }
-.pl { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--blue) }
-.lp { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--hint) }
+.pl { display: block; margin-top: 0; line-height: 1.25; font-size: 12px; font-weight: 700; color: var(--blue) }
+.lp { display: block; margin-top: 0; line-height: 1.25; font-size: 12px; font-weight: 700; color: var(--hint) }
 .exp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 2px 4px }
 .ov { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .45) }
 .dlg { width: min(440px, 100%); display: grid; gap: 14px; padding: 22px; border-radius: 20px; background: var(--card); box-shadow: 0 10px 40px rgba(0, 0, 0, .25) }
