@@ -144,9 +144,11 @@ function exportLessons() {
   const out = [['Дата', 'Время', 'Ученики', 'Тип', 'Статус', 'Сумма', 'Отменили']]
   for (const l of lessons.value ?? []) {
     if (l.trial) continue
-    const m = lessonMoney(l, find), off = Object.keys(l.canceled ?? {})
+    const off = Object.keys(l.canceled ?? {})
+    if (!l.done && !(l.studentIds.length && off.length === l.studentIds.length)) continue      // в выгрузку — только проведённые и отменённые; запланированные и неотмеченные не нужны
+    const m = lessonMoney(l, find)
     out.push([l.date.split('-').reverse().join('.'), `${pad(l.hour)}:${pad(l.minute ?? 0)}`, namesOf(l, l.studentIds), l.studentIds.length > 1 ? 'группа' : 'индивидуальный',
-      l.done ? 'проведён' : off.length === l.studentIds.length ? 'отменён' : l.date < today ? 'не отмечен' : 'запланирован', num(l.done ? m.real : m.plan), namesOf(l, off)])
+      l.done ? 'проведён' : 'отменён', num(l.done ? m.real : m.plan), namesOf(l, off)])
   }
   download(`уроки ${shown.value.from} — ${shown.value.to}.csv`, out)
 }
