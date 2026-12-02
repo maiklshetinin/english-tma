@@ -14,6 +14,7 @@ const kShort = (n) => (n >= 1000 ? String(Math.round(n / 100) / 10).replace('.',
 import AvatarStack from './AvatarStack.vue'
 import { useStudentsStore } from '../stores/students'
 import { useScheduleStore, needsStatus } from '../stores/schedule'
+import { sortedByName } from '../utils/order'
 const studentStore = useStudentsStore()
 const scheduleStore = useScheduleStore()
 // freshTrial — id только что приклеенного стикера: он сразу открывается для текста
@@ -22,7 +23,7 @@ const emit = defineEmits(['cell', 'lesson', 'ghost', 'ghost-skip', 'remove-many'
 // «Призраки» на следующей неделе — уроки этой недели в тех же днях и часах, пока не подтверждены (в базе их нет)
 const ghostMap = computed(() => new Map(props.ghosts.map(g => [slotKey(g.date, g.hour), g])))
 const ghostAt = (d, h) => (at(d, h).length ? null : ghostMap.value.get(slotKey(d, h)))
-const ghostStu = (g) => g.studentIds.map(stu).filter(Boolean)
+const ghostStu = (g) => sortedByName(g.studentIds.map(stu).filter(Boolean), s => s.name)
 // «Сейчас»: сегодняшний день и текущий час (обновляется раз в минуту). Подсвечивается только в той таблице, где есть сегодняшний день.
 // «Сейчас» — по выбранному поясу (уголок таблицы), а не по часам компьютера; минуты идут в метке текущего часа и линией в ячейке
 const now = computed(() => nowIn(tz.value, nowTick.value))
@@ -45,7 +46,7 @@ function dropState(d, h) {                       // подсветка ячей�
   return 'bad'      // ученик / группа — только на свободную ячейку: из урока группу не собираем
 }
 // Ученики урока, которые есть в списке. Ученика могли удалить из базы или архивировать — его id остаётся в уроке, но показывать некого.
-const group = (l) => l.studentIds.map(stu).filter(Boolean)                 // участники группы — аватарки внахлёст (AvatarStack)
+const group = (l) => sortedByName(l.studentIds.map(stu).filter(Boolean), s => s.name)                 // участники группы — аватарки внахлёст (AvatarStack)
 const isGroup = (l) => group(l).length > 1
 const ringOf = () => 'var(--card)'                 // кольцо стопки аватарок — цвет фона под уроком
 const orphan = (l) => !l.trial && !group(l).length                                      // урок, в котором не осталось известных учеников: показываем серым «?», чтобы его можно было убрать

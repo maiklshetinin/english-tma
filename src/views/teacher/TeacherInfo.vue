@@ -8,6 +8,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { apiRequest, isDemo } from '../../firebase'
 import { useStudentsStore } from '../../stores/students'
 import { lessonMoney, priceAt, fmtMoney, fmtMoneyK } from '../../utils/price'
+import { sortedByName } from '../../utils/order'
 import AppIcon from '../../components/AppIcon.vue'
 
 const students = useStudentsStore()
@@ -133,18 +134,19 @@ function download(name, lines) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',')
-function exportMonths() {
-  download(`доходы по месяцам ${shown.value.from} — ${shown.value.to}.csv`, [['Месяц', 'Проведено уроков', 'Учеников', 'Индивидуальные', 'Групповые', 'Заработано', 'Запланировано', 'Отмен', 'Потеряно на отменах'],
-    ...table.value.map(r => [monthName(r), r.done, r.people, num(r.ind), num(r.grp), num(r.real), num(r.plan), r.cancels, num(r.lost)])])
+function exportMonths() {      // те же колонки и порядок, что в таблице «По месяцам» на экране; «Заработано» — последняя, «запланировано» (оно под ней на экране) — перед ней
+  download(`доходы по месяцам ${shown.value.from} — ${shown.value.to}.csv`, [['Месяц', 'Уроков', 'Учеников', 'Отмены', '% от суммы', 'Запланировано', 'Заработано'],
+    ...table.value.map(r => [monthName(r), r.done, r.people, r.lost ? num(-r.lost) : '', r.lost ? lostPct(r) + '%' : '', r.plan ? num(r.plan) : '', num(r.real)])])
 }
 const nameOf = (l, id) => find(id)?.name ?? l.names?.[id] ?? 'ученик удалён'
+const namesOf = (l, ids) => sortedByName(ids.map(id => nameOf(l, id)), n => n).join(', ')      // порядок как в панели учеников (по алфавиту)
 function exportLessons() {
   const out = [['Дата', 'Время', 'Ученики', 'Тип', 'Статус', 'Сумма', 'Отменили']]
   for (const l of lessons.value ?? []) {
     if (l.trial) continue
     const m = lessonMoney(l, find), off = Object.keys(l.canceled ?? {})
-    out.push([l.date.split('-').reverse().join('.'), `${pad(l.hour)}:${pad(l.minute ?? 0)}`, l.studentIds.map(id => nameOf(l, id)).join(', '), l.studentIds.length > 1 ? 'группа' : 'индивидуальный',
-      l.done ? 'проведён' : off.length === l.studentIds.length ? 'отменён' : l.date < today ? 'не отмечен' : 'запланирован', num(l.done ? m.real : m.plan), off.map(id => nameOf(l, id)).join(', ')])
+    out.push([l.date.split('-').reverse().join('.'), `${pad(l.hour)}:${pad(l.minute ?? 0)}`, namesOf(l, l.studentIds), l.studentIds.length > 1 ? 'группа' : 'индивидуальный',
+      l.done ? 'проведён' : off.length === l.studentIds.length ? 'отменён' : l.date < today ? 'не отмечен' : 'запланирован', num(l.done ? m.real : m.plan), namesOf(l, off)])
   }
   download(`уроки ${shown.value.from} — ${shown.value.to}.csv`, out)
 }

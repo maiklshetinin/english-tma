@@ -8,6 +8,7 @@ import { DAYS, hh, todayYmd } from '../store/app'
 import { useStudentsStore } from '../stores/students'
 import { useScheduleStore } from '../stores/schedule'
 import { useGroupsStore } from '../stores/groups'
+import { byName } from '../utils/order'
 
 /** Уроки группы: 2+ живых ученика из группы (гости не мешают). future — только непроведённые с сегодняшнего дня. */
 export function lessonsOfGroup(memberIds, lessons, alive, future = false) {
@@ -22,7 +23,7 @@ export function useGroups() {
   return computed(() => {
     const alive = (id) => !!studentStore.byId(id), today = todayYmd()
     return groupsStore.list.map((g) => {
-      const members = g.studentIds.map((id) => studentStore.byId(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+      const members = g.studentIds.map((id) => studentStore.byId(id)).filter(Boolean).sort((a, b) => byName(a.name, b.name))
       const ls = lessonsOfGroup(g.studentIds, scheduleStore.lessons, alive).sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour)
       const next = ls.find((l) => l.date >= today) ?? ls[ls.length - 1]
       const label = next ? `${DAYS[(new Date(next.date + 'T12:00:00Z').getUTCDay() + 6) % 7]} ${hh(next.hour, next.minute)}` : 'без урока'

@@ -29,6 +29,7 @@ import StudentDetail from './StudentDetail.vue'
 import { useStudentsStore } from '../../stores/students'
 import { useScheduleStore, needsStatus } from '../../stores/schedule'
 import { need } from '../../stores/screens'
+import { sortedByName } from '../../utils/order'
 const studentStore = useStudentsStore()
 const route = useRoute(), router = useRouter()
 const scheduleStore = useScheduleStore()
@@ -187,7 +188,7 @@ const monthMoney = computed(() => {
 function confirmGhost(g, quiet = false) {
   const lesson = scheduleStore.create(g.studentIds, g.date, g.hour)
   if (g.minute) scheduleStore.setDetails(lesson, { minute: g.minute })
-  if (!quiet) { haptic('light'); showToast(`Урок поставлен: ${g.studentIds.map(name).join(', ')} · ${fmtSlot(g.date, g.hour)}`, () => scheduleStore.remove(lesson)) }
+  if (!quiet) { haptic('light'); showToast(`Урок поставлен: ${sortedByName(g.studentIds.map(name), n => n).join(', ')} · ${fmtSlot(g.date, g.hour)}`, () => scheduleStore.remove(lesson)) }
   return lesson
 }
 function confirmAll() {
@@ -199,7 +200,7 @@ function skipGhost(g) { setSkip(g, true); showToast('Подсказка убра
 const activeOf = (l) => !l.studentIds.length || !l.studentIds.every(id => l.canceled?.[id])
 const sheet = ref(null)                             // { lesson } | { slot }
 const name = (id) => studentStore.findAny(id)?.name
-const names = (l) => (l.trial && !l.studentIds.length ? 'Стикер' : l.studentIds.map(name).filter(Boolean).join(', '))
+const names = (l) => (l.trial && !l.studentIds.length ? 'Стикер' : sortedByName(l.studentIds.map(name).filter(Boolean), n => n).join(', '))
 const known = (l) => l.studentIds.filter(id => studentStore.byId(id))      // без удалённых / архивных: их id сервер не примет
 const occupant = (d, h) => scheduleStore.lessonMap.get(slotKey(d, h))?.[0]
 
