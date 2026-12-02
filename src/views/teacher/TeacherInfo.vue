@@ -70,10 +70,9 @@ function bucketsOf(step) {
   }
   return out
 }
-function calc(step) {
-  const B = bucketsOf(step)
+function calc(step, src = lessons.value ?? [], B = bucketsOf(step)) {
   for (const b of B.values()) Object.assign(b, { ind: 0, grp: 0, plan: 0, lost: 0, cancels: 0, done: 0, people: new Set() })
-  for (const l of lessons.value ?? []) {
+  for (const l of src) {
     if (l.trial) continue                                        // пробный урок-стикер — не деньги и не урок
     const b = B.get(step === 'month' ? l.date.slice(0, 7) : monday(l.date)); if (!b) continue
     const m = lessonMoney(l, find), group = l.studentIds.length > 1
@@ -134,15 +133,54 @@ function download(name, lines) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',')
-function exportMonths() {      // те же колонки, что в таблице «По месяцам» на экране, без «запланировано»; «Заработано» — последняя
-  download(`доходы по месяцам ${shown.value.from} — ${shown.value.to}.csv`, [['Месяц', 'Уроков', 'Учеников', 'Отмены', '% от суммы', 'Заработано'],
-    ...table.value.map(r => [monthName(r), r.done, r.people, r.lost ? num(-r.lost) : '', r.lost ? lostPct(r) + '%' : '', num(r.real)])])
+// Выгрузка: окно «Скачать CSV» — выбираешь месяц (по умолчанию «Всё время») и что скачать.
+const perMax = today.slice(0, 7)
+const csvOpen = ref(false), csvMonth = ref('all'), exporting = ref(false)
+const csvMonths = computed(() => Array.from({ length: 24 }, (_, i) => { const k = ymAdd(perMax, -i), [y, m] = k.split('-').map(Number); return { k, t: `${MONTH[m - 1]} ${y}` } }))
+const ymAdd = (ym, k) => { const [y, m] = ym.split('-').map(Number), d = new Date(y, m - 1 + k, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}` }
+const lastDay = (ym) => { const [y, m] = ym.split('-').map(Number); return ymd(new Date(y, m, 0)) }
+// Уроки за выбранные месяцы: сервер отдаёт не больше 400 дней за запрос — берём кусками по 12 месяцев
+async function lessonsFor(a, b) {
+  if (isDemo) return demoLessons(a + '-01', lastDay(b))
+  const out = []
+  for (let cur = a; cur <= b; cur = ymAdd(cur, 12)) {
+    const end = ymAdd(cur, 11) < b ? ymAdd(cur, 11) : b
+    const r = await apiRequest(`/lessons/range?from=${cur}-01&to=${lastDay(end)}`)
+    if (!r.ok) throw new Error(`Не удалось загрузить уроки (${r.status})`)
+    out.push(...await r.json())
+  }
+  return out
+}
+// «Всё время»: по году назад, пока не попадётся год без уроков (как в load)
+async function lessonsAll() {
+  const all = []
+  for (let y = 0; y < 15; y++) {
+    const part = await lessonsFor(ymAdd(perMax, -(y * 12 + 11)), ymAdd(perMax, -y * 12))
+    if (!part.length && y) break
+    all.push(...part)
+  }
+  return all
+}
+const monthBuckets = (a, b) => { const B = new Map(); for (let k = a; k <= b; k = ymAdd(k, 1)) B.set(k, { key: k, d: new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1) }); return B }
+async function runExport(fn) {
+  if (exporting.value) return
+  exporting.value = true; err.value = ''
+  try {
+    let ls, a = csvMonth.value, b = a
+    if (a === 'all') { ls = await lessonsAll(); a = ls.reduce((m, l) => (l.date < m ? l.date : m), today).slice(0, 7); b = perMax } else ls = await lessonsFor(a, b)
+    fn(ls, a, b); csvOpen.value = false
+  } catch (e) { err.value = e.message } finally { exporting.value = false }
+}
+function exportMonths() {      // те же колонки, что в таблице «По месяцам» на экране, без «запланировано»; «Заработано» — последняя; новые месяцы сверху
+  runExport((ls, a, b) => download(`доходы по месяцам ${a}-01 — ${lastDay(b)}.csv`, [['Месяц', 'Уроков', 'Учеников', 'Отмены', '% от суммы', 'Заработано'],
+    ...calc('month', ls, monthBuckets(a, b)).reverse().map(r => [monthName(r), r.done, r.people, r.lost ? num(-r.lost) : '', r.lost ? lostPct(r) + '%' : '', num(r.real)])]))
 }
 const nameOf = (l, id) => find(id)?.name ?? l.names?.[id] ?? 'ученик удалён'
 const namesOf = (l, ids) => sortedByName(ids.map(id => nameOf(l, id)), n => n).join(', ')      // порядок как в панели учеников (по алфавиту)
-function exportLessons() {
+function exportLessons() { runExport((ls, a, b) => exportLessonsOf(ls, a, b)) }
+function exportLessonsOf(ls, a, b) {
   const out = [['Дата', 'Время', 'Ученики', 'Тип', 'Статус', 'Сумма', 'Отменили']]
-  for (const l of lessons.value ?? []) {
+  for (const l of ls) {
     if (l.trial) continue
     const off = Object.keys(l.canceled ?? {})
     if (!l.done && !(l.studentIds.length && off.length === l.studentIds.length)) continue      // в выгрузку — только проведённые и отменённые; запланированные и неотмеченные не нужны
@@ -150,7 +188,7 @@ function exportLessons() {
     out.push([l.date.split('-').reverse().join('.'), `${pad(l.hour)}:${pad(l.minute ?? 0)}`, namesOf(l, l.studentIds), l.studentIds.length > 1 ? 'группа' : 'индивидуальный',
       l.done ? 'проведён' : 'отменён', num(l.done ? m.real : m.plan), namesOf(l, off)])
   }
-  download(`уроки ${shown.value.from} — ${shown.value.to}.csv`, out)
+  download(`уроки ${a}-01 — ${lastDay(b)}.csv`, out)
 }
 
 // ---------- Демо: придуманные уроки за период ----------
@@ -235,9 +273,20 @@ function demoLessons(from, to) {
       </table>
     </div>
     <div class="exp">
-      <button class="ln" :disabled="!lessons?.length" @click="exportMonths"><AppIcon name="download" :size="18" /> Выгрузить по месяцам</button>
-      <button class="ln" :disabled="!lessons?.length" @click="exportLessons"><AppIcon name="download" :size="18" /> Все уроки</button>
-      <span class="hint">CSV — открывается в Excel и Google Таблицах</span>
+      <button class="ln" :disabled="!lessons?.length" @click="csvOpen = true"><AppIcon name="download" :size="18" /> Скачать CSV</button>
+    </div>
+    <div v-if="csvOpen" class="ov" @click.self="csvOpen = false">
+      <div class="dlg" role="dialog" aria-label="Скачать CSV">
+        <div class="dh"><h3>Скачать CSV</h3><button class="x" aria-label="Закрыть" @click="csvOpen = false"><AppIcon name="x" :size="20" /></button></div>
+        <label class="dl">Выберите месяц
+          <select v-model="csvMonth"><option value="all">Всё время</option><option v-for="m in csvMonths" :key="m.k" :value="m.k">{{ m.t }}</option></select>
+        </label>
+        <div class="db">
+          <button :disabled="exporting" @click="exportMonths">По месяцам</button>
+          <button :disabled="exporting" @click="exportLessons">Все уроки</button>
+        </div>
+        <small class="hint">CSV открывается в Excel и Google Таблицах</small>
+      </div>
     </div>
   </div>
 </template>
@@ -293,14 +342,22 @@ h2 { margin: 14px 0 0; font-size: 20px; font-weight: 900 }
 .r { color: var(--red-d) }
 .sk { height: 220px; border-radius: 12px; background: var(--surface); opacity: .6 }
 .tbl { padding: 6px 16px } table { width: 100%; border-collapse: collapse; font-size: 14px }
-th { padding: 12px 6px; text-align: left; font-size: 13px; font-weight: 800; color: var(--hint); border-bottom: 1.5px solid var(--border) }
-td { padding: 14px 6px; border-bottom: 1px solid var(--border); font-weight: 600; vertical-align: top } tr:last-child td { border-bottom: 0 }
+th { padding: 8px 6px; text-align: left; font-size: 13px; font-weight: 800; color: var(--hint); border-bottom: 1.5px solid var(--border) }
+td { padding: 8px 6px; border-bottom: 1px solid var(--border); font-weight: 600; vertical-align: top } tr:last-child td { border-bottom: 0 }
 .n { text-align: right; white-space: nowrap } td.m { color: var(--hint) }
 .mn, .ms { text-transform: capitalize; font-weight: 800 } .ms { display: none }
 .badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: var(--blue-l); color: var(--blue); font-size: 11px; font-weight: 800; vertical-align: 1px }
 .pl { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--blue) }
 .lp { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--hint) }
 .exp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 2px 4px }
+.ov { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .45) }
+.dlg { width: min(440px, 100%); display: grid; gap: 14px; padding: 22px; border-radius: 20px; background: var(--card); box-shadow: 0 10px 40px rgba(0, 0, 0, .25) }
+.dh { display: flex; align-items: center; justify-content: space-between } .dh h3 { margin: 0; font-size: 20px; font-weight: 900 }
+.x { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer }
+.dl { display: grid; gap: 8px; font-size: 14px; font-weight: 800 }
+.dl select { padding: 11px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 700 }
+.db { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.db button { padding: 11px 12px; border: 0; border-radius: 12px; background: var(--blue); color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer } .db button:disabled { opacity: .5; cursor: default }
 .ln :deep(svg) { flex: none; width: 18px; height: 18px }
 .ln { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
 .ln:disabled { opacity: .4; cursor: default } .exp .hint { font-size: 12px }
