@@ -40,7 +40,7 @@
     },
     "topic": {
       "type": "text",
-      "default": "подготовка к собеседованию на Карту поляка",
+      "default": "Karta Polaka",
       "label": "Тема — в промптах меткой {topic}; {lang} — язык словами (польский…), {langHow} — по-польски…"
     },
     "dicModel": {
