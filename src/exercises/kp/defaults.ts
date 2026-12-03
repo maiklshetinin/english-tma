@@ -208,7 +208,7 @@ export const fill = (t: string, v: Record<string, unknown>) => t.replace(/\{(que
 /** Перед отправкой в модель (23.11.2026): во всех текстах настроек — {lang} (польский…), {langHow} (по-польски…), {topic} — из lang и topic.
  *  Остальные метки ({question}, {answer}, {id}…) не трогаем — их подставляют дальше */
 export function kpReady(c: KpCfg): KpCfg {
-  const v = { lang: langRu(c.lang), langHow: LANG_HOW[c.lang] ?? 'по-польски', topic: c.topic || TOPIC }
+  const v = { lang: langRu(c.lang), langHow: LANG_HOW[c.lang] ?? 'po-polsku', topic: c.topic || TOPIC }
   const o: any = { ...c }
   for (const [k, x] of Object.entries(o)) if (typeof x === 'string' && k !== 'lang' && k !== 'topic') o[k] = fill(x, v)
   return o
