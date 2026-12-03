@@ -47,7 +47,7 @@ const found = ref([])          // [{ ref, said, at }]
 // оба польские — где совпало больше слов эталона. Пересчитывается само, когда Transcribe дописал. Без ballStt — found как есть
 const stt = computed(() => props.step.ballStt === true)
 const trN = computed(() => (stt.value ? ballNet[props.step.id]?.tr ?? null : null))          // читаем, не создавая запись (netOf создал бы её посреди отрисовки)
-const fnd = computed(() => (stt.value ? found.value.map((x) => { const r = pickSaid(x.said, x.stt); return { ...x, said: r.said, src: r.src, live: x.said, why: r.why } }) : found.value))          // stt у куска — что Transcribe расслышал за то нажатие (kpball.js кладёт в meta.stt)
+const fnd = computed(() => (stt.value ? found.value.map((x) => { const r = pickSaid(x.said, x.stt); return { ...x, said: r.said, src: r.src, live: x.said, why: r.why, alt: r.alt } }) : found.value))          // stt у куска — что Transcribe расслышал за то нажатие (kpball.js кладёт в meta.stt)
 const cov = computed(() => tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
 // текст: слова эталона — открыто (сказано) / новое (последний засчитанный кусок) / размыто; лента — новое сверху, у куска несказанное размыто
 const txNew = computed(() => { const f = fnd.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })

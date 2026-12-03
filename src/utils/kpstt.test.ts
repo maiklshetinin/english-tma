@@ -24,4 +24,11 @@ describe('kpstt', () => {
   it('Live без текста, Transcribe есть → Transcribe', () => {
     expect(pickSaid('', STT_PL).src).toBe('stt')
   })
+  it('источник Live, Transcribe есть → alt = текст Transcribe (слова эталона ищем и в нём)', () => {
+    const r = pickSaid('biskupa Smyry świętego Mikołaja', 'podczas biskupa z Miry Świętego Mikołaja.')
+    expect(r.src).toBe('live'); expect(r.said).toBe('biskupa Smyry świętego Mikołaja'); expect(r.alt).toBe('podczas biskupa z Miry Świętego Mikołaja.')
+  })
+  it('источник Transcribe или Transcribe пустой → alt пустой', () => {
+    expect(pickSaid(LIVE_CYR, STT_PL).alt).toBe(''); expect(pickSaid('Dzieci otrzymują', '').alt).toBe('')
+  })
 })

@@ -201,10 +201,11 @@ export function saidCover(ideal, found) {
     const one = refCover(ideal, [f.ref])
     if (!one.placed[0]) { items.push({ out: true, idx: [], parts: String(f.ref).split(/\s+/).filter(Boolean).map((w) => ({ w, on: false })) }); continue }
     const said = String(f.said || '').trim(), ss = new Set((said || f.ref).split(/\s+/).map(stem).filter(Boolean))
+    const altS = new Set(String(f.alt || '').split(/\s+/).map(stem).filter((x) => x.length >= 4))          // 03.12.2026: второй текст (Transcribe, когда источник Live) — слова эталона ищем и в нём; короткие слова («z», «na», «w») по нему не открываем: текст Transcribe за всё нажатие, они совпали бы случайно
     const saidNum = /\d/.test(said) || said.toLowerCase().split(/\s+/).some((w) => NUM_W.some((p) => w.startsWith(p)))          // число сказано словом: «szóstego» = 6
     const pre = [...said.matchAll(/\d+/g)].flatMap((m) => numPre(m[0]))          // цифры в сказанном → какие слова эталона они означают
     const span = one.hit.map((h, j) => (h ? j : -1)).filter((j) => j >= 0), idx = [], parts = []
-    for (let j = span[0]; j <= span.at(-1); j++) { const on = ss.has(words[j].s) || (saidNum && /^\d+[.,:;]?$/.test(words[j].w)) || (pre.length > 0 && pre.some((x) => lowW(words[j].w).startsWith(x))); parts.push({ w: words[j].w, on }); if (on) { idx.push(j); hit[j] = true } }
+    for (let j = span[0]; j <= span.at(-1); j++) { const on = ss.has(words[j].s) || altS.has(words[j].s) || (saidNum && /^\d+[.,:;]?$/.test(words[j].w)) || (pre.length > 0 && pre.some((x) => lowW(words[j].w).startsWith(x))); parts.push({ w: words[j].w, on }); if (on) { idx.push(j); hit[j] = true } }
     items.push({ idx, parts })
   }
   const missed = []; let run = []
