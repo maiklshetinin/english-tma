@@ -8,7 +8,8 @@ import { useEdit } from '../ctx'
 import { kpCfg, kpReady, fill as fillT } from './defaults'
 import { kpPlain } from '../../utils/ai'
 import { reqOf } from '../../utils/overlay'
-import { quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, fixDiff, ballLog, txShow as txOpen } from '../../utils/kpball'
+import { pickSaid } from '../../utils/kpstt'
+import { quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
 const props = defineProps({ step: { type: Object, required: true }, text: { type: String, default: '' }, final: { type: String, default: '' }, done: Boolean, edit: Boolean, idle: Boolean })          // text — всё сказанное (с черновиком), final — только готовые («чёрные») куски
 const ed = useEdit()
 // Темы шара (24.11.2026): белая (тест), «Космос» — тёмная панель со звёздами, слова светятся; «Как у Марии» — бежево-коричневая, цвета домашек
@@ -41,9 +42,15 @@ const missing = computed(() => isLive.value ? missedL.value : blocks.value.map((
 // В шаре: найденные куски — светятся; пока не «Готово» — для вида размытые начала предложений эталона (ничего не подсказывают); после «Готово» —
 // непокрытые куски эталона — красным. Под шаром: «Засчитано» сразу, «Не прозвучало» — только после «Готово»
 const found = ref([])          // [{ ref, said, at }]
-const cov = computed(() => tx.value ? saidCover(props.step.ideal || '', found.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
+// «· + Transcribe» (ballStt, kpblurtext4, 02.12.2026): для каждого найденного куска — какой текст считать «сказанным». Live пишет польскую речь кириллицей,
+// Transcribe Live — польскими буквами (utils/kpball.js держит его текст в netOf(id).tr). Выбирает pickSaid (utils/kpstt.js): у Live кириллица, а у Transcribe польский — берём Transcribe;
+// оба польские — где совпало больше слов эталона. Пересчитывается само, когда Transcribe дописал. Без ballStt — found как есть
+const stt = computed(() => props.step.ballStt === true)
+const trN = computed(() => (stt.value ? ballNet[props.step.id]?.tr ?? null : null))          // читаем, не создавая запись (netOf создал бы её посреди отрисовки)
+const fnd = computed(() => (stt.value ? found.value.map((x) => { const r = pickSaid(x.said, x.stt); return { ...x, said: r.said, src: r.src, live: x.said, why: r.why } }) : found.value))          // stt у куска — что Transcribe расслышал за то нажатие (kpball.js кладёт в meta.stt)
+const cov = computed(() => tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
 // текст: слова эталона — открыто (сказано) / новое (последний засчитанный кусок) / размыто; лента — новое сверху, у куска несказанное размыто
-const txNew = computed(() => { const f = found.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })
+const txNew = computed(() => { const f = fnd.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })
 // сообщения (25.11.2026, v3): каждое нажатие микрофона — что услышала Live (расшифровка) и что из этого засчитано / отброшено
 const msgs = ref([])          // [{ at, heard, idx: [номера в found], bad: [{ ref, said }], rep }]
 const msgsDesc = computed(() => [...msgs.value].reverse())
@@ -51,7 +58,7 @@ const msgsDesc = computed(() => [...msgs.value].reverse())
 const peek = ref(new Set())
 function look(k) { const s = new Set(peek.value); s.add(k); peek.value = s; setTimeout(() => { const t = new Set(peek.value); t.delete(k); peek.value = t }, 3000) }
 const partPct = (parts) => { const n = parts.length, on = parts.filter((w) => w.on).length; return n ? { on, n, p: Math.round((on / n) * 100) } : null }
-const txFeed = computed(() => found.value.map((x, i) => ({ ...x, i, parts: cov.value.items?.[i]?.parts ?? [], out: !!cov.value.items?.[i]?.out, gain: gains.value[i] ?? 0 })).sort((a, b) => b.at - a.at))
+const txFeed = computed(() => fnd.value.map((x, i) => ({ ...x, i, parts: cov.value.items?.[i]?.parts ?? [], out: !!cov.value.items?.[i]?.out, gain: gains.value[i] ?? 0 })).sort((a, b) => b.at - a.at))
 // 26.11.2026: процент — по эталону: засчитанный кусок идёт в процент целиком (как раньше, refCover); несказанные слова только размыты, на процент не влияют
 // 27.11.2026: ОТМЕНЕНО — процент должен совпадать с закраской: слово размыто (не сказано) — в процент не идёт, иначе «100%» при размытом слове.
 // Теперь и в тексте, и без него процент и «не прозвучало» берутся из cov (в тексте — saidCover: считаются только СКАЗАННЫЕ слова)
@@ -64,7 +71,7 @@ const gains = computed(() => {
   const done = []; let n = 0
   // 27.11.2026: «+N%» считаем по тем же словам, что и закраску (saidCover.items[i].idx) — только сказанные, а не весь кусок
   n = cov.value.words.length
-  return found.value.map((_, i) => { let g = 0; (cov.value.items?.[i]?.idx ?? []).forEach((j) => { if (!done[j]) { done[j] = true; g++ } }); return n ? (g ? Math.max(1, Math.round((g / n) * 100)) : 0) : 0 })
+  return fnd.value.map((_, i) => { let g = 0; (cov.value.items?.[i]?.idx ?? []).forEach((j) => { if (!done[j]) { done[j] = true; g++ } }); return n ? (g ? Math.max(1, Math.round((g / n) * 100)) : 0) : 0 })
 })
 const hiddenS = () => String(props.step.ideal || '').replace(/\*\*|==|_/g, '').split(/[.!?;\n]+/).map((x) => x.trim().split(/\s+/).slice(0, 6).join(' ')).filter((x) => x.length > 3).slice(0, 10)
 const liveRes = () => { netOf(props.step.id).res = { pct: livePct.value, missed: [...missedL.value], total: found.value.length, ok: found.value.length,
@@ -78,7 +85,7 @@ function rebuild(fresh = []) {          // шар Live: блоки шара = н
 }
 function onLiveFound(list, meta = null) {
   liveChecked.value = true
-  const have = new Set(found.value.map((x) => x.ref.toLowerCase())), at = Date.now(), add = list.filter((x) => !have.has(x.ref.toLowerCase())).map((x, k) => ({ ...x, at: at - k }))
+  const have = new Set(found.value.map((x) => x.ref.toLowerCase())), at = Date.now(), add = list.filter((x) => !have.has(x.ref.toLowerCase())).map((x, k) => ({ ...x, at: at - k, stt: meta?.stt || '' }))
   const start = found.value.length; found.value = [...found.value, ...add]
   rebuild(add.map((_, k) => start + k)); liveRes()
   if (tx.value) add.forEach((_, k) => {          // журнал колонкой (25.11.2026): что приложение сделало с куском — сколько слов открыто, что осталось размытым
@@ -90,6 +97,17 @@ function onLiveFound(list, meta = null) {
   if (tx.value && meta) msgs.value = [...msgs.value, { at, heard: meta.heard || '', idx: add.map((_, k) => start + k), bad: meta.bad || [], rep: list.length - add.length }]
 }
 
+
+// журнал: Transcribe «перехватил» кусок у Live — одна строка на кусок (повтор не пишем, пока текст не изменился)
+const trLogged = new Map()
+watch(fnd, (list) => {
+  if (!stt.value) return
+  list.forEach((x, i) => {
+    if (x.src !== 'stt' || trLogged.get(x.ref) === x.said) return
+    trLogged.set(x.ref, x.said); const it = cov.value.items?.[i], on = it ? it.parts.filter((w) => w.on).length : 0
+    ballLog(props.step.id, 'app', `зачтено по Transcribe Live (${x.why}): «${x.said}» · у Live было: «${x.live}»` + (it ? ` · открыто ${on} из ${it.parts.length} слов` : ''))
+  })
+})
 
 // ---------- сфера ----------
 const box = ref(null), els = []
@@ -170,13 +188,13 @@ async function cover() {
 const liveChecked = ref(false)
 const passN = computed(() => (Number.isFinite(props.step.pass) ? props.step.pass : 60))          // порог экрана — для подписи под процентом
 let lv = null
-function resetSay() { liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
+function resetSay() { trLogged.clear(); liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
 function startLive() {
   lv?.stop(); resetSay()
   const id = props.step.id, q = props.step.text || '', ideal = props.step.ideal || ''
   try {
     const c = kpReady(kpCfg(props.step))          // промпт и функция — из JSON экрана (ballPrompt, ballTool), 25.11.2026
-    lv = openBallLive({ id, question: q, ideal, system: fillT(c.ballPrompt, { question: q, reference: kpPlain(ideal) }), tool: c.ballTool, fix: props.step.ballFix === true, guard: false, fresh: tx.value, perTurn: props.step.ballSess === true, flow: props.step.ballFlow === true,          /* «· текст»: после каждого ответа — новая связь, один запрос — один ответ */          /* 25.11.2026: проверка «была ли речь» по расшифровке ломала засчитывание (Live расшифровывает польский кириллицей) — как у «нового вида», без неё */ extra: reqOf(c, 'ballLive'), onCover: onLiveFound })
+    lv = openBallLive({ id, question: q, ideal, system: fillT(c.ballPrompt, { question: q, reference: kpPlain(ideal) }), tool: c.ballTool, fix: props.step.ballFix === true, guard: false, fresh: tx.value, perTurn: props.step.ballSess === true, flow: props.step.ballFlow === true, stt: stt.value,          /* «· текст»: после каждого ответа — новая связь, один запрос — один ответ */          /* 25.11.2026: проверка «была ли речь» по расшифровке ломала засчитывание (Live расшифровывает польский кириллицей) — как у «нового вида», без неё */ extra: reqOf(c, 'ballLive'), onCover: onLiveFound })
   } catch (e) { netOf(id).cover = { st: 'err', txt: String(e.message || e) }; return }
   fast.value = false; netOf(id).split = { st: 'off', txt: '' }; rebuild(); liveRes()
 }
@@ -247,7 +265,12 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
         <li v-for="(x, k) in txFeed" :key="x.i" class="kbr" :class="{ nw: k === 0 && !done }"><i class="kbrd" />
           <span class="kbrr"><template v-for="(w, j) in x.parts" :key="j"><span :class="w.on ? '' : peek.has(x.i + ':' + j) ? 'pk' : 'kbtxh2'" @click="!w.on && look(x.i + ':' + j)">{{ w.w }}</span>{{ ' ' }}</template></span>
           <b v-if="!x.out && x.gain" class="kbrp full" :title="`этот кусок прибавил ${x.gain}% к проценту эталона; несказанные слова в нём размыты и не считаются`">+{{ x.gain }}%</b><b v-else-if="!x.out" class="kbrp was" title="Эта часть эталона уже была засчитана раньше — к проценту ничего не прибавилось">уже засчитано</b>
-          <span v-if="x.said" class="kbrs">{{ x.said }}</span></li>
+          <template v-if="stt">          <!-- + Transcribe: сверху — что услышала Live (как было), под ней — Transcribe Live, внизу — откуда зачтено -->
+            <span class="kbrs"><em class="kbsn">Live</em>{{ x.live || '—' }}</span>
+            <span class="kbrs" :class="{ kbpick: x.src === 'stt' }"><em class="kbsn">Transcribe</em>{{ x.stt || (trN?.st === 'err' ? 'Transcribe не работает' : '—') }}</span>
+            <small class="kbsrc" :class="x.src"><b>{{ x.src === 'stt' ? '✓ зачтено по Transcribe Live' : '✓ зачтено по Live' }}</b><template v-if="x.why"> · {{ x.why }}</template></small>
+          </template>
+          <span v-else-if="x.said" class="kbrs">{{ x.said }}</span></li>
       </ul>
       <ul v-else-if="!tx && got.length" class="kblvl"><li v-for="(x, k) in got" :key="x.i" :class="{ nw: k === 0 && !done }"><i v-if="k === 0 && !done" class="kblvd" /><b v-else class="kblvc">✓</b><span class="kblvr">{{ x.label }}</span><span v-if="x.said && step.ballFix" class="kblvf"><template v-for="(d, j) in fixDiff(x.said, x.fix)" :key="j"><span v-if="d.t != null">{{ d.t }} </span><span v-else class="kfx"><ins v-if="d.ins">{{ d.ins }}</ins><s v-if="d.del">{{ d.del }}</s><s v-else class="kfx0">&nbsp;</s></span> </template></span><span v-else-if="x.said" class="kblvs">{{ x.said }}</span></li></ul>
       <p v-else class="kb2e">пока ничего</p>
@@ -409,6 +432,9 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 .kbr.nw { box-shadow: inset 0 0 0 1.5px #cd8a30 } .kbrd { width: 6px; height: 6px; border-radius: 50%; background: #e8c48e; align-self: center } .kbr.nw .kbrd { background: #cd8a30 }
 .kbrr { font-size: 15px; font-weight: 800; color: #351a05; line-height: 1.4; min-width: 0 } .kbrs { grid-column: 2 / 4; font-size: 13px; font-weight: 600; color: #a08a72; line-height: 1.35 }
 .kbrp { padding: 1px 7px; border-radius: 999px; background: #fdf0e0; color: #c2590a; font-size: 11.5px; font-weight: 900; white-space: nowrap } .kbrp.full { background: #e9f7e0; color: #2e8b00 } .kbrp.was { background: #f3ece2; color: #9a8268 }
+.kbsn { display: inline-block; min-width: 76px; margin-right: 6px; font-style: normal; font-size: 11px; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; color: #b9a58d }
+.kbrs.kbpick { color: #2e6b12; font-weight: 700 } .kbrs.kbpick .kbsn { color: #2e8b00 }
+.kbsrc { grid-column: 2 / 4; font-size: 11.5px; font-weight: 700; color: #9a8268 } .kbsrc.stt { color: #2e8b00 } .kbsrc b { font-weight: 900 }          /* откуда зачтён кусок */
 .kbr.bad { background: #fff7f5 } .kbr.bad .kbrd { background: #e5484d } .kbr.bad s { color: #b3261e; font-weight: 700 } .kbr.bad .kbrp { background: #fdecea; color: #b3261e } .kbr.bad .kbrs { color: #b3261e; opacity: .8 }
 .kbr.none { background: transparent; padding: 2px 12px } .kbr.none .kbrs { grid-column: 2 / 4; font-size: 12.5px }
 .kbmh { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px 12px 12px 4px; background: #fbeedb; color: #5c4632; font-size: 14px; font-weight: 600; line-height: 1.4 }

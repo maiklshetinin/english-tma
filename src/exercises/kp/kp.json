@@ -12,7 +12,8 @@
     "kpballfix",
     "kpblurtext",
     "kpblurtext2",
-    "kpblurtext3"
+    "kpblurtext3",
+    "kpblurtext4"
   ],
   "fields": {
     "head": {
@@ -40,7 +41,7 @@
     },
     "topic": {
       "type": "text",
-      "default": "Karta Polaka",
+      "default": "подготовка к собеседованию на Карту поляка",
       "label": "Тема — в промптах меткой {topic}; {lang} — язык словами (польский…), {langHow} — по-польски…"
     },
     "dicModel": {
@@ -154,6 +155,10 @@
     "ballFlow": {
       "type": "bool",
       "label": "Поток: микрофон включается один раз, Live засчитывает по паузам (текст под блюром)"
+    },
+    "ballStt": {
+      "type": "bool",
+      "label": "Вторая расшифровка: рядом с Live работает Transcribe Live на том же звуке; у Live кириллица, у него польский — берётся он, в облачке видны обе и откуда зачтено (шар Live, поток)"
     }
   },
   "check": "button",
@@ -188,6 +193,9 @@
       "S"
     ],
     "kpblurtext3": [
+      "S"
+    ],
+    "kpblurtext4": [
       "S"
     ]
   },

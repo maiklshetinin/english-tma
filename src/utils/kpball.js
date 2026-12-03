@@ -21,7 +21,7 @@
 //  Статусы запросов (нарезка, сверка) — ballNet[id экрана], их рисует подвал «Ответа по смыслу» (Kp.vue), рядом с диктовкой.
 import { reactive, ref, watch } from 'vue'
 import { apiRequest } from '../firebase'
-import { firstKey, startTalk, liveModels, liveName } from './live'
+import { firstKey, startTalk, liveModels, liveName, startTranscribe, sttModel } from './live'
 
 
 /** статусы для подвала: ballNet[id] = { split: { st, txt }, cover: { st, txt }, model } · st: off | busy | on | err */
@@ -216,11 +216,29 @@ export function saidCover(ideal, found) {
 /** Live-сессия шара. system, tool — из JSON экрана; onCover([{ ref, said }]) — найденные куски эталона; onTurn() — модель договорила.
  *  → { send(text), stop(), alive, model }. Сообщения до готовности сессии ждут в очереди */
 const liveSessions = {}          // id экрана → api открытой Live-сессии (микрофон диктовки берёт её же)
-export function openBallLive({ id, question, ideal, system, tool, fix = false, guard = false, fresh = false, perTurn = false, flow = false, extra = null, onCover, onTurn }) {          // flow — «· поток» (kpblurtext3, 26.11.2026): микрофон включён один раз, Live сам режет речь по паузам; каждый отрезок проверяем фильтрами          // perTurn — «· сессия на реплику» (kpblurtext2, 26.11.2026): нажал микрофон — сессия открылась, ответила — закрылась          // fresh — «· текст» (25.11.2026): после каждого ответа связь рвём и открываем новую — один запрос, один ответ          // guard — «· текст» (25.11.2026): засчитанное без речи отсекаем (см. ниже)          // system, tool — из JSON экрана (ballPrompt с подставленными вопросом и эталоном, ballTool); onCover([{ ref, said }])
+export function openBallLive({ id, question, ideal, system, tool, fix = false, stt = false, guard = false, fresh = false, perTurn = false, flow = false, extra = null, onCover, onTurn }) {          // flow — «· поток» (kpblurtext3, 26.11.2026): микрофон включён один раз, Live сам режет речь по паузам; каждый отрезок проверяем фильтрами          // perTurn — «· сессия на реплику» (kpblurtext2, 26.11.2026): нажал микрофон — сессия открылась, ответила — закрылась          // fresh — «· текст» (25.11.2026): после каждого ответа связь рвём и открываем новую — один запрос, один ответ          // guard — «· текст» (25.11.2026): засчитанное без речи отсекаем (см. ниже)          // system, tool — из JSON экрана (ballPrompt с подставленными вопросом и эталоном, ballTool); onCover([{ ref, said }])
   const n = netOf(id), key = firstKey()
   if (!key) throw new Error('Нужен ключ Gemini в профиле')
   let sess = null, ready = false, closed = false, modelName = '', modelId = '', t0 = Date.now()
   const queue = []
+  // «· + Transcribe» (stt, kpblurtext4, 02.12.2026): рядом с Live — вторая расшифровка, Gemini 3.5 Transcribe Live, на ТОМ ЖЕ звуке (tap из startTalk, свой микрофон не открываем).
+  // Её текст копится в n.tr.text (готовые куски) и n.tr.interim (черновик); какой из двух текстов взять для куска — kpstt.js, показывает KpBall.vue.
+  // Transcribe не заработал — Live работает как раньше, в подвале — причина
+  let tr = null, trDead = false, trI = false, relAt = 0
+  const trOpen = async () => {
+    const T = n.tr; if (!T || closed) return
+    trDead = false; T.st = 'busy'; T.err = ''
+    try {
+      const m = await sttModel(key); if (closed) return
+      T.model = m
+      tr = startTranscribe({ key, model: m, lang: 'pl-PL', ownMic: false, on: {
+        state: (st, info) => { if (st === 'live' && !info) { T.st = 'on'; lg('app', 'Transcribe Live подключён · ' + m) } else if (st === 'error') { trDead = true; T.st = 'err'; T.err = info || 'ошибка'; lg('err', 'Transcribe Live: ' + T.err) } else if (st === 'ended') { trDead = true; if (T.st !== 'err') T.st = 'off' } },
+        interim: (t) => { T.interim = String(t || ''); if (T.interim && !trI) { trI = true; lg('stt', '… черновик пошёл: ' + T.interim.slice(0, 80)) } },
+        final: (t) => { const x = String(t || '').trim(); if (!x) return; T.text = (T.text + ' ' + x).trim(); T.interim = ''; trI = false; lg('stt', x) },
+      } })
+    } catch (e) { trDead = true; T.st = 'err'; T.err = e.message || String(e); lg('err', 'Transcribe Live: ' + T.err) }
+  }
+  const trFlush = () => { try { tr?.flush() } catch { /* */ } }
   const flush = () => { if (!ready || !sess) return; while (queue.length) { const t = queue.shift(); t0 = Date.now(); sess.send(t); lg('send', t.replace(/\n/g, ' ').slice(0, 160)) } }
   const fail = (txt) => { lg('err', txt); closed = true; n.cover = { st: 'err', txt } }
   // рация-переключатель (25.11.2026, вернули самый стабильный вариант): нажал — микрофон включён (manual: activityStart), говоришь сколько нужно;
@@ -241,6 +259,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
   // KpBall хранит её сообщением. Куски модели сверяем с ней: в услышанном нет хотя бы половины слов куска (said) — кусок отбрасываем.
   // Расшифровка приходит чуть позже функции — ответ держим до конца хода + 0,6 с тишины расшифровки (не дольше 3 с)
   let heard = '', pend = null, pendTm = 0, turnDone = false
+  let pendIn = []          // flow (02.12.2026): куски от модели, ещё не проверенные голосом СВОЕГО отрезка; в pend они попадают только после проверки, поэтому пустой ход модели уже проверенное не трогает
   let finalUntil = 0          // flow: после выключения микрофона ещё принимаем ответ на последний отрезок
   /** голос в lvs: громче max(12 %, 3 × «пол» шума), не выше 30 % — сколько мс */
   const voiceOf = () => { const so = lvs.map((x) => x[0]).sort((a, b) => a - b), floor = so[Math.floor(so.length * 0.2)] ?? 0, thr = Math.min(0.3, Math.max(0.12, floor * 3)); return { ms: lvs.reduce((m, [v, d]) => m + (v > thr ? d : 0), 0), floor, thr } }
@@ -248,9 +267,14 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
   const stems = (t) => String(t).split(/\s+/).map(stem).filter((x) => x.length >= 3)
   function deliver() {
     clearTimeout(pendTm); if (!pend) return
+    if (stt && talking) { later(500); return }
+    if (stt && n.tr?.interim && Date.now() - relAt < 2500) { later(300); return }          // Transcribe ещё дописывает хвост — подождать          // «· + Transcribe» (02.12.2026): пока микрофон включён — только копим, в облачка и процент — после выключения
     const got = pend, h = heard.trim(); pend = null; if (flow) { heard = ''; turnDone = false }          // поток: следующий отрезок — заново
     let ok = got, bad = []
-    if (fresh) {          // «· текст» (шаг 3): Live пишет польский кириллицей — сверяем не буквы, а число слов: «услышала» 8 слов, а микрофон распознал 0–2 — выдумка
+    // «· + Transcribe»: что он расслышал с прошлой доставки — целиком, как есть (без поиска по эталону и проверок)
+    let sttTx = ''; if (stt && n.tr) { sttTx = (n.tr.text.slice(n.tr.delivered || 0) + ' ' + (n.tr.interim || '')).trim(); n.tr.delivered = n.tr.text.length }
+    if (stt) { /* без фильтра по числу слов Live: куски принимаем как прислала модель, голос проверен на отрезке */ }
+    else if (fresh) {          // «· текст» (шаг 3): Live пишет польский кириллицей — сверяем не буквы, а число слов: «услышала» 8 слов, а микрофон распознал 0–2 — выдумка
       const hw = h ? h.split(/\s+/).filter(Boolean).length : 0; ok = []; bad = []
       for (const x of got) { const sw = String(x.said || x.ref).split(/\s+/).filter(Boolean).length; ((h ? (hw >= Math.max(2, Math.ceil(sw * 0.4)) || lastVoice >= 5000) : lastVoice >= 1500) ? ok : bad).push(x) }
       if (bad.length) { cuts += bad.length; n.cut = cuts; lg('cut', `отсечено ${bad.length}: в расшифровке ${hw} сл., голоса ${(lastVoice / 1000).toFixed(1).replace('.', ',')} с — модель выдумала · ` + bad.map((x) => x.said || x.ref).join(' | ')); if (!ok.length) n.cover = { st: 'on', txt: 'не расслышал — скажите ещё раз' } }
@@ -260,12 +284,13 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
       if (bad.length) { cuts += bad.length; n.cut = cuts; lg('cut', `отсечено ${bad.length}: в услышанном этого нет · ` + bad.map((x) => x.said || x.ref).join(' | ')) }
     } else if (got.length) lg('app', 'расшифровки реплики нет — проверить нечем, засчитано как прислала модель')
     if (n.lv?.last) n.lv.last.n = ok.length
-    onCover?.(ok, { heard: h, bad })
+    onCover?.(ok, { heard: h, bad, stt: sttTx })
   }
   const later = (ms) => { clearTimeout(pendTm); pendTm = setTimeout(deliver, ms) }
   if (!n.lv) n.lv = { ph: '', at: 0, cut: 0, last: null }
   if (!n.log) n.log = []
   n.log.splice(0); const T0 = Date.now(); n.t0 = T0
+  n.tr = stt ? { st: 'off', model: '', text: '', interim: '', err: '', delivered: 0 } : null
   /** в журнал; same — дописать к прошлой строке того же вида (расшифровка идёт кусками) */
   const lg = (k, x, same = false, full = '') => { const t = +((Date.now() - T0) / 1000).toFixed(1), last = n.log.at(-1); if (same && last?.k === k) { last.x += x; return } n.log.push({ t, k, x: String(x), ...(full ? { full: String(full) } : {}) }); if (n.log.length > 120) n.log.splice(0, n.log.length - 120) }          // full — целиком (журнал колонкой, 25.11.2026)
   const L = n.lv          // реактивный — его рисует подвал (строка «слушает / ищет совпадения / засчитано»)
@@ -276,13 +301,13 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
     get hearing() { return !!hearH || wait || Date.now() < hearUntil },
     get pending() { return talking || wait },          // «Готово» ждёт: микрофон ещё включён или ответ на последнюю реплику не пришёл
     send(text) { if (closed) return; queue.push(text); flush() },
-    stop() { closed = true; L.ph = ''; delete liveSessions[id]; try { sess?.stop() } catch { /* */ } },
+    stop() { closed = true; L.ph = ''; delete liveSessions[id]; try { sess?.stop() } catch { /* */ } try { tr?.stop() } catch { /* */ } },
     /** Голос — прямо в Live: h = { text(кусок расшифровки), turn(), level(0..1) } или null — выключить */
     async hear(h) {
       if (!h) {          // отпустили кнопку — конец реплики: модель отвечает сразу; хвост расшифровки и ответ ещё идут прежнему слушателю
         if (!sess || !talking) { hearH = null; return }
         if (flow) {          // поток: микрофон выключили — Live досверяет последний отрезок (audioStreamEnd), ответ на него ещё принимаем
-          talking = false; sess.gate(false); finalUntil = Date.now() + 6000; wait = true; think(); n.cover = { st: 'busy', txt: 'досверяет последнюю фразу' }
+          trFlush(); relAt = Date.now(); talking = false; sess.gate(false); finalUntil = Date.now() + 6000; wait = true; think(); n.cover = { st: 'busy', txt: 'досверяет последнюю фразу' }
           lg('mic', 'микрофон выключен — Live досверяет последний отрезок')
           clearTimeout(waitTm); waitTm = setTimeout(() => endWait('нет ответа за 8 с'), 8_000); return
         }
@@ -307,7 +332,8 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
       hearH = h; if (!micOn) { micOn = true; await sess.listen() }
       if (hearH !== h) return          // отпустили, пока микрофон включался — реплики не было
       if (flow) {          // поток: звук идёт непрерывно, отрезки по паузам режет сам Live
-        talking = true; L.ph = 'rec'; sess.gate(true); heardV = false; lvMax = 0; lvs = []; lvAt = Date.now(); heard = ''; pend = null; turnDone = false; clearTimeout(pendTm); loops = 0; finalUntil = 0
+        if (stt && (!tr || trDead)) { tr = null; trOpen() }          // Transcribe закрылся (лимит 10 минут / ошибка) — открываем заново
+        talking = true; L.ph = 'rec'; sess.gate(true); heardV = false; lvMax = 0; lvs = []; lvAt = Date.now(); heard = ''; pend = null; pendIn = []; turnDone = false; clearTimeout(pendTm); loops = 0; finalUntil = 0
         lg('mic', 'микрофон включён — говорите; после каждой паузы Live засчитывает сам'); n.cover = { st: 'on', txt: 'слушает · засчитывает по паузам' }; return
       }
       talking = true; L.ph = 'rec'; sess.talkStart(); lg('mic', 'микрофон включён — звук идёт в Live'); heardV = false; voiceMs = 0; lvMax = 0; lvs = []; mute = false; answered = true; loops = 0; lvAt = Date.now(); heard = ''; pend = null; turnDone = false; clearTimeout(pendTm); n.cover = { st: 'on', txt: 'слушает' }          // включили — звук пошёл в Live
@@ -324,15 +350,18 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
       const m = modelId
       if (closed) return
       let me = null
-      me = sess = startTalk({ key, model: m, system: flow ? system + '\n\nУченик говорит непрерывно, без кнопки. После каждой его паузы вызови cover ТОЛЬКО с новыми кусками, сказанными после прошлого вызова; уже засчитанное не повторяй. Если в этом отрезке речи нет (тишина, шум) — вызови nothing. Никогда не присылай куски эталона, которых ученик не произносил.' : fresh ? system + '\n\nЕсли ученик ничего не сказал (тишина, шум, неразборчиво) — вызови функцию nothing, а не cover. Никогда не присылай в cover куски эталона, которых ученик не произносил.' : system, lang: 'pl-PL', temperature: 0.2, tools: ballTools(tool, fix, fresh), extra, micLater: true, quiet: true, manual: !flow, gated: flow, silenceMs: 1300, endSens: 'low', on: {
+      me = sess = startTalk({ key, model: m, system: flow ? system + '\n\nУченик говорит непрерывно, без кнопки. После каждой его паузы вызови cover ТОЛЬКО с новыми кусками, сказанными после прошлого вызова; уже засчитанное не повторяй. Если в этом отрезке речи нет (тишина, шум) — вызови nothing. Никогда не присылай куски эталона, которых ученик не произносил.' : fresh ? system + '\n\nЕсли ученик ничего не сказал (тишина, шум, неразборчиво) — вызови функцию nothing, а не cover. Никогда не присылай в cover куски эталона, которых ученик не произносил.' : system, lang: 'pl-PL', temperature: 0.2, tools: ballTools(tool, fix, fresh), extra, micLater: true, quiet: true, manual: !flow, gated: flow, tap: stt ? (pcm) => tr?.push(pcm) : null, silenceMs: 1300, endSens: 'low', on: {
         state: (st, info) => { if (me && me !== sess) return; if (st === 'live') { if (info) return; n.cover = { st: 'on', txt: 'Live на связи · ждёт речь' } } else if (st === 'error') fail('Live: ' + (info || 'ошибка')); else if (st === 'ended' && !closed) fail('Live: соединение закрыто') },
-        ready: () => { ready = true; readyOk?.(); if (perTurn) n.sess = 'сессия открыта'; lg('send', 'соединение готово · ' + modelId + ' · инструкция (ballPrompt): ' + String(system).replace(/\s+/g, ' ').slice(0, 300) + '…', false, system); flush() },
+        ready: () => { ready = true; readyOk?.(); if (stt && !tr) trOpen(); if (perTurn) n.sess = 'сессия открыта'; lg('send', 'соединение готово · ' + modelId + ' · инструкция (ballPrompt): ' + String(system).replace(/\s+/g, ' ').slice(0, 300) + '…', false, system); flush() },
         turn: () => {
           if (flow && (talking || Date.now() < finalUntil)) {          // поток: конец отрезка — сколько в нём было голоса; тишина/шум — что прислала модель, отсекаем
             const v = voiceOf(); lastVoice = v.ms; lvs = []; lvMax = 0
             lg('app', `отрезок: голоса ${fmtS(v.ms)} с · шум ${Math.round(v.floor * 100)} % · порог ${Math.round(v.thr * 100)} %`)
-            if (pend && v.ms < QUIET_MS) { cuts += pend.length; n.cut = cuts; lg('cut', `отсечено ${pend.length}: в отрезке тишина — модель выдумала · ` + pend.map((x) => x.said || x.ref).join(' | ')); pend = null; heard = '' }
-            else if (!pend) setTimeout(() => { if (!pend) heard = '' }, 700)
+            // 02.12.2026: модель после «досверяет» гоняет cover по кругу, и её ходы без речи отсекали заодно и настоящий кусок прошлого отрезка (он лежал в том же списке) — в приложение не доходило ничего
+            if (pendIn.length) {
+              if (v.ms < QUIET_MS) { cuts += pendIn.length; n.cut = cuts; lg('cut', `отсечено ${pendIn.length}: в отрезке тишина — модель выдумала · ` + pendIn.map((x) => x.said || x.ref).join(' | ')); pendIn = []; if (!pend) heard = '' }
+              else { pend = [...(pend ?? []), ...pendIn]; pendIn = [] }          // голос в отрезке был — кусок принят, дальше его судит расшифровка (deliver)
+            } else if (!pend) setTimeout(() => { if (!pend) heard = '' }, 700)
           }
           if (mute && !talking) mute = false; if ((guard || fresh) && pend && !turnDone) { turnDone = true;          /* 26.11.2026: только первый конец хода — повторные «ход окончен» (модель гоняет по кругу) откладывали засчитывание на секунды */ later(heard ? 600 : 1500) } if (!(fresh && loops)) lg('turn', 'модель закончила ход · ' + ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' с'); hearH?.turn?.(); if (L.ph === 'think') L.ph = talking ? 'rec' : ''; if (wait) endWait(); onTurn?.() },
         text: (role, t) => { if (role === 'me') { if (guard || fresh) { heard += t; if (pend && turnDone) later(600) } lg('heard', t, true); hearH?.text?.(t) } else lg('said', t, true) },          // said — модель заговорила вместо функции (не должна)
@@ -354,7 +383,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, g
             }
             if (guard) { if (!(talking || wait || Date.now() < hearUntil)) return { ok: true }; if (got.length || !pend) { pend = [...(pend ?? []), ...got]; later(3000) } return { ok: true } }          // пустой вне окна — модель гоняет по кругу, молча          // ждём конец хода и расшифровку
             if (fresh && mute) { if (got.length) { cuts += got.length; n.cut = cuts; lg('cut', `отсечено ${got.length}: реплика была тишиной — модель выдумала · ` + got.map((x) => x.said || x.ref).join(' | ')) } return { $silent: true, ok: true } }
-            if (fresh) { if (got.length) { pend = [...(pend ?? []), ...got]; later(3000) } return { $silent: true, ok: true } }          // ждём конец хода и расшифровку — потом deliver() сверит
+            if (fresh) { if (got.length) { if (flow) pendIn = [...pendIn, ...got]; else pend = [...(pend ?? []), ...got]; if (!(flow && pend)) later(3000) } return { $silent: true, ok: true } }          // flow: у принятого куска таймер доставки уже идёт — повторы модели его не откладывают          // ждём конец хода и расшифровку — потом deliver() сверит
             onCover?.(got); return { ok: true }
           }
           if (name === 'nothing') {          // модель честно сказала «речи нет» — ничего не засчитываем

@@ -227,7 +227,7 @@ const v2Head = computed(() => !!(props.step.ball && props.step.ballLive && props
 // журнал Live (25.11.2026, отладка): нажатие на статус в подвале — что ушло в модель и что она ответила (ballNet[id].log, пишет utils/kpball.js)
 const logOpen = ref(false), logEl = ref(null)
 const liveLog = computed(() => (props.step.ballLive ? ballNet[props.step.id]?.log ?? [] : null))
-const LOGK = { send: '→ модели', mic: '🎙', voice: '🎙 голос', pause: '⏸ пауза', heard: 'Live слышит', cover: '← засчитала', blocks: '← нарезала', said: '← сказала', turn: '← ход окончен', cut: '✂ отсечено', app: '= приложение', err: '⚠ ошибка' }
+const LOGK = { send: '→ модели', mic: '🎙', voice: '🎙 голос', pause: '⏸ пауза', heard: 'Live слышит', cover: '← засчитала', stt: 'Transcribe слышит', blocks: '← нарезала', said: '← сказала', turn: '← ход окончен', cut: '✂ отсечено', app: '= приложение', err: '⚠ ошибка' }
 watch(() => liveLog.value?.length, () => nextTick(() => { const el = logEl.value; if (el) el.scrollTop = el.scrollHeight }))
 // «· текст» (ballText, 25.11.2026, макет «журнал справа»): журнал — тёмной колонкой во всю высоту справа (телефон — шторкой снизу);
 // фильтры, «Копировать», запись целиком по нажатию (инструкция, сырой JSON ответа). Экран ответа сдвигается влево и работает
@@ -238,7 +238,7 @@ const kqEl = ref(null), topEl = ref(null)
 onMounted(() => nextTick(() => { topEl.value = kqEl.value?.closest('.lp')?.querySelector(':scope > .top') || null }))          // кнопка «Эталон» у «· текст»
 const JF = [{ k: 'all', t: 'Всё' }, { k: 'out', t: '→ ушло' }, { k: 'in', t: '← пришло' }, { k: 'cut', t: '✂ отсечено' }]
 const jf = ref('all'), jOpen = ref(new Set()), jCopied = ref(false)
-const JIN = ['cover', 'said', 'turn', 'heard']
+const JIN = ['cover', 'said', 'turn', 'heard', 'stt']
 const jList = computed(() => (liveLog.value ?? []).map((x, i) => ({ ...x, i })).filter((x) => jf.value === 'all' || (jf.value === 'out' ? x.k === 'send' : jf.value === 'in' ? JIN.includes(x.k) : x.k === 'cut' || x.k === 'app')))
 const jStat = computed(() => { const l = liveLog.value ?? []; const c = l.filter((x) => x.k === 'cover'); const cut = l.filter((x) => x.k === 'cut').reduce((a, x) => a + (+(/отсечено (\d+)/.exec(x.x)?.[1] || 1)), 0)
   const ms = c.map((x) => parseFloat((/· ([\d,]+) с$/.exec(x.x)?.[1] || '').replace(',', '.'))).filter((v) => v > 0)
@@ -254,7 +254,15 @@ watch(() => (props.step.ballLive && (ballNet[props.step.id]?.lv?.ph || (dic.valu
 onBeforeUnmount(() => clearInterval(lvTm))
 // шар Live (25.11.2026): одна строка статуса — Live-модель; ввод — «рация»: нажал — микрофон включён, нажал ещё раз — выключен
 // «· сессия на реплику» (26.11.2026): в конце строки подвала — что с Live-сессией (нет / открываю / открыта / закрыта и почему)
-const liveLine = computed(() => { const r = liveLine0(); const ss = props.step.ballSess && ballNet[props.step.id]?.sess; return r && ss && r.st !== 'error' ? { ...r, t: r.t + ' · ' + ss } : r })
+// «· + Transcribe» (ballStt, 02.12.2026): в конце строки — как дела у второй расшифровки (Transcribe Live)
+const trTag = computed(() => { const t = props.step.ballStt && ballNet[props.step.id]?.tr; return !t ? '' : t.st === 'err' ? 'Transcribe: ' + t.err : t.st === 'on' ? 'Transcribe Live ✓' : 'Transcribe: подключаюсь…' })
+// «· + Transcribe»: окно «слышит» — текст Transcribe идёт сразу, пока говорят (черновик), потом готовые куски; пока микрофон включён и ещё 5 с после
+const trMark = ref(0), trHold = ref(false); let trHoldTm = 0
+const trSt = computed(() => (props.step.ballStt ? ballNet[props.step.id]?.tr ?? null : null))
+watch(dic, (v, o) => { if (!props.step.ballStt) return; if (v === 'live') { trHold.value = false; clearTimeout(trHoldTm); trMark.value = (trSt.value?.text || '').length } else if (o === 'live') { trHold.value = true; clearTimeout(trHoldTm); trHoldTm = setTimeout(() => { trHold.value = false }, 5000) } })
+const trShow = computed(() => { const t = trSt.value; if (!t || !(dic.value === 'live' || trHold.value)) return ''; const x = ((t.text || '').slice(trMark.value) + ' ' + (t.interim || '')).trim() || (dic.value === 'live' ? '…' : ''); return x.length > 140 ? '…' + x.slice(-140) : x })
+onBeforeUnmount(() => clearTimeout(trHoldTm))
+const liveLine = computed(() => { const r = liveLine0(); const ss = props.step.ballSess && ballNet[props.step.id]?.sess; const x = r && ss && r.st !== 'error' ? { ...r, t: r.t + ' · ' + ss } : r; return x && x.st !== 'error' && trTag.value ? { ...x, t: x.t + ' · ' + trTag.value } : x })
 function liveLine0() { const n = props.step.ballLive && ballNet[props.step.id]; if (!n) return null
   const name = String(n.model || 'Gemini Live').replace(/ · Live$/, ''), bad = n.split.st === 'err' ? n.split : n.cover.st === 'err' ? n.cover : null
   if (bad) return { st: 'error', t: name + ' · ' + bad.txt }
@@ -531,7 +539,8 @@ function jsApply() {
        Под строкой — тихо: мост, слова и порог, модель распознавания. «Целым аудио» — по-старому, поле наверху -->
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
     <div v-if="isLive && !fileMode" class="kpt" :class="[dic, { off: idle }]" @pointerdown.stop>
-      <div v-if="dicDraft || dicErr" class="kcd" :class="{ er: dicErr && !dicDraft }" aria-live="polite">{{ dicDraft || dicErr }}</div>
+      <div v-if="trShow" class="kcd kct" aria-live="polite"><small>Transcribe слышит</small>{{ trShow }}</div>
+      <div v-if="dicDraft || dicErr" class="kcd" :class="{ er: dicErr && !dicDraft }" aria-live="polite"><small v-if="step.ballStt && dicDraft" class="kcl">Live слышит</small>{{ dicDraft || dicErr }}</div>
       <div class="kpr">
         <button type="button" class="kptt" :class="dic" :disabled="idle || p.st.busy" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, Live сразу засчитает блоки' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
           <svg v-if="dic === 'live'" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
@@ -695,6 +704,7 @@ function jsApply() {
 .kchl mark { color: transparent; background: #ffd0e2; border-radius: 4px; box-shadow: 0 0 0 1px #ffd0e2 }
 .kcyr { color: #c2185b; font-size: 12px; font-weight: 700; white-space: nowrap }
 .kci::placeholder { color: #9b9b9b; font-weight: 500 }
+.kct { color: #351a05; font-style: normal; font-weight: 600 } .kct small, .kcl { display: block; font-size: 11px; font-style: normal; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: #b9a58d }          /* «· + Transcribe»: окно слышит */
 .kcd { color: #6f6f6f; font-family: var(--font); font-size: 15px; font-style: italic; font-weight: 500; line-height: 1.55 } .kcd.er { color: #b3261e; font-size: 12.5px; font-style: normal; font-weight: 700 }
 .kcr { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 34px }
 .kcx { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: #f0f0f0; color: #3a3a3a; cursor: pointer; transition: background .12s }

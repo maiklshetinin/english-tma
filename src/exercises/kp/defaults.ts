@@ -15,7 +15,7 @@ import { presetFor } from '../presets'
 export const PASS = 60                                    // зачёт — от 60 % (рекомендация курса: 60–70 % «идеального» ответа — уже хорошо)
 /** Промпт по умолчанию — тот же текст, что SYSTEM в server/ai.ts */
 // 23.11.2026: тема и язык — метками {topic}, {lang}, {langHow}: подставляются перед отправкой (kpReady) из topic и lang JSON экрана / курса
-export const TOPIC = 'Karta Polaka'
+export const TOPIC = 'подготовка к собеседованию на Карту поляка'
 export const SYSTEM = 'Ты проверяешь устный ответ ученика на вопрос ({topic}, {lang} язык). '
   + 'Оценивай ответ по смыслу относительно эталона, а не по буквальному совпадению слов. Засчитывай синонимы, перефразирование и иной порядок слов, если смысл сохранён. '
   + 'Ответ надиктован — не снижай оценку за мелкие ошибки распознавания речи. Эталон намеренно полный: 60–70 % его смысла — уже хороший ответ. '
@@ -24,8 +24,8 @@ export const SYSTEM = 'Ты проверяешь устный ответ уче�
 
 export type KpLang = 'pl-PL' | 'en-US' | 'en-GB' | 'es-ES'
 export const LANGS: KpLang[] = ['pl-PL', 'en-US', 'en-GB', 'es-ES']
-const LANG_RU: Record<KpLang, string> = { 'pl-PL': 'polish', 'en-US': 'английский', 'en-GB': 'английский', 'es-ES': 'испанский' }
-const LANG_HOW: Record<KpLang, string> = { 'pl-PL': 'po-polsku', 'en-US': 'по-английски', 'en-GB': 'по-английски', 'es-ES': 'по-испански' }
+const LANG_RU: Record<KpLang, string> = { 'pl-PL': 'польский', 'en-US': 'английский', 'en-GB': 'английский', 'es-ES': 'испанский' }
+const LANG_HOW: Record<KpLang, string> = { 'pl-PL': 'по-польски', 'en-US': 'по-английски', 'en-GB': 'по-английски', 'es-ES': 'по-испански' }
 
 export interface KpCfg {
   prompt: string; pass: number; lang: KpLang; message: string; format: string
@@ -159,7 +159,7 @@ function kpCode(s: any): KpCfg {
   return o
 }
 /** шаблон экрана — по нему настройки курса (presets) */
-export const kpTpl = (s: any) => (s?.ballLive === true ? (s?.ballText === true ? (s?.ballFlow === true ? 'kpblurtext3' : s?.ballSess === true ? 'kpblurtext2' : 'kpblurtext') : s?.ballFix === true ? 'kpballfix' : s?.ballV2 === true ? 'kpballive2' : 'kpballive') : kpApi(s) ? 'kpapi' : kpFile(s) ? 'kpfile' : 'kp')          // шар Live — свои настройки курса (25.11.2026)
+export const kpTpl = (s: any) => (s?.ballLive === true ? (s?.ballText === true ? (s?.ballFlow === true ? (s?.ballStt === true ? 'kpblurtext4' : 'kpblurtext3') : s?.ballSess === true ? 'kpblurtext2' : 'kpblurtext') : s?.ballFix === true ? 'kpballfix' : s?.ballV2 === true ? 'kpballive2' : 'kpballive') : kpApi(s) ? 'kpapi' : kpFile(s) ? 'kpfile' : 'kp')          // шар Live — свои настройки курса (25.11.2026)
 /** Действующие настройки экрана: умолчания кода ← настройки упражнения в курсе ← свои поля экрана */
 export function kpCfg(s: any): KpCfg {
   const mine: any = {}
@@ -185,7 +185,7 @@ const eq = sameV
 export function kpFields(raw: any): Partial<KpCfg> {
   const o: any = {}
   if (!raw || typeof raw !== 'object') return o
-  const form = { engine: raw.engine, dic: raw.dic, ballLive: raw.ballLive, ballV2: raw.ballV2, ballFix: raw.ballFix, ballText: raw.ballText, ballSess: raw.ballSess, ballFlow: raw.ballFlow }
+  const form = { engine: raw.engine, dic: raw.dic, ballLive: raw.ballLive, ballV2: raw.ballV2, ballFix: raw.ballFix, ballText: raw.ballText, ballSess: raw.ballSess, ballFlow: raw.ballFlow, ballStt: raw.ballStt }
   const x: any = kpCode({ ...form, ...raw }), d: any = kpCfg(form)          // x — значения JSON (неверные — умолчания кода), d — что было бы без своих полей
   for (const k of Object.keys(x)) {
     if (raw[k] === undefined) continue
@@ -199,16 +199,16 @@ export function kpFields(raw: any): Partial<KpCfg> {
 }
 
 /** {lang} в sttPrompt — язык словами */
-export const langRu = (l: string) => LANG_RU[l as KpLang] ?? 'polish'
+export const langRu = (l: string) => LANG_RU[l as KpLang] ?? 'польский'
 /** «по-польски», «по-испански»… — для подсказок на экране */
-export const langHow = (l: string) => LANG_HOW[l as KpLang] ?? 'po-polsku'
+export const langHow = (l: string) => LANG_HOW[l as KpLang] ?? 'по-польски'
 
 /** Подставить {question}, {reference}, {answer}, {score}, {missed} в шаблон */
 export const fill = (t: string, v: Record<string, unknown>) => t.replace(/\{(question|reference|answer|score|missed|id|lang|langHow|topic)\}/g, (m, k) => (k in v ? String(v[k] ?? '') : m))
 /** Перед отправкой в модель (23.11.2026): во всех текстах настроек — {lang} (польский…), {langHow} (по-польски…), {topic} — из lang и topic.
  *  Остальные метки ({question}, {answer}, {id}…) не трогаем — их подставляют дальше */
 export function kpReady(c: KpCfg): KpCfg {
-  const v = { lang: langRu(c.lang), langHow: LANG_HOW[c.lang] ?? 'po-polsku', topic: c.topic || TOPIC }
+  const v = { lang: langRu(c.lang), langHow: LANG_HOW[c.lang] ?? 'по-польски', topic: c.topic || TOPIC }
   const o: any = { ...c }
   for (const [k, x] of Object.entries(o)) if (typeof x === 'string' && k !== 'lang' && k !== 'topic') o[k] = fill(x, v)
   return o

@@ -33,8 +33,9 @@ export const PRESET_TPLS: Record<string, Record<string, unknown>> = { kp: { kind
   talkvn: { kind: 'talk', avatar: true, ptt: true, vn: true },          // 24.11.2026: «Рация · голосовые»
   talkexam: { kind: 'talk', avatar: true, ptt: true, exam: true },          // 24.11.2026: «Собеседование · рация»
   es_talk: { kind: 'talk', lang: 'es-ES' }, es_talkptt: { kind: 'talk', avatar: true, ptt: true, lang: 'es-ES' },
-  kpballive: { kind: 'kp', ball: true, ballLive: true }, kpballive2: { kind: 'kp', ball: true, ballLive: true, ballV2: true }, kpballfix: { kind: 'kp', ball: true, ballLive: true, ballV2: true, ballFix: true }, kpblurtext: { kind: 'kp', ball: true, ballLive: true, ballText: true }, kpblurtext2: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballSess: true }, kpblurtext3: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true } }          // kpballive2 — «Шар Live · новый вид» (25.11.2026)          // 25.11.2026: «Ответ по смыслу · шар Live» — свой промпт (ballPrompt, ballTool) на курс и пресеты          // 24.11.2026: вкладка «Испанский» (es-talk, es-talkptt)
-const PRESET_DROP = ['id', 'kind', 'text', 'ideal', 'head', 'star', 'n', 'look', 'plain', 'autoplay', 'engine', 'dic', 'ball', 'ballLive', 'ballV2', 'ballFix', 'ballText', 'ballSess', 'ballFlow', 'keys', 'pv', 'avatar', 'ptt', 'busuu', 'vn', 'exam', 'image', 'audio', 'video', 'exAudio', 'audioBy', 'skills', 'min', 'topic', 'lang', 'lock', 'guard']          // язык и замок — из типа, в настройках не хранятся (24.11.2026)
+  kpballive: { kind: 'kp', ball: true, ballLive: true }, kpballive2: { kind: 'kp', ball: true, ballLive: true, ballV2: true }, kpballfix: { kind: 'kp', ball: true, ballLive: true, ballV2: true, ballFix: true }, kpblurtext: { kind: 'kp', ball: true, ballLive: true, ballText: true }, kpblurtext2: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballSess: true }, kpblurtext3: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true }, kpblurtext4: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true, ballStt: true } }          // kpblurtext4 — «поток + Transcribe» (02.12.2026)
+//          // kpballive2 — «Шар Live · новый вид» (25.11.2026)          // 25.11.2026: «Ответ по смыслу · шар Live» — свой промпт (ballPrompt, ballTool) на курс и пресеты          // 24.11.2026: вкладка «Испанский» (es-talk, es-talkptt)
+const PRESET_DROP = ['id', 'kind', 'text', 'ideal', 'head', 'star', 'n', 'look', 'plain', 'autoplay', 'engine', 'dic', 'ball', 'ballLive', 'ballV2', 'ballFix', 'ballText', 'ballSess', 'ballFlow', 'ballStt', 'keys', 'pv', 'avatar', 'ptt', 'busuu', 'vn', 'exam', 'image', 'audio', 'video', 'exAudio', 'audioBy', 'skills', 'min', 'topic', 'lang', 'lock', 'guard']          // язык и замок — из типа, в настройках не хранятся (24.11.2026)
 export const INK_MAX = 300, INK_POINTS = 4000, TEMPLATES_MAX = 30          // TEMPLATES_MAX — своих упражнений из конструктора в курсе
 export const NOTE_COLORS = ['#ffffff', '#e6e6e6', '#ffc4b8', '#ffd6a8', '#ffe99a', '#c7efc4', '#bdeee9', '#c4e1ff', '#ddd0ff', '#ffc9e6'], NOTES_MAX = 200
 
@@ -87,7 +88,7 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       for (const k of ['format', 'message', 'sttPrompt', 'sttAsk']) putT(o, k, r[k], 4000)
       if (LANG_OK.includes(String(r.lang))) o.lang = r.lang
       if (r.ball === true) o.ball = true          // «Ответ по смыслу · шар» (24.11.2026): шар и свои блоки (keys)
-      if (r.ballLive === true) { o.ballLive = true; putT(o, 'ballPrompt', r.ballPrompt, 6000); putT(o, 'ballTool', r.ballTool, 2000); if (r.ballV2 === true) o.ballV2 = true; if (r.ballFix === true) o.ballFix = true; if (r.ballText === true) o.ballText = true; if (r.ballSess === true) o.ballSess = true; if (r.ballFlow === true) o.ballFlow = true }          // ballV2 — новый вид (25.11.2026)          // «шар Live» (24.11.2026): сверка речи через Live-модель, без моста; 25.11.2026 — свой промпт Live-сессии и описание функции cover (JSON экрана)
+      if (r.ballLive === true) { o.ballLive = true; putT(o, 'ballPrompt', r.ballPrompt, 6000); putT(o, 'ballTool', r.ballTool, 2000); if (r.ballV2 === true) o.ballV2 = true; if (r.ballFix === true) o.ballFix = true; if (r.ballText === true) o.ballText = true; if (r.ballSess === true) o.ballSess = true; if (r.ballFlow === true) o.ballFlow = true; if (r.ballStt === true) o.ballStt = true }          // ballV2 — новый вид (25.11.2026)          // «шар Live» (24.11.2026): сверка речи через Live-модель, без моста; 25.11.2026 — свой промпт Live-сессии и описание функции cover (JSON экрана)
       { const pv = Number(r.pv); if (Number.isInteger(pv) && pv > 0 && pv < 100) o.pv = pv }          // пресет типа (kp-2), 24.11.2026
       if (Array.isArray(r.keys)) { const k = r.keys.slice(0, 16).map((x: any) => ({ label: str(x?.label, 60).trim(), words: (Array.isArray(x?.words) ? x.words : []).slice(0, 3).map((w: unknown) => str(w, 40)).filter(Boolean) })).filter((x: { label: string }) => x.label); if (k.length) o.keys = k }
       putT(o, 'topic', r.topic, 300); if (typeof r.dicModel === 'string' && /^[a-z0-9.-]{3,80}$/.test(r.dicModel)) o.dicModel = r.dicModel; putReq(o, r.request)          // тема, чем диктовать, свои поля запросов (23–24.11.2026)
@@ -264,21 +265,6 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       if (v == null || v === '') { await col().doc(id).update({ cover: '' }); return { ok: true } }          // пустая строка = без картинки (pub её не отдаёт)
       if (typeof v !== 'string' || v.length > 600 || !(isOurKey(v) || isMediaUrl(v))) throw fail(400, 'bad cover')
       await col().doc(id).update({ cover: v }); return { ok: true }
-    },
-    /** «Задание» разговора (notes) одного экрана — из урока (3.12.2026): слова из чата добавляют и убирают без пересохранения курса целиком.
-     *  Экран ищем по уроку и своему id (id экрана уникален только внутри урока); меняется одно поле, остальное в курсе как было */
-    async setStepNotes(uid: string, rawId: unknown, rawItem: unknown, rawStep: unknown, input: unknown) {
-      const id = checkId(rawId), v = (input as { notes?: unknown } | null)?.notes
-      if (typeof rawItem !== 'string' || !ID.test(rawItem) || typeof rawStep !== 'string' || !ID.test(rawStep)) throw fail(400, 'bad id')
-      if (typeof v !== 'string') throw fail(400, 'notes required')
-      const notes = v.slice(0, 4000), d = (await found(id)).data()!
-      let hit = false
-      const patch = (list: any[] = []) => list.map((it) => (it?.id === rawItem && Array.isArray(it.steps)
-        ? { ...it, steps: it.steps.map((st: any) => (st?.id === rawStep && st.kind === 'talk' ? (hit = true, { ...st, notes }) : st)) } : it))
-      const items = patch(d.items), loose = patch(d.loose)
-      if (!hit) throw fail(404, 'step not found')
-      await col().doc(id).update({ items, loose, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() })
-      return { ok: true, notes }
     },
     async remove(rawId: unknown) { const id = checkId(rawId); await found(id); await col().doc(id).delete() },
     /** Ключи файлов курса (кружки, фото, файлы экранов уроков) — чтобы после удаления курса почистить хранилище */

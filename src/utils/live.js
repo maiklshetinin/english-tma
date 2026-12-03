@@ -63,7 +63,7 @@ registerProcessor('tma-mic', Mic)`
  *  quiet — не проигрывать голос (расшифровка всё равно идёт). Возврат: { stop, mute, quiet(v), send(text), listen() } */
 /** silenceMs — пауза до «договорил», endSens — 'low' | 'high' (чувствительность конца речи), temperature — null: как у модели,
  *  noiseSuppression — шумодав браузера (по умолчанию выкл.: режет sz, cz, ś, ć). Умолчания — как было до 20.11.2026 (kp, kplive) */
-export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', tools = null, micLater = false, quiet = false, rec = null, silenceMs = 1200, endSens = 'low', temperature = null, noiseSuppression = false, manual = false, gated = false, noInterrupt = false, extra = null, on = {} }) {          // gated — звук уходит только пока открыт gate(true) (рация-переключатель шара Live); rec(pcm, rms) — свой голос для «Теста речи»: только пока Gemini молчит
+export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', tools = null, micLater = false, quiet = false, rec = null, silenceMs = 1200, endSens = 'low', temperature = null, noiseSuppression = false, manual = false, gated = false, noInterrupt = false, extra = null, tap = null, on = {} }) {          // tap(pcm) — копия каждого куска звука, ушедшего в модель (02.12.2026: им же кормим вторую расшифровку, Transcribe); gated — звук уходит только пока открыт gate(true) (рация-переключатель шара Live); rec(pcm, rms) — свой голос для «Теста речи»: только пока Gemini молчит
   let gateOn = false          // gated: микрофон включён кнопкой
   let talking = false          // manual (рация, 21.11.2026): голос уходит в модель только между talkStart() и talkEnd()
   let ws = null, ready = false, plain = false, hushed = !!quiet, mic = null, ctxIn = null, ctxOut = null, outAn = null, outBuf = null, node = null, src = null, nextAt = 0, done = false, muted = false
@@ -101,6 +101,7 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
       for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); sum += v * v; pcm[i] = muted ? 0 : v * 32767 }
       on.level?.(muted ? 0 : Math.min(1, Math.sqrt(sum / f.length) * 4))
       if (rec && !muted && !(ctxOut && ctxOut.currentTime < nextAt + 0.2)) rec(pcm, Math.sqrt(sum / f.length))          // пока звучит Gemini (и 0,2 с после) — не пишем
+      try { tap?.(pcm) } catch { /* чужой хук не должен ломать звук */ }
       ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(new Uint8Array(pcm.buffer)), mimeType: 'audio/pcm;rate=16000' } } }))
     }
   }
@@ -171,9 +172,11 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
  *  (заменяется), и inputTranscription — готовый кусок после паузы (дописывается). Сессия — до 10 минут.
  *  on: { state(s, info), interim(text), final(text), level(0..1) } → { stop() } */
 export const STT_MODEL = 'gemini-3.5-transcribe-live'
-export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = null, extra = null, on = {} }) {          // rec — массив: сюда же копятся куски звука (Int16Array) — для «Теста речи»
+export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = null, extra = null, ownMic = true, on = {} }) {          // ownMic: false (02.12.2026) — своего микрофона нет, звук присылают в push(pcm) (тот же, что идёт в Live-сессию шара)          // rec — массив: сюда же копятся куски звука (Int16Array) — для «Теста речи»
   let held = false
   let ws = null, mic = null, ctx = null, node = null, src = null, done = false, ready = false
+  const pre = []          // звук, пришедший до готовности связи (ownMic: false) — не больше 3 с
+  const sendPcm = (pcm) => ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)), mimeType: 'audio/pcm;rate=16000' } } }))
   function stop(reason = '') {
     if (done) return; done = true
     try { if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) } catch { /* */ }
@@ -202,7 +205,8 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
     let m; try { m = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()) } catch { return }
     if (m.setupComplete) {
       ready = true
-      try { await startMic() } catch (err) { return stop(err?.name === 'NotAllowedError' ? 'Нет доступа к микрофону — разрешите его в браузере' : 'Микрофон не запустился: ' + (err?.message || err)) }
+      if (ownMic) { try { await startMic() } catch (err) { return stop(err?.name === 'NotAllowedError' ? 'Нет доступа к микрофону — разрешите его в браузере' : 'Микрофон не запустился: ' + (err?.message || err)) } }
+      else while (pre.length) sendPcm(pre.shift())
       on.state?.('live'); return
     }
     const sc = m.serverContent
@@ -217,6 +221,8 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
     stop(e.code === 1000 ? '' : /API key|key not valid/i.test(r) ? 'Ключ не принят Google' : /quota|exhaust|limit/i.test(r) ? 'Лимит модели расшифровки исчерпан' : !ready && /model|not found|not supported/i.test(r) ? `Модель «${model}» недоступна этому ключу: ${r}` : `Соединение закрылось (${e.code})${r ? ': ' + r : ''}`)
   }
   return { stop: () => stop(''), hold: (v) => { held = !!v },
+    /** ownMic: false — кусок звука (Int16Array, 16 кГц) от хозяина микрофона */
+    push: (pcm) => { if (done || held) return; if (ready && ws?.readyState === 1) sendPcm(pcm); else if (pre.length < 30) pre.push(pcm) },
     /** Звук кончился (рация: нажали «отправить») — распознать хвост сразу, не дожидаясь паузы; потом можно слать снова */
     flush: () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) } }
 }
