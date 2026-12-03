@@ -143,6 +143,13 @@ await C.put(me, 'k21', { ...course, items: [{ id: 'l1', type: 'lesson', title: '
   ok('Собеседование · рация: exam (и ptt), эталон, звезда, номер, request', a2.exam === true && a2.ptt === true && a2.ideal === '**6** grudnia' && a2.star === true && a2.n === 3 && a2.lang === 'es-ES' && a2.request.live.generationConfig.maxOutputTokens === 100)
   ok('обычный разговор: эталон не берём; request не объект — нет', !('ideal' in a3) && !('request' in a3))
   ok('настройки «Собеседования» в курсе: роль-шаблон и request; служебный флаг и эталон — нет', c.presets.talkexam.prompt === 'Rola {question} / {reference}' && c.presets.talkexam.request.eval.a === 1 && !('exam' in c.presets.talkexam) && !('ideal' in c.presets.talkexam)) }
+// 3.12.2026: «Задание» разговора из урока — одно поле одного экрана
+await C.put(me, 'k22', { ...course, items: [{ id: 'l1', type: 'lesson', title: 'L', steps: [{ id: 'a1', kind: 'talk', text: 'T' }, { id: 'a2', kind: 'choice', text: 'C' }] }, { id: 'l2', type: 'lesson', title: 'L2', steps: [{ id: 'a1', kind: 'talk', text: 'Другой' }] }] })
+{ const r: any = await C.setStepNotes(other, 'k22', 'l1', 'a1', { notes: 'dzień dobry\nproszę' }), c = await C.get('k22') as any
+  ok('notes экрана записаны, остальное не тронуто, другой урок с тем же id экрана — тоже', r.ok && c.items[0].steps[0].notes === 'dzień dobry\nproszę' && c.items[0].steps[0].text === 'T' && !('notes' in c.items[1].steps[0]) && c.items[0].steps[1].kind === 'choice')
+  await C.setStepNotes(me, 'k22', 'l1', 'a1', { notes: '' }); ok('пустой список — пустая строка (экран не берёт чужое из настроек курса)', ((await C.get('k22')) as any).items[0].steps[0].notes === '')
+  ok('нет такого экрана / не разговор / не строка — 404 / 404 / 400', await code(C.setStepNotes(me, 'k22', 'l1', 'zz', { notes: 'x' })) === 404 && await code(C.setStepNotes(me, 'k22', 'l1', 'a2', { notes: 'x' })) === 404 && await code(C.setStepNotes(me, 'k22', 'l1', 'a1', { notes: 5 })) === 400)
+  ok('длиннее 4000 — обрезается', ((await C.setStepNotes(me, 'k22', 'l1', 'a1', { notes: 'x'.repeat(5000) })) as any).notes.length === 4000) }
 ok('удалить, потом — 404', (await C.remove('k1'), !store.has('courses/k1')) && await code(C.get('k1')) === 404)
 
 if (bad) { console.log(`\n${bad} FAIL`); process.exit(1) } else console.log('\nвсё ок')

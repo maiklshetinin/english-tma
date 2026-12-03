@@ -2,7 +2,7 @@
 // «Как видит ученик»: просмотрщик курсов на вкладке «Курсы». Курс — тем же рельсом, что в редакторе (юниты с процентом,
 // кружки заданий с теми же значками, «Сейчас»). Нажал урок — он запускается во весь экран, как в Busuu; кружок и фото — тоже во весь экран.
 // Ничего не правит: править — «Открыть в редакторе». Курсы — с сервера (без сервера — один курс из этого браузера, как в редакторе).
-import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, provide } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { API, apiRequest, fb, isDemo } from '../firebase'
 import { theme } from '../composables/useTelegram'
@@ -140,6 +140,8 @@ function qnOf(x, u) {
 // этого просмотра). Ошибок нет — проверяемые экраны из уроков Chapter, до CK_MAX, равномерно — чекпоинт не бывает пустым.
 const GRADED = ['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp'], CK_MAX = 8
 const open = ref(null)                         // открытое во весь экран задание
+// 3.12.2026: где открыт урок — экран «Разговора» по этому адресу сохраняет «Задание» (слова из чата) прямо в экран курса; пишет только преподаватель («Как видит ученик»)
+provide('exCourse', reactive({ id: computed(() => props.id), item: computed(() => open.value?.id ?? null), canWrite: self }))
 // 24.11.2026: урок открыт во весь экран — страница под ним не крутится (иначе справа торчит лишняя полоса прокрутки окна, даже на пустом экране)
 // 29.11.2026: пока урок открыт, страница не прокручивается — и пустое место под полосу (html { scrollbar-gutter: stable } в theme.css) не нужно: оно торчало белой полосой справа от урока
 const lockPage = (v) => { document.documentElement.style.overflow = v ? 'hidden' : ''; document.body.style.overflow = v ? 'hidden' : ''; document.documentElement.style.scrollbarGutter = v ? 'auto' : '' }

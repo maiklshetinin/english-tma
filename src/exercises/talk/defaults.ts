@@ -142,6 +142,31 @@ export function talkFields(raw: any): Partial<TalkCfg> {
   return o
 }
 
+// «Задание» (notes): список для ученика — строки (или массив). Слова из разговора ученик выделяет и добавляет сам, убирает крестиком (2.12.2026)
+/** строки списка: есть перевод строки — режем по нему; одна строка — по «;» и «,» (так писали раньше) */
+export const notesLines = (raw: unknown): string[] => {
+  const s = String(raw ?? ''), t = s.trim(); if (!t) return []
+  return (/\n/.test(s.trimStart()) ? t.split(/\r?\n/) : t.split(/[;,]/)).map((x) => x.trim()).filter(Boolean)
+}
+/** пункты для показа: свой номер в начале («12. …», «12) …») сохраняем, иначе нумеруем по порядку */
+export const notesItems = (raw: unknown): { n: string; t: string }[] =>
+  notesLines(raw).map((x, i) => { const m = /^(\d+)\s*[.)\-–:]\s*(.+)$/.exec(x); return m ? { n: m[1], t: m[2] } : { n: String(i + 1), t: x } })
+/** строки → то, что храним в экране; единственный пункт с «,» или «;» кончается переводом строки — иначе при показе его разрежет на части */
+export const notesJoin = (lines: string[]): string => (lines.length === 1 && /[;,]/.test(lines[0]) ? lines[0] + '\n' : lines.join('\n'))
+export const NOTE_MAX = 200
+/** выделенный в чате фрагмент → пункт списка: пробелы и переводы строк — в один пробел, не длиннее NOTE_MAX */
+export const noteClean = (t: unknown): string => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX).trim()
+/** уже есть в списке (без учёта регистра)? */
+export const notesHas = (raw: unknown, text: unknown): boolean => { const x = noteClean(text).toLowerCase(); return !!x && notesItems(raw).some((i) => i.t.toLowerCase() === x) }
+/** добавить пункт в конец; пустой или уже есть — список не меняется (added: false) */
+export function notesAdd(raw: unknown, text: unknown): { notes: string; added: boolean } {
+  const x = noteClean(text), lines = notesLines(raw)
+  if (!x || notesHas(raw, x)) return { notes: notesJoin(lines), added: false }
+  return { notes: notesJoin([...lines, x]), added: true }
+}
+/** убрать пункт по номеру в списке (0, 1, …); остался пустой список — '' */
+export const notesRemove = (raw: unknown, i: number): string => notesJoin(notesLines(raw).filter((_, k) => k !== i))
+
 /** Роль целиком для Live-модели: замок языка + роль */
 export const talkSystem = (c: Pick<TalkCfg, 'lock' | 'prompt'>) => [c.lock.trim(), c.prompt.trim()].filter(Boolean).join(' ')
 /** эталон без разметки оформления (**жирный**, ==термин==, _курсив_, «• ») — так его видит модель (как kpPlain в utils/ai.js) */

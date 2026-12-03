@@ -118,6 +118,7 @@ const srcHtml = computed(() => { const o = srcObj.value; if (!o) return ''
 const copiedSrc = ref(false)
 function copySrc() { try { navigator.clipboard?.writeText(JSON.stringify(srcObj.value, null, 2)); copiedSrc.value = true; setTimeout(() => { copiedSrc.value = false }, 1400) } catch { /* */ } }
 const obj = computed(() => { if (!parsed.value.ok) return null; try { return JSON.parse(softNl(text.value)) } catch { return null } })
+let lastObj = null          // 3.12.2026: не была объявлена — ReferenceError в setup, модалка JSON не открывалась
 watch(obj, (v) => { if (v) lastObj = v }, { immediate: true })          // «Исходник»: JSON с ошибкой — показываем последний верный
 const issues = computed(() => (known.value && obj.value ? checkKeys(obj.value, known.value, props.kind || undefined) : []))
 const badKeys = computed(() => new Set(issues.value.map((x) => x.key)))

@@ -5,7 +5,7 @@
 // Без оценки: «Продолжить» доступна сразу (как у «Подсказки»).
 // Язык — из JSON экрана (lang: pl-PL, en-US, en-GB; 21.11.2026). Всё, что уходит в Live-модель (роль, замок языка, первая реплика, пауза, чувствительность, температура, шумодав), — в JSON экрана
 // (кнопка «{ }»), умолчания — defaults.ts (talkCfg); в экране хранятся только отличия (20.11.2026).
-import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, watchEffect } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, watchEffect, inject } from 'vue'
 import ExHead from '../parts/ExHead.vue'
 import { reqOf } from '../../utils/overlay'
 import ExText from '../parts/ExText.vue'
@@ -21,7 +21,9 @@ import { bars } from '../../utils/sttfile'
 import TalkAvatar from './TalkAvatar.vue'
 import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speech'
 import J from './talk.json'
-import { LANGS, talkCfg, talkRole } from './defaults'
+import { LANGS, talkCfg, talkRole, notesItems, notesAdd, notesRemove, notesHas, noteClean } from './defaults'
+import { showToast } from '../../composables/useToast'
+import { apiRequest } from '../../firebase'
 import { tp, setPick, setVoice as setVPick, setEval, loadModels } from './prefs'
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
 const p = usePlay(), ed = useEdit()
@@ -281,11 +283,54 @@ async function jCopy() { const t = (C.value?.log ?? []).map((x) => `${x.t.toFixe
 // свой номер в начале («12. …», «12) …») сохраняем, иначе нумеруем по порядку
 const notesOpen = ref(false), notesDone = ref(new Set())          // чеклист: нажал на пункт — отмечен (зачёркнут), ещё раз — снять; только на время открытого экрана
 function noteToggle(i) { const d = new Set(notesDone.value); d.has(i) ? d.delete(i) : d.add(i); notesDone.value = d }
-const noteItems = computed(() => {
-  const raw = String(cfg.value.notes || '').trim(); if (!raw) return []
-  const parts = /\n/.test(raw) ? raw.split(/\r?\n/) : raw.split(/[;,]/)
-  return parts.map((x) => x.trim()).filter(Boolean).map((x, i) => { const m = /^(\d+)\s*[.)\-–:]\s*(.+)$/.exec(x); return m ? { n: m[1], t: m[2] } : { n: String(i + 1), t: x } })
-})
+const noteItems = computed(() => notesItems(cfg.value.notes))
+// 2.12.2026: список пополняется из чата — выделили слово или фразу в репликах → «＋ В задание»; крестик у пункта убирает его.
+// Пишем в notes экрана (в редакторе курса — ed.changed() сохраняет в JSON; у ученика — на время открытого урока)
+// где сохранять (3.12.2026): в редакторе курса — ed.changed() (курс сохранится сам); в уроке у преподавателя («Как видит ученик») — прямо в экран курса
+// (CourseViewer даёт exCourse: курс и урок); у ученика и в остальных местах список не меняется — кнопок нет
+const cr = inject('exCourse', null)
+const canNotes = computed(() => editor || !!cr?.canWrite)
+let saveQ = Promise.resolve()
+function saveNotes() {
+  if (editor || !cr?.canWrite || !cr.id || !cr.item) return
+  const url = `/courses/${encodeURIComponent(cr.id)}/items/${encodeURIComponent(cr.item)}/steps/${encodeURIComponent(props.step.id)}/notes`
+  saveQ = saveQ.then(async () => {          // по очереди: быстрые правки не обгоняют друг друга
+    try { const r = await apiRequest(url, { method: 'POST', body: JSON.stringify({ notes: props.step.notes ?? '' }) }); if (!r.ok) throw new Error(String(r.status)) }
+    catch { showToast('Не удалось сохранить notes в курс', null, 'bad') }
+  })
+}
+function notesSet(v) {
+  // пусто: поле экрана убираем — но если список лежит в настройках курса («{ }» на плитке), экран снова взял бы его оттуда; тогда пишем явную пустую строку
+  if (!v && base().notes) { props.step.notes = ''; ed.changed() } else setF('notes', v)
+  if (!v) notesOpen.value = false
+  saveNotes()
+}
+function noteDel(i) {
+  notesSet(notesRemove(cfg.value.notes, i))
+  const d = new Set(); for (const k of notesDone.value) if (k < i) d.add(k); else if (k > i) d.add(k - 1)          // отметки сдвигаются вслед за пунктами
+  notesDone.value = d
+}
+const sel = ref(null)          // выделение в чате: { text, x, y, has } — плавающая кнопка «＋ В задание»
+let selRaf = 0
+function readSel() {
+  const s = getSelection(), b = box.value
+  if (!canNotes.value || !s || s.isCollapsed || !s.rangeCount || !b) { sel.value = null; return }
+  const r = s.getRangeAt(0), el = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement
+  const bub = el?.closest?.('.b')          // только внутри одной реплики
+  if (!bub || !b.contains(bub)) { sel.value = null; return }
+  const text = noteClean(s.toString()), rc = r.getBoundingClientRect()
+  if (!text || !rc.width) { sel.value = null; return }
+  sel.value = { text, x: Math.min(Math.max(rc.left + rc.width / 2, 70), innerWidth - 70), y: rc.bottom + 8, has: notesHas(cfg.value.notes, text) }
+}
+const onSel = () => { cancelAnimationFrame(selRaf); selRaf = requestAnimationFrame(readSel) }
+function noteAdd() {
+  const x = sel.value; if (!x || x.has) return
+  const r = notesAdd(cfg.value.notes, x.text)
+  if (r.added) { notesSet(r.notes); showToast('Добавлено в notes') }
+  getSelection()?.removeAllRanges(); sel.value = null
+}
+onMounted(() => { if (props.part !== 'body') return; document.addEventListener('selectionchange', onSel); document.addEventListener('scroll', onSel, true) })
+onBeforeUnmount(() => { document.removeEventListener('selectionchange', onSel); document.removeEventListener('scroll', onSel, true); cancelAnimationFrame(selRaf) })
 const anyBusy = computed(() => busy.value || !!tp.busy[props.step.id])          // подвал — свой экземпляр: «идёт разговор» — общий флаг
 // ⓘ у «Оценивать речь» (24.11.2026): облачко — сколько нейросетей работает и какие: собеседник, текст речи, экзаменатор
 const info = ref(false), infoEl = ref(null)
@@ -375,6 +420,9 @@ watchEffect(() => {
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
+      <Teleport to="body">          <!-- выделили слово в чате — рядом кнопка: добавить в «Задание» (2.12.2026) -->
+        <button v-if="sel" type="button" class="nta" :class="{ has: sel.has }" :style="{ left: sel.x + 'px', top: sel.y + 'px' }" :disabled="sel.has" @mousedown.prevent @pointerdown.stop @click="noteAdd">{{ sel.has ? '✓ Уже в notes' : '＋ В notes' }}</button>
+      </Teleport>
     </div>
   </template>
   <!-- подвал (21.11.2026): модель — «таблеткой» слева от «Продолжить»; пока идёт разговор — не меняется (голос — вверху) -->
@@ -395,11 +443,11 @@ watchEffect(() => {
             <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />Каждые {{ STEP }} с вашей речи переслушивает запись (последние 3 мин) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Реплики собеседника — только контекст. Меньше 20 с речи — не оценивает; чем короче запись, тем ниже уверенность.</span></span>
             <small>Как оценивать — промпт evalPrompt в JSON экрана («{ }»)</small>
           </span></span>
-        <button v-if="noteItems.length" type="button" class="ntb" :class="{ on: notesOpen }" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen">📋 Задание · {{ noteItems.length }}<i aria-hidden="true">{{ notesOpen ? '▴' : '▾' }}</i></button>
+        <button v-if="noteItems.length" type="button" class="ntb" :class="{ on: notesOpen }" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen">📋 Notes · {{ noteItems.length }}<i aria-hidden="true">{{ notesOpen ? '▴' : '▾' }}</i></button>
         <Teleport v-if="noteItems.length" to="body">          <!-- справа поверх страницы, как журнал: экран не двигается (1.12.2026) -->
           <aside v-if="notesOpen" class="ntp" @pointerdown.stop @wheel.stop>
-          <div class="nth"><b>Задание</b><small>{{ notesDone.size }} из {{ noteItems.length }}</small><button v-if="notesDone.size" type="button" class="ntr" title="Снять все отметки" @click="notesDone = new Set()">Сбросить</button><button type="button" aria-label="Закрыть" @click="notesOpen = false">✕</button></div>
-          <ol class="ntl"><li v-for="(x, i) in noteItems" :key="i" role="checkbox" tabindex="0" :aria-checked="notesDone.has(i)" :class="{ done: notesDone.has(i) }" @click="noteToggle(i)" @keydown.enter.prevent="noteToggle(i)" @keydown.space.prevent="noteToggle(i)"><b>{{ x.n }}</b><span>{{ x.t }}</span></li></ol>
+          <div class="nth"><b>Notes</b><small>{{ notesDone.size }} из {{ noteItems.length }}</small><button v-if="notesDone.size" type="button" class="ntr" title="Снять все отметки" @click="notesDone = new Set()">Сбросить</button><button type="button" aria-label="Закрыть" @click="notesOpen = false">✕</button></div>
+          <ol class="ntl"><li v-for="(x, i) in noteItems" :key="i" role="checkbox" tabindex="0" :aria-checked="notesDone.has(i)" :class="{ done: notesDone.has(i) }" @click="noteToggle(i)" @keydown.enter.prevent="noteToggle(i)" @keydown.space.prevent="noteToggle(i)"><b>{{ x.n }}</b><span>{{ x.t }}</span><button v-if="canNotes" type="button" class="ntx" :aria-label="'Убрать из notes: ' + x.t" title="Убрать из notes" @click.stop="noteDel(i)" @keydown.stop>✕</button></li></ol>
           </aside>
         </Teleport>
         <span v-if="ptt" class="lk" :title="`Язык зашит в тип упражнения: ${L.ru} — и распознавание (Transcribe Live), и ответ Gemini. Поменять нельзя`"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{{ L.code }}</span>
@@ -497,6 +545,7 @@ watchEffect(() => {
 .tdn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round } .tdn:hover { color: var(--text) }
 @keyframes tdn { from { opacity: 0; transform: scale(.8) } } @media (prefers-reduced-motion: reduce) { .tdn { animation: none } }
 .b { max-width: 82%; padding: 7px 11px; border-radius: 14px; font-size: 14px; line-height: 1.4; white-space: pre-wrap }
+.b { user-select: text; -webkit-user-select: text; cursor: text }          /* плеер (.lp) запрещает выделение — в репликах чата оно нужно: слова в «Задание» (3.12.2026) */
 .b.ai { align-self: flex-start; background: rgba(75, 141, 248, .12); border-bottom-left-radius: 4px }
 .b.me { align-self: flex-end; background: var(--green-l, #d7ffb8); border-bottom-right-radius: 4px }
 /* «Задание» (1.12.2026): список по номерам — над разговором */
@@ -509,6 +558,8 @@ watchEffect(() => {
 .ntl li { display: grid; grid-template-columns: 30px 1fr; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 17px; line-height: 1.4; color: var(--text) } .ntl li:nth-child(odd) { background: var(--surface) }
 .ntl li { cursor: pointer; user-select: none } .ntl li:hover { background: var(--border) } .ntl li.done { opacity: .45 } .ntl li.done span { text-decoration: line-through } .ntl li.done b::after { content: ' ✓'; color: var(--green, #2bb34a) }
 .ntl li b { text-align: right; font-size: 14px; font-weight: 900; color: var(--blue, #2f6fe0); font-variant-numeric: tabular-nums } .ntl li span { overflow-wrap: anywhere }
+.ntl li { grid-template-columns: 30px 1fr 24px } .ntx { align-self: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--hint); font: inherit; font-size: 12px; cursor: pointer; opacity: .55 } .ntl li:hover .ntx, .ntx:focus-visible { opacity: 1 } .ntx:hover { background: var(--card); color: var(--red-d, #c0392b) }
+.nta { position: fixed; z-index: 70; transform: translateX(-50%); height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #2f6fe0; color: #fff; font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); cursor: pointer; animation: ntp .12s ease-out } .nta.has { background: #6b7a99; cursor: default }
 @media (max-width: 760px) { .ntp { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 46vh } }
 /* журнал Live (1.12.2026): тёмная колонка справа, как у «Ответа по смыслу» */
 .jb { padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 600; color: #8f8f8f; cursor: pointer } .jb:hover, .jb.on { color: #3a3a3a; text-decoration: underline }

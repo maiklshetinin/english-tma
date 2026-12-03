@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { stepJson, applyStepJson, stepsFromJson, tplOf, TEMPLATES, typeId, tplFromType, type Step } from '../../utils/lesson'
-import { DEF_PROMPT, LOCK, OPENER, EN_PROMPT, EN_LOCK, EN_OPENER, LANGS, EVAL_PROMPT, EVAL_ASK, talkCfg, talkFields, talkSystem, talkRole, EXAM_PROMPT, EXAM_STAR } from './defaults'
+import { DEF_PROMPT, LOCK, OPENER, EN_PROMPT, EN_LOCK, EN_OPENER, LANGS, EVAL_PROMPT, EVAL_ASK, talkCfg, talkFields, talkSystem, talkRole, EXAM_PROMPT, EXAM_STAR, notesItems, notesAdd, notesRemove, notesHas, noteClean, NOTE_MAX } from './defaults'
 import { requests } from '../requests'
 
 // «Разговор с Gemini» (только польский): JSON экрана показывает всё, что уходит в Live-модель, а в экране хранятся только отличия (20.11.2026)
@@ -103,5 +103,30 @@ describe('notes (1.12.2026): список «Задание» для ученик
     expect(talkCfg({ notes: ['3', ' 7 ', ''] }).notes).toBe('3\n7')
     expect(talkFields({ notes: '12. a\n13. b' })).toEqual({ notes: '12. a\n13. b' })
     expect(talkFields({ notes: '' })).toEqual({})
+  })
+
+  it('выделенное в чате добавляется в конец списка, повтор не добавляется, пробелы схлопываются', () => {
+    let r = notesAdd('', '  Dzień\n dobry ')
+    expect(r).toEqual({ notes: 'Dzień dobry', added: true })
+    r = notesAdd(r.notes, 'proszę'); expect(r).toEqual({ notes: 'Dzień dobry\nproszę', added: true })
+    expect(notesAdd(r.notes, 'PROSZĘ')).toEqual({ notes: 'Dzień dobry\nproszę', added: false })
+    expect(notesAdd(r.notes, '   ').added).toBe(false); expect(notesHas(r.notes, 'proszę')).toBe(true)
+    expect(noteClean('x'.repeat(500))).toHaveLength(NOTE_MAX)
+  })
+  it('старый список в одну строку («a, b») при добавлении превращается в строки; номера сохраняются', () => {
+    expect(notesAdd('3, 7', 'dziękuję').notes).toBe('3\n7\ndziękuję')
+    const n = notesAdd('12. a\n13. b', 'c').notes
+    expect(notesItems(n)).toEqual([{ n: '12', t: 'a' }, { n: '13', t: 'b' }, { n: '3', t: 'c' }])
+  })
+  it('единственный пункт с запятой не разрезается при показе', () => {
+    const n = notesAdd('', 'dzień dobry, proszę pana').notes
+    expect(notesItems(n)).toEqual([{ n: '1', t: 'dzień dobry, proszę pana' }])
+    expect(talkCfg({ notes: n }).notes).toBe(n); expect(talkFields({ notes: n })).toEqual({ notes: n })
+  })
+  it('удаление по номеру; последний пункт — пустой список (поле убирается из экрана)', () => {
+    expect(notesRemove('a\nb\nc', 1)).toBe('a\nc')
+    expect(notesRemove('a, b', 0)).toBe('b')
+    expect(notesRemove('a', 0)).toBe(''); expect(talkFields({ notes: notesRemove('a', 0) })).toEqual({})
+    expect(notesRemove('a\nb', 5)).toBe('a\nb')
   })
 })
