@@ -259,6 +259,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
   // KpBall хранит её сообщением. Куски модели сверяем с ней: в услышанном нет хотя бы половины слов куска (said) — кусок отбрасываем.
   // Расшифровка приходит чуть позже функции — ответ держим до конца хода + 0,6 с тишины расшифровки (не дольше 3 с)
   let heard = '', pend = null, pendTm = 0, turnDone = false
+  let voiceBank = 0          // flow (03.12.2026): мс голоса из прошлых отрезков, на которые модель ещё не ответила куском (копится, пока кусок не придёт)
   let pendIn = []          // flow (02.12.2026): куски от модели, ещё не проверенные голосом СВОЕГО отрезка; в pend они попадают только после проверки, поэтому пустой ход модели уже проверенное не трогает
   let finalUntil = 0          // flow: после выключения микрофона ещё принимаем ответ на последний отрезок
   /** голос в lvs: громче max(12 %, 3 × «пол» шума), не выше 30 % — сколько мс */
@@ -333,7 +334,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
       if (hearH !== h) return          // отпустили, пока микрофон включался — реплики не было
       if (flow) {          // поток: звук идёт непрерывно, отрезки по паузам режет сам Live
         if (stt && (!tr || trDead)) { tr = null; trOpen() }          // Transcribe закрылся (лимит 10 минут / ошибка) — открываем заново
-        talking = true; L.ph = 'rec'; sess.gate(true); heardV = false; lvMax = 0; lvs = []; lvAt = Date.now(); heard = ''; pend = null; pendIn = []; turnDone = false; clearTimeout(pendTm); loops = 0; finalUntil = 0
+        talking = true; L.ph = 'rec'; sess.gate(true); heardV = false; lvMax = 0; lvs = []; lvAt = Date.now(); heard = ''; pend = null; pendIn = []; voiceBank = 0; turnDone = false; clearTimeout(pendTm); loops = 0; finalUntil = 0
         lg('mic', 'микрофон включён — говорите; после каждой паузы Live засчитывает сам'); n.cover = { st: 'on', txt: 'слушает · засчитывает по паузам' }; return
       }
       talking = true; L.ph = 'rec'; sess.talkStart(); lg('mic', 'микрофон включён — звук идёт в Live'); heardV = false; voiceMs = 0; lvMax = 0; lvs = []; mute = false; answered = true; loops = 0; lvAt = Date.now(); heard = ''; pend = null; turnDone = false; clearTimeout(pendTm); n.cover = { st: 'on', txt: 'слушает' }          // включили — звук пошёл в Live
@@ -359,9 +360,9 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
             lg('app', `отрезок: голоса ${fmtS(v.ms)} с · шум ${Math.round(v.floor * 100)} % · порог ${Math.round(v.thr * 100)} %`)
             // 02.12.2026: модель после «досверяет» гоняет cover по кругу, и её ходы без речи отсекали заодно и настоящий кусок прошлого отрезка (он лежал в том же списке) — в приложение не доходило ничего
             if (pendIn.length) {
-              if (v.ms < QUIET_MS) { cuts += pendIn.length; n.cut = cuts; lg('cut', `отсечено ${pendIn.length}: в отрезке тишина — модель выдумала · ` + pendIn.map((x) => x.said || x.ref).join(' | ')); pendIn = []; if (!pend) heard = '' }
-              else { pend = [...(pend ?? []), ...pendIn]; pendIn = [] }          // голос в отрезке был — кусок принят, дальше его судит расшифровка (deliver)
-            } else if (!pend) setTimeout(() => { if (!pend) heard = '' }, 700)
+              if (v.ms + voiceBank < QUIET_MS) { voiceBank = 0; cuts += pendIn.length; n.cut = cuts; lg('cut', `отсечено ${pendIn.length}: в отрезке тишина — модель выдумала · ` + pendIn.map((x) => x.said || x.ref).join(' | ')); pendIn = []; if (!pend) heard = '' }
+              else { voiceBank = 0; pend = [...(pend ?? []), ...pendIn]; pendIn = [] }          // голос в отрезке был — кусок принят, дальше его судит расшифровка (deliver)
+            } else { voiceBank = Math.min(voiceBank + v.ms, 8000); if (!pend) setTimeout(() => { if (!pend) heard = '' }, 700) }
           }
           if (mute && !talking) mute = false; if ((guard || fresh) && pend && !turnDone) { turnDone = true;          /* 26.11.2026: только первый конец хода — повторные «ход окончен» (модель гоняет по кругу) откладывали засчитывание на секунды */ later(heard ? 600 : 1500) } if (!(fresh && loops)) lg('turn', 'модель закончила ход · ' + ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' с'); hearH?.turn?.(); if (L.ph === 'think') L.ph = talking ? 'rec' : ''; if (wait) endWait(); onTurn?.() },
         text: (role, t) => { if (role === 'me') { if (guard || fresh) { heard += t; if (pend && turnDone) later(600) } lg('heard', t, true); hearH?.text?.(t) } else lg('said', t, true) },          // said — модель заговорила вместо функции (не должна)
