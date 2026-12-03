@@ -199,9 +199,9 @@ export function kpFields(raw: any): Partial<KpCfg> {
 }
 
 /** {lang} в sttPrompt — язык словами */
-export const langRu = (l: string) => LANG_RU[l as KpLang] ?? 'польский'
+export const langRu = (l: string) => LANG_RU[l as KpLang] ?? 'polish'
 /** «по-польски», «по-испански»… — для подсказок на экране */
-export const langHow = (l: string) => LANG_HOW[l as KpLang] ?? 'по-польски'
+export const langHow = (l: string) => LANG_HOW[l as KpLang] ?? 'po-polsku'
 
 /** Подставить {question}, {reference}, {answer}, {score}, {missed} в шаблон */
 export const fill = (t: string, v: Record<string, unknown>) => t.replace(/\{(question|reference|answer|score|missed|id|lang|langHow|topic)\}/g, (m, k) => (k in v ? String(v[k] ?? '') : m))
