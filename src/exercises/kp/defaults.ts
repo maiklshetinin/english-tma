@@ -24,8 +24,8 @@ export const SYSTEM = 'Ты проверяешь устный ответ уче�
 
 export type KpLang = 'pl-PL' | 'en-US' | 'en-GB' | 'es-ES'
 export const LANGS: KpLang[] = ['pl-PL', 'en-US', 'en-GB', 'es-ES']
-const LANG_RU: Record<KpLang, string> = { 'pl-PL': 'польский', 'en-US': 'английский', 'en-GB': 'английский', 'es-ES': 'испанский' }
-const LANG_HOW: Record<KpLang, string> = { 'pl-PL': 'по-польски', 'en-US': 'по-английски', 'en-GB': 'по-английски', 'es-ES': 'по-испански' }
+const LANG_RU: Record<KpLang, string> = { 'pl-PL': 'polish', 'en-US': 'английский', 'en-GB': 'английский', 'es-ES': 'испанский' }
+const LANG_HOW: Record<KpLang, string> = { 'pl-PL': 'po-polsku', 'en-US': 'по-английски', 'en-GB': 'по-английски', 'es-ES': 'по-испански' }
 
 export interface KpCfg {
   prompt: string; pass: number; lang: KpLang; message: string; format: string
