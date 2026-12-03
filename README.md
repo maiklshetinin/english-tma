@@ -137,6 +137,8 @@ flowchart LR
 - Проверки фронта: `npm run typecheck` (vue-tsc) и `npm test` (vitest: сторы и дымовой тест приложения в демо-режиме).
 - Типы данных фронт берёт из `server/types.ts` (`import type { Student } from '../../server/types'`) — поэтому `server/` должен лежать в этом же репозитории.
 - Сервер: `server/.env` с теми же переменными, что на Render, затем `cd server && npm install && npm run dev`.
+- **Полный стек локально** (сервер + база, без аккаунта Firebase и без Telegram): нужны Node 20+ и Java 21+ (для эмулятора Firestore). Команда `npm run local` поднимает эмуляторы Firebase, сервер и фронт, входит как преподаватель (Telegram id 111111). База пишется в `emu-data/` при Ctrl+C и подхватывается при следующем запуске. Флаги: `-- --as 222222` (войти другим пользователем), `-- --start <код>` (код приглашения), `-- --reset` (стереть базу). Интерфейс базы: http://localhost:4000. Подробности — в шапке `tools/local.mjs`.
+- **Локальный фронт + тестовое облако** (отдельный Firebase-проект и сервис на Render): скопируйте `tools/cloud.env.example` в `.env.cloud`, заполните, затем `npm run local -- --front-only`. На Render в `ALLOWED_ORIGIN` добавьте `http://localhost:5173`, в `TEACHER_IDS` — свой Telegram id.
 
 ---
 

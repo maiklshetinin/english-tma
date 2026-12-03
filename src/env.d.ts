@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string
   readonly VITE_FIREBASE_PROJECT_ID?: string
   readonly VITE_FIREBASE_APP_ID?: string
+  readonly VITE_DEV_INIT_DATA?: string          // дев-режим: подписанный initData (tools/local.mjs пишет в .env.emu)
+  readonly VITE_AUTH_EMULATOR?: string          // дев-режим: адрес эмулятора Firebase Auth
 }
 
 declare module '*.vue' {

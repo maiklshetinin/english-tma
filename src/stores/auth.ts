@@ -9,7 +9,7 @@ import { reactive, ref } from 'vue'
 import { signInWithCustomToken, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import type { AuthResponse, Role, SessionClaims } from '../../server/types'
-import { API, apiRequest, fb, isDemo, tg } from '../firebase'
+import { API, apiRequest, fb, initData, isDemo } from '../firebase'
 import { showToast } from '../composables/useToast'
 import { session } from './session'
 import { useContentStore } from './content'
@@ -97,7 +97,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       if (isDemo) { isDev.value = true; user.value = { id: 0, first_name: 'Demo', username: 'demo' }; currentStudentId.value = '1'; (await import('../store/demo')).loadDemo() }      // локальная разработка без Telegram: данные в памяти
       else if (!fb || !API) throw new Error('Не настроены переменные сервера и Firebase (см. README)')
-      else if (tg?.initData) await exchange('/auth/telegram', { headers: { Authorization: `tma ${tg.initData}` } })
+      else if (initData) await exchange('/auth/telegram', { headers: { Authorization: `tma ${initData}` } })
       else {
         await fb.authStateReady()                            // обычный браузер: восстанавливаем сохранённую сессию
         if (fb.currentUser) await applySession(fb.currentUser)

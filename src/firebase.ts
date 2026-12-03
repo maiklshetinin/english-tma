@@ -1,7 +1,7 @@
 // Связь с внешним миром: Firebase (вход по токену), адрес нашего сервера и запросы к нему.
 // Вынесено отдельно, чтобы сторы и composables могли им пользоваться, не импортируя друг друга по кругу.
 import { initializeApp } from 'firebase/app'
-import { getAuth } from 'firebase/auth'
+import { connectAuthEmulator, getAuth } from 'firebase/auth'
 
 const env = import.meta.env
 export const tg = window.Telegram?.WebApp
@@ -10,11 +10,17 @@ export const BOT_USERNAME: string | undefined = env.VITE_BOT_USERNAME   // дл�
 export const fb = env.VITE_FIREBASE_API_KEY
   ? getAuth(initializeApp({ apiKey: env.VITE_FIREBASE_API_KEY, authDomain: env.VITE_FIREBASE_AUTH_DOMAIN, projectId: env.VITE_FIREBASE_PROJECT_ID, appId: env.VITE_FIREBASE_APP_ID }))
   : null
+/** Дев-режим (npm run local / npm run dev, vite --mode emu): подписанный initData берётся из .env.emu (tools/local.mjs) вместо Telegram;
+ *  в обычной сборке (другой mode) эти переменные не читаются вовсе. VITE_AUTH_EMULATOR — адрес эмулятора Firebase Auth (только полный локальный стек). */
+const emu = env.MODE === 'emu'
+if (fb && emu && env.VITE_AUTH_EMULATOR) connectAuthEmulator(fb, env.VITE_AUTH_EMULATOR, { disableWarnings: true })
+/** Данные входа: из Telegram, а в дев-режиме — подписанные скриптом. Пусто — обычный браузер. */
+export const initData: string = tg?.initData || (emu && env.VITE_DEV_INIT_DATA) || ''
 /** Локальная разработка без Telegram: сервера нет, данные — демо в памяти. */
-export const isDemo = !tg?.initData && !!env.DEV
+export const isDemo = !initData && !!env.DEV
 
 /** Выход нужен только в браузере: в Telegram вход автоматический. */
-export const canLogout = !tg?.initData && !!fb
+export const canLogout = !initData && !!fb
 
 /** Заголовки «живого» соединения (useLive): X-Live-Cid — чтобы сервер не слал «обнови» тому, кто сам правил. */
 export const liveHeaders: Record<string, string> = {}

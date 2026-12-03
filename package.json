@@ -4,14 +4,19 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "node tools/local.mjs --front-only",
     "build": "vite build",
     "preview": "vite preview --host",
     "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "local": "node tools/local.mjs",
+    "cloud": "node tools/local.mjs --front-only",
+    "dev:cloud": "node tools/local.mjs --front-only",
+    "dev:demo": "vite --host"
   },
   "dependencies": {
     "firebase": "^11.10.0",
+    "html-to-image": "^1.11.13",
     "lottie-web": "^5.13.0",
     "pinia": "^4.1.0",
     "read-excel-file": "^9.3.13",

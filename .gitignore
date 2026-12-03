@@ -11,3 +11,8 @@ tools/pdf/*
 !tools/pdf/.gitkeep
 tools/json/*
 !tools/json/.gitkeep
+
+# Локальный стек (npm run local): база эмулятора Firebase
+emu-data/
+
+!tools/cloud.env.example
