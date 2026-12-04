@@ -158,7 +158,7 @@ const bad = (ws: Word[]) => ws.map(w => w.filter(p => p.d).map(p => p.t).join(''
 describe('diffWords', () => {
   it('зачёркивает лишнее слово и только ошибочное окончание', () => {
     const r = diffWords('A chciałbym zacząć od swojej pobudki albo przebudzenie.', 'Chciałbym zacząć od swojej pobudki albo przebudzeniem.')
-    expect(bad(r.said)).toEqual(['A'])          // «przebudzenie.» — слово верное, не хватило только «m»
+    expect(bad(r.said)).toEqual([])          // «A» в начале — вне поправленного куска (6.12.2026); «przebudzenie.» — слово верное, не хватило только «m»
     expect(bad(r.fix)).toEqual(['m'])
     expect(r.fix.at(-1)).toEqual([{ t: 'przebudzenie' }, { t: 'm', d: true }, { t: '.' }])
   })
@@ -181,6 +181,18 @@ describe('diffWords', () => {
   it('пропущенное слово подсвечивается только в эталоне', () => {
     const r = diffWords('Idę do domu', 'Idę dziś do domu')
     expect(bad(r.said)).toEqual([]); expect(bad(r.fix)).toEqual(['dziś'])
+  })
+})
+describe('diffWords: лишнее в начале и в конце — не ошибка (6.12.2026)', () => {
+  const marked = (w: { t: string; d?: boolean }[][]) => w.flat().filter(p => p.d).map(p => p.t)
+  it('«Hello,» в начале не зачёркивается, настоящие ошибки внутри — да', () => {
+    const r = diffWords('Hello, yesterday I woke up early because I was working.', 'Yesterday I woke up early because I had to work.')
+    expect(marked(r.said)).toEqual(['was', 'ing']); expect(marked(r.fix)).toEqual(['had', 'to'])
+  })
+  it('лишнее слово в конце тоже не зачёркивается, а замена внутри — да', () => {
+    expect(marked(diffWords('I woke up early okay', 'I woke up early').said)).toEqual([])
+    expect(marked(diffWords('Idę do kina', 'Idę do szkoły').said)).toEqual(['kina'])
+    expect(marked(diffWords('I Hello woke up', 'I woke up').said)).toEqual(['Hello'])
   })
 })
 describe('gradeFromReply: кавычки вокруг эталона', () => {
@@ -220,7 +232,7 @@ describe('diffWords: время цифрами и словами — не оши
   const marked = (w: { t: string; d?: boolean }[][]) => w.flat().filter(p => p.d).map(p => p.t)
   it('«10:00» ↔ «dziesiątej» не подсвечивается, остальные ошибки — да', () => {
     const r = diffWords('Porabiałam. Najpierw obudziłam się około 10:00.', 'Najpierw obudziłem się około dziesiątej.')
-    expect(marked(r.said)).toEqual(['Porabiałam.', 'a']); expect(marked(r.fix)).toEqual(['e'])
+    expect(marked(r.said)).toEqual(['a']); expect(marked(r.fix)).toEqual(['e'])
   })
   it('наоборот: ученик сказал словами, эталон — цифрами', () => {
     const r = diffWords('Wstałem około dziesiątej', 'Wstałem około 10:00')

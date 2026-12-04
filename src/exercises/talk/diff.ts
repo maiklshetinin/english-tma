@@ -31,10 +31,11 @@ export function diffWords(said: string, fixed: string): { said: Word[]; fix: Wor
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = ka[i] && ka[i] === kb[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
   const sa: Word[] = [], sb: Word[] = []
   let ra: string[] = [], rb: string[] = []
-  const flush = () => {          // отрезок между совпадениями: для каждого слова эталона ищем по порядку похожее слово ученика (пара), остальное — целиком
+  const flush = (end = false) => {          // отрезок между совпадениями: для каждого слова эталона ищем по порядку похожее слово ученика (пара), остальное — целиком
     const ws = (w: string): Word => key(w) ? whole(w) : [{ t: w }]          // слово из одной пунктуации не зачёркиваем
     const only = (l: string[]) => l.filter(key).length > 0 && l.filter(key).every(w => TIME.test(w))
     if (ra.length && rb.length && (only(ra) || only(rb))) { for (const w of ra) sa.push([{ t: w }]); for (const w of rb) sb.push([{ t: w }]); ra = []; rb = []; return }          // «10:00» ↔ «dziesiątej» (в любую сторону)
+    if (!rb.length && (!sa.length || end)) { for (const w of ra) sa.push([{ t: w }]); ra = []; return }          // лишние слова ученика в самом начале или конце реплики («Hello, …»), которым в эталоне ничего не соответствует, — вне поправленного куска, не зачёркиваем (6.12.2026)
     let p = 0
     for (const y of rb) {
       let q = -1, pr: [Word, Word] | null = null
@@ -51,7 +52,7 @@ export function diffWords(said: string, fixed: string): { said: Word[]; fix: Wor
     else if (j >= m || (i < n && L[i + 1][j] >= L[i][j + 1])) ra.push(a[i++])
     else rb.push(b[j++])
   }
-  flush()
+  flush(true)
   if (b.length < a.length * 0.6) {          // эталон — только кусок фразы («od pobudki»): слова ученика вне этого куска Gemini не разбирала, их не зачёркиваем
     const hit = (w: Word) => w.some(p => !p.d)
     const idx = sa.map((w, x) => (hit(w) && w.some(p => key(p.t)) ? x : -1)).filter(x => x >= 0)
