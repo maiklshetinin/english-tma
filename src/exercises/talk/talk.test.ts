@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { stepJson, applyStepJson, stepsFromJson, tplOf, TEMPLATES, typeId, tplFromType, type Step } from '../../utils/lesson'
-import { DEF_PROMPT, LOCK, OPENER, EN_PROMPT, EN_LOCK, EN_OPENER, LANGS, EVAL_PROMPT, EVAL_ASK, talkCfg, talkFields, talkSystem, talkRole, EXAM_PROMPT, EXAM_STAR, notesItems, notesAdd, notesRemove, notesHas, noteClean, NOTE_MAX } from './defaults'
+import { DEF_PROMPT, LOCK, OPENER, EN_PROMPT, EN_LOCK, EN_OPENER, LANGS, EVAL_PROMPT, EVAL_ASK, talkCfg, talkTpl, talkFields, talkSystem, talkRole, EXAM_PROMPT, EXAM_STAR, notesItems, notesAdd, notesRemove, notesHas, noteClean, NOTE_MAX } from './defaults'
 import { requests } from '../requests'
 
 // «Разговор с Gemini» (только польский): JSON экрана показывает всё, что уходит в Live-модель, а в экране хранятся только отличия (20.11.2026)
@@ -36,6 +36,11 @@ describe('«Разговор с Gemini»: JSON экрана', () => {
     expect(es).toMatchObject({ kind: 'talk', ptt: true, lang: 'es-ES' }); expect(tplOf(es)).toBe('es_talkptt'); expect(talkCfg(es).lang).toBe('es-ES')
     const en: any = stepsFromJson(JSON.stringify([{ type: 'en-talkptt2' }]))!.steps[0]
     expect(talkCfg(en)).toMatchObject({ lang: 'en-US', lock: EN_LOCK, opener: EN_OPENER, prompt: EN_PROMPT })
+    const ent: any = stepsFromJson(JSON.stringify([{ type: 'en-talk', text: 'Hi' }]))!.steps[0]          // 4.12.2026: английский «Разговор с Gemini» (Как в Busuu)
+    expect(ent).toMatchObject({ kind: 'talk', busuu: true }); expect(ent.ptt).toBeUndefined(); expect(tplOf(ent)).toBe('en_talk')
+    expect(talkCfg(ent)).toMatchObject({ lang: 'en-US', lock: EN_LOCK, opener: EN_OPENER, prompt: EN_PROMPT }); expect(talkTpl(ent)).toBe('en_talk')
+    const ei: any = stepsFromJson(JSON.stringify([{ type: 'en-talk', text: 'Hi', ideal: 'Polish ref' }]))!.steps[0]          // эталона у en-talk нет: поле не берётся, роль — английская
+    expect(ei.ideal).toBeUndefined(); expect(talkCfg({ ...ei, ideal: 'x' }).prompt).toBe(EN_PROMPT)
     expect(talkCfg({ lang: 'xx' }).lang).toBe('pl-PL')
     expect(LANGS['en-US'].code).toBe('EN'); expect('Dzień dobry, jak się masz?'.match(LANGS['en-US'].alien)!.length).toBeGreaterThanOrEqual(2)
   })
@@ -59,7 +64,7 @@ describe('«Разговор с Gemini»: JSON экрана', () => {
   })
 
   it('ID с языком — только у упражнений с ИИ: pl-kp, pl-talkexam-2, en-talkptt2; choice — без языка', () => {
-    expect(typeId('kp')).toBe('pl-kp'); expect(typeId('choice')).toBe('choice'); expect(tplFromType('en-choice')).toBeNull(); expect(typeId('es_talk')).toBe('es-talk'); expect(typeId('talkptt2')).toBe('en-talkptt2')
+    expect(typeId('kp')).toBe('pl-kp'); expect(typeId('choice')).toBe('choice'); expect(tplFromType('en-choice')).toBeNull(); expect(typeId('es_talk')).toBe('es-talk'); expect(typeId('talkptt2')).toBe('en-talkptt2'); expect(typeId('en_talk')).toBe('en-talk'); expect(tplFromType('en-talk')).toBe('en_talk'); expect(tplFromType('en-talkptt2')).toBe('talkptt2'); expect(tplFromType('pl-talk')).toBe('talk')
     expect(tplFromType('pl-kp')).toBe('kp'); expect(tplFromType('kp')).toBe('kp'); expect(tplFromType('en-kp')).toBeNull(); expect(tplFromType('es-talkptt')).toBe('es_talkptt')
     const r: any = stepsFromJson(JSON.stringify([{ type: 'pl-talkexam-2', text: 'Q', ideal: 'A' }, { type: 'talkexam-3', text: 'Q' }]))!.steps
     expect(r[0]).toMatchObject({ kind: 'talk', exam: true, pv: 2 }); expect(r[1]).toMatchObject({ exam: true, pv: 3 })

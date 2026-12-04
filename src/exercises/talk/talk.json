@@ -10,7 +10,8 @@
     "talkvn",
     "talkexam",
     "es_talk",
-    "es_talkptt"
+    "es_talkptt",
+    "en_talk"
   ],
   "fields": {
     "head": {
@@ -129,6 +130,10 @@
       "L"
     ],
     "es_talkptt": [
+      "S",
+      "L"
+    ],
+    "en_talk": [
       "S",
       "L"
     ]

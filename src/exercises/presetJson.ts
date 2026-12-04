@@ -11,6 +11,7 @@ export const PRESET_FORM: Record<PresetTpl, Record<string, unknown>> = {
   talk: { kind: 'talk' }, talkava: { kind: 'talk', avatar: true }, talkptt: { kind: 'talk', avatar: true, ptt: true }, talkptt2: { kind: 'talk', avatar: true, ptt: true, busuu: true },
   talkvn: { kind: 'talk', avatar: true, ptt: true, vn: true },
   talkexam: { kind: 'talk', avatar: true, ptt: true, exam: true },
+  en_talk: { kind: 'talk', busuu: true },
   es_talk: { kind: 'talk', lang: 'es-ES' }, es_talkptt: { kind: 'talk', avatar: true, ptt: true, lang: 'es-ES' },
 }
 // key — тип (talkexam) или его пресет (talkexam-2, 24.11.2026): пресет показывается целиком (базовый + свои отличия), хранит — только отличия от базового

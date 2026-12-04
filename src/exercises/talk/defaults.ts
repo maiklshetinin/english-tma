@@ -87,7 +87,7 @@ const okTemp = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 /** Действующие настройки экрана: свои поля поверх умолчаний */
 /** шаблон экрана — по нему настройки курса (presets): рация, с персонажем, обычный */
-export const talkTpl = (s: any) => (s?.lang === 'es-ES' ? (s.ptt ? 'es_talkptt' : 'es_talk') : s?.exam ? 'talkexam' : s?.ptt ? (s.vn ? 'talkvn' : s.busuu ? 'talkptt2' : 'talkptt') : s?.avatar ? 'talkava' : 'talk')
+export const talkTpl = (s: any) => (s?.lang === 'es-ES' ? (s.ptt ? 'es_talkptt' : 'es_talk') : s?.exam ? 'talkexam' : s?.ptt ? (s.vn ? 'talkvn' : s.busuu ? 'talkptt2' : 'talkptt') : s?.busuu ? 'en_talk' : s?.avatar ? 'talkava' : 'talk')
 /** Действующие настройки: умолчания кода ← настройки упражнения в курсе (src/exercises/presets.ts) ← свои поля экрана */
 export function talkCfg(s: any): TalkCfg {
   const own: any = {}
@@ -101,13 +101,13 @@ export function talkCfg(s: any): TalkCfg {
 /** текстовые поля: свои — как есть, даже пустые (стёрли в JSON — пусто, умолчание не подставляем; 21.11.2026) */
 export const TALK_TEXTS = ['prompt', 'lock', 'opener', 'guard', 'evalPrompt', 'evalAsk'] as const
 const ownT = (s: any, k: string) => (typeof s?.[k] === 'string' ? (s[k] as string) : undefined)
-/** язык — зашит в тип (24.11.2026): es_talk / es_talkptt — испанский, рация Busuu — английский, всё остальное (Карта поляка) — польский */
+/** язык — зашит в тип (24.11.2026): es_talk / es_talkptt — испанский, рация Busuu и en_talk — английский (флаг busuu), всё остальное (Карта поляка) — польский */
 export const hardLang = (s: any): Lang => (s?.lang === 'es-ES' ? 'es-ES' : s?.busuu ? 'en-US' : 'pl-PL')
 function talkCode(s: any): TalkCfg {
   const lang = hardLang(s), d = defsOf(lang)
   return {
     lang,
-    prompt: ownT(s, 'prompt')?.trim() ?? (s?.exam || txt(s?.ideal) ? EXAM_PROMPT : d.prompt),          // 24.11.2026: есть эталон у экрана — роль консула с вопросом и эталоном (как у собеседования), во всех разговорах
+    prompt: ownT(s, 'prompt')?.trim() ?? (s?.exam || (txt(s?.ideal) && !(s?.busuu && !s?.ptt)) ? EXAM_PROMPT : d.prompt),          // 24.11.2026: есть эталон у экрана — роль консула с вопросом и эталоном (как у собеседования), во всех разговорах
     lock: d.lock,          // замок языка — всегда из кода по языку типа
     opener: ownT(s, 'opener') ?? d.opener,
     voice: txt(s?.voice).trim() || DEF.voice,
