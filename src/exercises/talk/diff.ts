@@ -1,7 +1,7 @@
 // Подсветка ошибок (вариант B, 4.12.2026): сравнение реплики ученика с эталоном по словам.
 // Регистр и знаки препинания не считаются ошибкой («A chciałbym» против «Chciałbym» — «A» лишнее, остальное совпало).
 // Слово, которое почти совпало («przebudzenie» → «przebudzeniem», «umyłem» → «myłem»), помечаем только отличающуюся часть, а не всё слово.
-export interface Part { t: string; d?: boolean }
+export interface Part { t: string; d?: boolean; m?: boolean }          // d — ошибка (зачёркнуть / подсветить), m — у слова ученика не хватает окончания (волнистое подчёркивание)
 export type Word = Part[]
 const key = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 const words = (s: string) => String(s ?? '').split(/\s+/).filter(Boolean)
@@ -20,7 +20,9 @@ function pair(x: string, y: string): [Word, Word] | null {
   while (e < lim - k && cx[cx.length - 1 - e].toLowerCase() === cy[cy.length - 1 - e].toLowerCase()) e++
   if (k + e < 2 || (k + e) * 2 < lim) return null
   const mk = (c: string, p: string): Word => [...(k ? [{ t: c.slice(0, k) }] : []), ...(c.length - k - e > 0 ? [{ t: c.slice(k, c.length - e), d: true }] : []), ...(e ? [{ t: c.slice(c.length - e) }] : []), ...(p ? [{ t: p }] : [])]
-  return [mk(cx, px), mk(cy, py)]
+  const A = mk(cx, px)
+  if (cx.length - k - e <= 0 && cy.length - k - e > 0) for (const q of A) if (q.t !== px) q.m = true          // ученик недосказал («otworzył» → «otworzyłem»): зачёркивать нечего — помечаем всё слово, а в эталоне подсвечено недостающее (6.12.2026)
+  return [A, mk(cy, py)]
 }
 
 /** said — слова ученика (части d зачёркиваем), fix — слова эталона (части d подсвечиваем) */

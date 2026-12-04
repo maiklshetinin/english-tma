@@ -195,6 +195,17 @@ describe('diffWords: лишнее в начале и в конце — не ош
     expect(marked(diffWords('I Hello woke up', 'I woke up').said)).toEqual(['Hello'])
   })
 })
+describe('diffWords: недосказанное окончание (6.12.2026)', () => {
+  const mk = (w: { t: string; m?: boolean }[][]) => w.flat().filter(p => p.m).map(p => p.t)
+  it('«otworzył» → «otworzyłem»: слово ученика помечено m, зачёркнутого нет, в эталоне подсвечено «em»', () => {
+    const r = diffWords('Tam otworzył lodówkę i wyciągnął produkty dla śniadania.', 'otworzyłem lodówkę i wyciągnąłem produkty do śniadania.')
+    expect(mk(r.said)).toEqual(['otworzył', 'wyciągnął']); expect(bad(r.said)).toEqual(['dla']); expect(bad(r.fix)).toEqual(['em', 'em', 'do'])
+  })
+  it('лишнее окончание или замена буквы — не m', () => {
+    expect(mk(diffWords('Mam dobry dom', 'Mam dobrą dom').said)).toEqual([])
+    expect(mk(diffWords('przebudzenie.', 'przebudzeniem.').said)).toEqual(['przebudzenie'])
+  })
+})
 describe('gradeFromReply: без двоеточия, но с просьбой повторить (6.12.2026)', () => {
   it('эталон — всё перед «Powtórz» / «Repeat»', () => {
     expect(gradeFromReply('Wstałem około dziesiątej. Powtórz, proszę, ten fragment.')).toEqual({ ok: false, fix: 'Wstałem około dziesiątej.' })
