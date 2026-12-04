@@ -219,7 +219,22 @@ onUnmounted(() => { ro.disconnect(); ro2.disconnect(); cancelAnimationFrame(hT) 
 
 
 // Колёсико над экраном прокручивает сам экран; Ctrl + колёсико (и щипок) — масштаб холста, а не всей страницы браузера
-const ownWheel = (e) => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation() }
+// Раньше глушили колесо всегда — и над упражнением холст не листался. Теперь глушим, только если под курсором есть что прокручивать
+// в этом направлении (поле ввода, список, длинный текст); иначе событие всплывает на доску и двигает холст
+function canScroll(el, dx, dy) {
+  const cs = getComputedStyle(el)
+  const y = dy && /(auto|scroll|overlay)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1 && (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1)
+  const x = dx && /(auto|scroll|overlay)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1 && (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+  return !!(x || y)
+}
+const ownWheel = (e) => {
+  if (e.ctrlKey || e.metaKey) return
+  const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0, dy = dx ? 0 : e.deltaY
+  for (let el = e.target; el instanceof Element; el = el.parentElement) {
+    if (canScroll(el, dx, dy)) return e.stopPropagation()
+    if (el === e.currentTarget) break
+  }
+}
 // JSON экрана (17.11.2026; с 21.11.2026 — в большом окне JsonModal): «{ }» — окно; «Скопировать экран»; тема кода — общая (utils/jsonTheme.js)
 const copied = ref(null)
 // Правка JSON (19.11.2026): «Править» — тот же JSON в поле; «Применить» — экран из текста (id прежний), ошибка — строкой под полем
