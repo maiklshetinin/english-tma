@@ -33,8 +33,11 @@ const scStyle = computed(() => (small.value ? { width: PHONE_W + 'px', height: (
 .mini.xmt { display: block; padding: 0 !important; overflow: hidden; pointer-events: none; user-select: none }
 .sc { position: absolute; left: 0; top: 0; width: 460px; height: calc(154px * 460 / 122); transform: scale(calc(122 / 460)); transform-origin: 0 0 }
 .sc.big { height: calc(102px * 460 / 148); transform: scale(calc(148 / 460)) }
-.mini.xmt .sc :deep(.lp) { height: 100%; border-radius: 0 }
-.mini.xmt .sc :deep(.lp > .body) { flex: 1 1 auto; min-height: 0; overflow: hidden }
+/* 04.12.2026: экран в плитке — на всю высоту (как карточка на ветке, .card min-height): подвал с «Продолжить» — прижат к низу, а не сразу под текстом */
+.mini.xmt .sc :deep(.lp) { display: flex; flex-direction: column; height: 100% !important; min-height: 100%; border-radius: 0 }
+.mini.xmt .sc :deep(.lp > .body) { flex: 1 1 0 !important; min-height: 0; overflow: hidden }
+.mini.xmt .sc :deep(.lp > .top), .mini.xmt .sc :deep(.lp > .bkh) { flex: none }
+.mini.xmt .sc :deep(.lp > .foot) { flex: none; margin-top: auto }
 /* 25.11.2026: подвал в значке — того же цвета, что экран (у «Ответа по смыслу» там своя панель с микрофоном и «Готово»), без белой полосы под ней */
 .mini.xmt .sc :deep(.lp .foot:not(.good):not(.bad)) { background: transparent; border-top-color: transparent }
 .mini.xmt:has(.lp.book) { background: #fffdf6; border-color: #eadfc4 } .mini.xmt:has(.lp.bkpg) { background: #fff; border-color: #d3d1c7 }

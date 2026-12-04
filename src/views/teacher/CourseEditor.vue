@@ -2133,7 +2133,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
       <small><b>{{ tileItem.t }}</b><span>{{ tileItem.d }}</span></small>
       <span v-if="skillsT(tileItem).length" class="skl"><i v-for="k in skillsT(tileItem)" :key="k" class="chip" :class="k">{{ SKILL_T[k] }}</i></span>
     </div>
-    <div v-if="tray" class="fl tray" :class="{ inter: tray === 'inter', kpw: tray === 'inter' && ONE_TABS.includes(trayTab) }" :style="trayZoom < 1 ? { '--tz': trayZoom } : null" role="toolbar" @pointerdown.stop @wheel.stop="trayWheel">
+    <div v-if="tray" class="fl tray" :class="{ inter: tray === 'inter', kpw: tray === 'inter' }" :style="trayZoom < 1 ? { '--tz': trayZoom } : null" role="toolbar" @pointerdown.stop @wheel.stop="trayWheel">
       <!-- Задания — схемой, как они лягут: кружок урока, вправо ветка с экранами и итог (у чекпоинта — проверка и замок следующего юнита) -->
       <template v-if="tray === 'tasks'"><button v-for="k in TASKS" :key="k" class="ts" :title="T[k].t + ' — тяните на рельс, или нажмите и поставьте'" :style="{ '--c': T[k].c, '--d': T[k].d }" @pointerdown.prevent="startDrag($event, { type: k })">
         <!-- чекпоинт — как на рельсе: экраны НАД линией, линия снизу, в конце — итог Chapter -->
@@ -2647,7 +2647,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 
 /* меню Exercise — вкладки по стилю, под ними один ряд групп (18.11.2026) */
 .tray.inter { flex-direction: column; align-items: stretch; overflow: visible }
-.xtabs { display: flex; gap: 4px; padding: 0 2px 2px }
+.xtabs { display: flex; gap: 4px; padding: 0 2px 2px; overflow-x: auto; scrollbar-width: none } .xtabs::-webkit-scrollbar { display: none }          /* 04.12.2026: вкладки не сжимаются и не переносятся — не влезли, листаются вбок */
 .xarb { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 0; border-radius: 10px; background: #fdecea; color: #d92d20; font: inherit; font-size: 12.5px; font-weight: 900; cursor: pointer; box-shadow: inset 0 0 0 1.5px #f5b5ae }
 .xarb.back { background: #e6f1fd; color: #1d5fb0; box-shadow: inset 0 0 0 1.5px #9cc7f2 }
 .xarb:disabled { background: #f1f2f4; color: #b4b9c0; box-shadow: none; cursor: default } .xarb small { font-size: 12px; font-weight: 700 }
@@ -2655,7 +2655,8 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .xarb code { font: 700 12px ui-monospace, Menlo, monospace } .xarx { margin-left: 2px; width: 18px; height: 18px; border-radius: 5px; background: #fff; color: #999; display: grid; place-items: center; font-size: 10px }
 /* 25.11.2026 (макет «Плитки меню ниже»): экран в плитке без белого подвала (124×116); ID и «{ }» — поверх экрана в углах;
    при наведении — лёгкая тень всей плитки, без подъёма экрана */
-.tray.inter .mini { height: var(--mh) } .tray.inter .mthumb { height: var(--mh) }          /* 04.12.2026: плитка целиком в пропорции экрана (раньше 121 — подрезали подвал) */
+.tray.inter .mini, .tray.inter .mthumb { flex: none; box-sizing: border-box; width: var(--mw); min-width: var(--mw); height: var(--mh); min-height: var(--mh); max-width: none }          /* 04.12.2026: плитка всегда MINI_W × MINI_H (100 × 200 = экран 400 × 800 в 0.25), на телефоне не сжимается */
+.tray.inter .mini.xmt { container-type: normal }          /* 04.12.2026: плитка целиком в пропорции экрана (раньше 121 — подрезали подвал) */
 .tray.inter .miw { position: relative; border-radius: 10px; transition: box-shadow .15s }
 .tray.inter .mtag { position: absolute; z-index: 3; top: 6px; left: 6px; right: 6px; height: auto; padding: 0; gap: 4px; justify-content: space-between; pointer-events: none }
 .tray.inter .mtag > * { pointer-events: auto }
@@ -2667,7 +2668,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .xthb { margin-left: 0; background: #eef4fd; color: #1d5fb0; box-shadow: inset 0 0 0 1.5px #9cc7f2 } .xthb.x { background: #f4f4f5; color: #666; box-shadow: inset 0 0 0 1.5px #ddd }
 .mthumb { display: block; width: var(--mw); height: var(--mh); border-radius: 10px; overflow: hidden; border: 1px solid #e3e3e3; background: #fff } .mthumb img { display: block; width: 100%; height: 100%; object-fit: cover }
 .miw.tdrop { opacity: .55 }
-.xtab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); color: var(--hint); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
+.xtab { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); color: var(--hint); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .xtab:hover { color: var(--text) } .xtab.on { border-color: #b5d4f4; background: #e6f1fb; color: #185fa5 }
 .xtab i { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--surface); color: var(--hint); font-size: 11px; font-style: normal; line-height: 18px; text-align: center }
 .xtab .xexp { margin: 0 }
