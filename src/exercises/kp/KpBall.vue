@@ -310,6 +310,8 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 :global(.lp:has(.kball.th-sphere:not(.idle))), :global(.lp:has(.kball.th-sphere:not(.idle)) .body), :global(.lp:has(.kball.th-sphere:not(.idle)) .foot:not(.good):not(.bad)) { background: #fff !important }
 /* «Как у Марии»: фон страницы домашки (#ffeccf), текст — тёмно-коричневый, акцент — оранжевый (tools/lib/kp-json.py → style.colors) */
 :global(.lp:has(.kball.th-book:not(.idle))), :global(.lp:has(.kball.th-book:not(.idle)) .body), :global(.lp:has(.kball.th-book:not(.idle)) .foot:not(.good):not(.bad)) { background: #ffeccf !important }
+/* 04.12.2026: невыбранный экран на холсте (idle) — подвал тоже коричневый, а не белая полоса; тот же фон, что у выбранного */
+:global(.lp:has(.kball.th-book.idle) .foot:not(.good):not(.bad)) { background: #ffeccf !important }
 .kball { position: relative }
 .kbth { position: absolute; right: 0; top: 0; z-index: 60; display: flex; gap: 5px }
 .kbt { width: 16px; height: 16px; padding: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #d0d4da; cursor: pointer } .kbt.on { box-shadow: 0 0 0 2px #1a73e8 }

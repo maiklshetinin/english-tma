@@ -809,6 +809,8 @@ function jsApply() {
 :global(.lp.lp:not(.embedded):not(.single) .foot.foot:has(.kcm)) { padding: 8px max(20px, calc(50% - 390px)) 12px }
 /* экран на ветке (embedded): у .body отступы были 40px по бокам (под карточку 460) — на 390 съедали ширину. Теперь 14px, как у подвала */
 :global(.lp.embedded > .body.x-kp) { padding: 8px 14px 14px }
+/* 04.12.2026: у «· текст» в шапке (.top) — прогресс, спидометр и «глаз»; боковые 110px под центрированную полоску оставляли от неё огрызок — как на телефоне, полоса во всю ширину */
+:global(.lp.embedded > .top:has(.kqh)) { padding: 16px 14px 4px }
 .kbr { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #3d7a00 } .kbr.off { color: #b3261e } .kbr.idle { color: #a3a3a3 }
 .kbr i { width: 8px; height: 8px; border-radius: 50%; background: currentColor } .kbr img { width: 16px; height: 16px; margin-left: 4px; object-fit: contain }
 .kb ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-family: 'PT Serif', Georgia, serif; font-size: 15px; line-height: 1.35; color: #351a05 }
