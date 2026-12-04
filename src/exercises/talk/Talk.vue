@@ -21,10 +21,11 @@ import { bars } from '../../utils/sttfile'
 import TalkAvatar from './TalkAvatar.vue'
 import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speech'
 import J from './talk.json'
-import { LANGS, talkCfg, talkRole, notesItems, notesAdd, notesRemove, notesHas, noteClean } from './defaults'
+import { gradeFromReply } from './grade'
+import { LANGS, talkCfg, talkRole, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean } from './defaults'
 import { showToast } from '../../composables/useToast'
 import { apiRequest } from '../../firebase'
-import { tp, setPick, setVoice as setVPick, setEval, loadModels } from './prefs'
+import { tp, setPick, setVoice as setVPick, setEval, setGrade, loadModels } from './prefs'
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
 const p = usePlay(), ed = useEdit()
 const icon = aiIcon('Gemini')
@@ -78,9 +79,18 @@ const busy = computed(() => st.value === 'live' || st.value === 'connecting')
 watch(busy, (v) => { if (v) tp.busy[props.step.id] = true; else delete tp.busy[props.step.id] })          // подвал: пока идёт разговор, модель и голос не меняются
 const box = ref(null)
 const sec = computed(() => { const s = Math.max(0, Math.round((now.value - t0.value) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })
+// «Проверка реплик» (4.12.2026, тест): вердикт по реплике ученика — из ответа Gemini, которая идёт следом (grade.ts); промпт и функции не нужны
+const gradeEnabled = computed(() => gradeOn(props.step))
+const grades = computed(() => lines.value.map((l, i) => {
+  if (!gradeEnabled.value || !tp.grade || l.role !== 'me' || l.vn || l.draft || !l.t || l.t.includes('?')) return null          // выключено / не его реплика / вопрос ученика («Jak będzie…?») — не оцениваем
+  const n = lines.value[i + 1]
+  if (n && n.role === 'ai') return gradeFromReply(n.t) ?? (n.closed ? null : { wait: true })          // ответ ещё идёт — ждём маркер
+  return n ? null : { wait: true }          // ответа пока нет
+}))
+const gSpin = (g, l) => !!g?.wait && st.value === 'live' && now.value - l.gt < 20000          // кружок: проверяется (не дольше 20 с)
 function push(role, chunk) {
   const last = lines.value.at(-1)
-  if (last && last.role === role && !last.closed) last.t += chunk; else lines.value.push({ role, t: chunk.replace(/^\s+/, ''), closed: false })
+  if (last && last.role === role && !last.closed) last.t += chunk; else lines.value.push({ role, t: chunk.replace(/^\s+/, ''), closed: false, ...(role === 'me' ? { gt: Date.now() } : {}) })
   if (atEnd.value) nextTick(() => toEnd(false))          // как в Telegram: внизу — новые реплики прокручивают чат сами; отмотали вверх — не дёргаем, есть «↓»
 }
 // чат как в Telegram (21.11.2026): тонкая полоска прокрутки — только пока мышь над чатом или его крутят (гаснет через секунду),
@@ -416,7 +426,7 @@ watchEffect(() => {
       <p v-if="err" class="er">{{ err }}</p>
       <div v-if="lines.length" class="txw">
         <div ref="box" class="tx" :class="{ sc: scrolling }" @scroll.passive="onScroll">
-          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft }]"><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small>{{ l.t || (l.draft ? '…' : '') }}<small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
+          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small>{{ l.t || (l.draft ? '…' : '') }}<i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b> {{ grades[i].fix }}</small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
@@ -433,6 +443,7 @@ watchEffect(() => {
         <label v-if="models.length" class="pill" :class="{ off: tp.busy[step.id] }" :title="editor ? 'Модель разговора — пишется в экран (model в JSON)' : 'Модель разговора — из урока; выбор здесь — только на этот раз'">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg><span class="pv">{{ pickName }}</span>
         <select :value="pick || lessonModel" :disabled="tp.busy[step.id]" aria-label="Модель" @change="onModel($event.target.value)"><option value="">авто · {{ liveName(models[0]) }}{{ !editor && !lessonModel ? ' · из урока' : '' }}</option><option v-if="lessonModel && !models.includes(lessonModel)" :value="lessonModel">{{ liveName(lessonModel) }} · из урока</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ !editor && m === lessonModel ? ' · из урока' : '' }}{{ think(m) ? ' — думает дольше, отвечает с паузой' : '' }}</option></select></label>
+        <label v-if="gradeEnabled" class="ev" title="Реплики краснеют или зеленеют по ответу Gemini; под красной — правильный вариант"><input type="checkbox" class="sw" :checked="tp.grade" @change="setGrade($event.target.checked)" />✍️ Подсвечивать ошибки</label>
         <span ref="infoEl" class="evw"><label class="ev" :class="{ off: anyBusy }"><input type="checkbox" class="sw" :checked="evalOn" :disabled="anyBusy" @change="setEval($event.target.checked)" />📊 Оценивать речь</label>
           <button type="button" class="evi" :class="{ on: info }" aria-label="Как это работает" title="Как это работает" @click="info = !info">i</button>
           <span v-if="info" class="evp" role="dialog">
@@ -548,6 +559,10 @@ watchEffect(() => {
 .b { user-select: text; -webkit-user-select: text; cursor: text }          /* плеер (.lp) запрещает выделение — в репликах чата оно нужно: слова в «Задание» (3.12.2026) */
 .b.ai { align-self: flex-start; background: rgba(75, 141, 248, .12); border-bottom-left-radius: 4px }
 .b.me { align-self: flex-end; background: var(--green-l, #d7ffb8); border-bottom-right-radius: 4px }
+.b.me.ok { background: #e6f8d6; box-shadow: inset 0 0 0 1.5px #8fd16a } .b.me.bad { background: #ffe5e2; color: #9c2c22; box-shadow: inset 0 0 0 1.5px #f0a19a }
+.gf { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 800; color: #3f8a24 } .gf b { margin-right: 3px }
+.gsp { display: inline-block; width: 11px; height: 11px; margin-left: 7px; vertical-align: -1px; border: 2px solid #9ad07a; border-top-color: transparent; border-radius: 50%; animation: gspin .8s linear infinite }
+@keyframes gspin { to { transform: rotate(360deg) } }
 /* «Задание» (1.12.2026): список по номерам — над разговором */
 .ntb { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer } .ntb i { font-style: normal; font-size: 11px; color: var(--hint) } .ntb:hover, .ntb.on { background: var(--surface) }
 .ntp { position: fixed; z-index: 55; top: 72px; right: 12px; bottom: 16px; display: flex; flex-direction: column; width: min(300px, calc(100vw - 24px)); border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); animation: ntp .15s ease-out }

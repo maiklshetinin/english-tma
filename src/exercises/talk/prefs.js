@@ -7,11 +7,12 @@ import { liveModels, firstKey } from '../../utils/live'
 const rd = (k) => { try { return localStorage.getItem(k) || '' } catch { return '' } }
 const wr = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k) } catch { /* приватный режим */ } }
 // ctl[id экрана] (24.11.2026) — строка ввода «рации» в подвале: текст, черновик распознавания, волна и кнопки; живёт в экземпляре экрана, рисует подвал
-export const tp = reactive({ pick: '', voice: '', eval: rd('tma.talk.eval') === '1', models: [], busy: {}, ctl: {} })
+export const tp = reactive({ pick: '', voice: '', eval: rd('tma.talk.eval') === '1', grade: rd('tma.talk.grade') === '1', models: [], busy: {}, ctl: {} })
 wr('tma.live.pick', ''); wr('tma.live.voice', '')          // старый выбор из браузера больше не перебивает урок
 export const setPick = (v) => { tp.pick = v }
 export const setVoice = (v) => { tp.voice = v }
 export const setEval = (v) => { tp.eval = !!v; wr('tma.talk.eval', v ? '1' : '0') }
+export const setGrade = (v) => { tp.grade = !!v; wr('tma.talk.grade', v ? '1' : '0') }          // «Подсвечивать ошибки» (4.12.2026): запоминается в браузере
 let loading = null
 export function loadModels() {
   if (tp.models.length || loading) return loading

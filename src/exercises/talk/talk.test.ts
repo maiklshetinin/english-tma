@@ -1,12 +1,28 @@
 import { describe, it, expect } from 'vitest'
 import { stepJson, applyStepJson, stepsFromJson, tplOf, TEMPLATES, typeId, tplFromType, type Step } from '../../utils/lesson'
-import { DEF_PROMPT, LOCK, OPENER, EN_PROMPT, EN_LOCK, EN_OPENER, LANGS, EVAL_PROMPT, EVAL_ASK, talkCfg, talkTpl, talkFields, talkSystem, talkRole, EXAM_PROMPT, EXAM_STAR, notesItems, notesAdd, notesRemove, notesHas, noteClean, NOTE_MAX } from './defaults'
+import { DEF_PROMPT, LOCK, OPENER, EN_PROMPT, EN_LOCK, EN_OPENER, LANGS, EVAL_PROMPT, EVAL_ASK, talkCfg, talkTpl, gradeOn, talkFields, talkSystem, talkRole, EXAM_PROMPT, EXAM_STAR, notesItems, notesAdd, notesRemove, notesHas, noteClean, NOTE_MAX } from './defaults'
+import { gradeFromReply } from './grade'
 import { requests } from '../requests'
 
 // «Разговор с Gemini» (только польский): JSON экрана показывает всё, что уходит в Live-модель, а в экране хранятся только отличия (20.11.2026)
 describe('«Разговор с Gemini»: JSON экрана', () => {
   it('пустой экран → stepJson со всеми умолчаниями', () => {
-    expect(stepJson({ id: 'a', kind: 'talk', text: '' })).toEqual({ kind: 'talk', text: '', ...talkCfg({}) })          // 23.11.2026: как на плитке — все настройки
+    expect(stepJson({ id: 'a', kind: 'talk', text: '' })).toEqual({ kind: 'talk', text: '', ...talkCfg({}) })          it('проверка реплик (4.12.2026): включена только у talk и en_talk', () => {
+    expect(gradeOn({ kind: 'talk' })).toBe(true); expect(gradeOn({ kind: 'talk', busuu: true })).toBe(true)
+    expect(gradeOn({ kind: 'talk', ptt: true })).toBe(false); expect(gradeOn({ kind: 'talk', avatar: true })).toBe(false); expect(gradeOn({ kind: 'talk', exam: true, ptt: true })).toBe(false); expect(gradeOn({ kind: 'talk', lang: 'es-ES' })).toBe(false)
+  })
+  it('вердикт из ответа Gemini (grade.ts): двоеточие → исправление до точки; похвала → верно; иначе неясно', () => {
+    expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: Pierwsza chwilka była, kiedy poszedłem do łazienki, gdzie umyłem zęby i twarz. Powtórz proszę ten poprawny wariant.')).toEqual({ ok: false, fix: 'Pierwsza chwilka była, kiedy poszedłem do łazienki, gdzie umyłem zęby i twarz.' })
+    expect(gradeFromReply('Chyba miałeś na myśli: nic nie mówiłem, bo odpoczywałem. Jeśli chcesz, powiedz, co robiłeś później.')).toEqual({ ok: false, fix: 'nic nie mówiłem, bo odpoczywałem.' })
+    expect(gradeFromReply('Not quite. Better to say: I went to the bathroom. Please repeat.')).toEqual({ ok: false, fix: 'I went to the bathroom.' })
+    expect(gradeFromReply('Close! You can say: "I have been here since 12:30." Try again.')).toEqual({ ok: false, fix: 'I have been here since 12:30.' })
+    expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: Pierwsza chwilka')).toEqual({ ok: false, fix: 'Pierwsza chwilka' })          // ещё печатается
+    expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: ')).toEqual({ ok: false })
+    expect(gradeFromReply('Świetnie! Bardzo ładnie powtórzyłeś.')).toEqual({ ok: true }); expect(gradeFromReply('Tak, to zdanie było poprawne.')).toEqual({ ok: true }); expect(gradeFromReply('Great! Nice sentence.')).toEqual({ ok: true })
+    for (const t of ['Śmiało, nie spiesz się.', 'Nie do końca cię zrozumiałam.', 'To była kiełbasa i ser. Powtórz proszę to zdanie tylko raz.', 'It is 12:30 now', '']) expect(gradeFromReply(t)).toBeNull()
+  })
+
+  // 23.11.2026: как на плитке — все настройки
     const j: any = { kind: 'talk', text: '', ...talkCfg({}) }
     expect(j).toEqual({ kind: 'talk', text: '', lang: 'pl-PL', prompt: DEF_PROMPT, lock: LOCK, opener: OPENER,
       voice: 'Kore', model: 'auto', silenceMs: 1200, endSens: 'low', temperature: null, noiseSuppression: false,

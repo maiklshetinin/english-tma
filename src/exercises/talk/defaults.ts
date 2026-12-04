@@ -175,5 +175,10 @@ const plainRef = (t: unknown) => String(t ?? '').replace(/\*\*(.+?)\*\*/g, '$1')
 export const talkRole = (c: Pick<TalkCfg, 'lock' | 'prompt'>, s?: { text?: string; ideal?: string; star?: boolean } | null) =>
   talkSystem(c).replace(/\{(question|reference|star)\}/g, (_m, k) => (k === 'question' ? String(s?.text ?? '').trim() || '‹вопрос›' : k === 'reference' ? plainRef(s?.ideal) || '‹эталон›' : s?.star ? EXAM_STAR : ''))
 
+// «Проверка реплик» (4.12.2026, тест; grade.ts): реплика ученика зеленеет (верно) или краснеет с правильным вариантом под ней — по ответу Gemini, без промпта и функций;
+// пока Gemini не ответила — кружок «проверяется». Только у «Разговора» без рации: talk (pl-talk) и en_talk (en-talk)
+export const GRADE_TPLS = ['talk', 'en_talk']
+export const gradeOn = (s: any) => GRADE_TPLS.includes(talkTpl(s))
+
 /** умолчания кода для формы (без настроек курса) — от них считаются отличия настроек упражнения курса (presetJson.ts) */
 export const talkDefaults = (form: any): TalkCfg => talkCode(form)
