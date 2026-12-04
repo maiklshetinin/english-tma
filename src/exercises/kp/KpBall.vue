@@ -269,13 +269,12 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
     <div v-if="isLive && (liveChecked || done) && !edit && !idle" class="kblv">
       <div v-if="!tx" class="kblvh"><h4>Засчитано</h4><i>{{ got.length }}</i><small v-if="!done">новое — сверху</small></div>
       <ul v-if="tx && txFeed.length" class="kbmsg2">          <!-- 25.11.2026: строки — кусок эталона (несказанное размыто), под ним — как сказали, справа — сколько слов куска сказано -->
-        <li v-for="(x, k) in txFeed" :key="x.i" class="kbr" :class="{ nw: k === 0 && !done }"><i class="kbrd" />
+        <li v-for="(x, k) in txFeed" :key="x.i" class="kbr" :class="{ nw: k === 0 && !done, kfull: x.parts.length && x.parts.every(w => w.on) }"><i class="kbrd" />
           <span class="kbrr"><template v-for="(w, j) in x.parts" :key="j"><span :class="w.on ? '' : peek.has(x.i + ':' + j) ? 'pk' : 'kbtxh2'" @click="!w.on && look(x.i + ':' + j)">{{ w.w }}</span>{{ ' ' }}</template></span>
           <b v-if="!x.out && x.gain" class="kbrp full" :title="`этот кусок прибавил ${x.gain}% к проценту эталона; несказанные слова в нём размыты и не считаются`">+{{ x.gain }}%</b><b v-else-if="!x.out" class="kbrp was" title="Эта часть эталона уже была засчитана раньше — к проценту ничего не прибавилось">уже засчитано</b>
-          <template v-if="stt">          <!-- + Transcribe: сверху — что услышала Live (как было), под ней — Transcribe Live, внизу — откуда зачтено -->
-            <span class="kbrs"><em class="kbsn">Live</em>{{ x.live || '—' }}</span>
-            <span class="kbrs" :class="{ kbpick: x.src === 'stt' }"><em class="kbsn">Transcribe</em>{{ x.stt || (trN?.st === 'err' ? 'Transcribe не работает' : '—') }}</span>
-            <small class="kbsrc" :class="x.src"><b>{{ x.src === 'stt' ? '✓ зачтено по Transcribe Live' : '✓ зачтено по Live' }}</b><template v-if="x.why"> · {{ x.why }}</template></small>
+          <template v-if="stt">          <!-- + Transcribe: сверху — что услышала Live, под ней — Transcribe Live (строки «зачтено по…» нет — 05.12.2026) -->
+            <span class="kbrs kbrs2" :class="{ kbpick: x.src !== 'stt' }" title="Live"><b class="kbls">L</b><span>{{ x.live || '—' }}</span></span>
+            <span class="kbrs kbrs2" :class="{ kbpick: x.src === 'stt' }" title="Transcribe"><b class="kbls">T</b><span>{{ x.stt || (trN?.st === 'err' ? 'Transcribe не работает' : '—') }}</span></span>
           </template>
           <span v-else-if="x.said" class="kbrs">{{ x.said }}</span></li>
       </ul>
@@ -443,12 +442,15 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 
 .kbtxq .pk, .kbrr .pk { background: #fff3dc; border-radius: 4px; box-shadow: 0 0 0 1px #e9c99c; color: #7b4224 } .kbtxq .hd, .kbrr .kbtxh2 { cursor: pointer }
 .kbmsg2 { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px }
-.kbr { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 1px 10px; align-items: baseline; padding: 6px 12px; border-radius: 10px; background: #fff }
-.kbr.nw { box-shadow: inset 0 0 0 1.5px #cd8a30 } .kbrd { width: 6px; height: 6px; border-radius: 50%; background: #e8c48e; align-self: center } .kbr.nw .kbrd { background: #cd8a30 }
-.kbrr { font-size: 15px; font-weight: 800; color: #351a05; line-height: 1.4; min-width: 0 } .kbrs { grid-column: 2 / 4; font-size: 13px; font-weight: 600; color: #a08a72; line-height: 1.35 }
+.kbr { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; padding: 3px 10px; border-radius: 8px; background: #fff }
+.kbrd { width: 6px; height: 6px; border-radius: 50%; background: #ff9600; align-self: center } .kbr.nw .kbrd { width: 8px; height: 8px; margin-left: -1px }
+.kbr.kfull .kbrd { background: #2bb34a }          /* 05.12.2026: кружок — полнота куска: зелёный — все слова куска сказаны, оранжевый — часть; свежая строка — чуть крупнее */
+.kbrr { font-size: 16px; font-weight: 800; color: #351a05; line-height: 1.25; min-width: 0 } .kbrs { grid-column: 2 / 4; font-size: 13.5px; font-weight: 600; color: #a08a72; line-height: 1.2 }
 .kbrp { padding: 1px 7px; border-radius: 999px; background: #fdf0e0; color: #c2590a; font-size: 11.5px; font-weight: 900; white-space: nowrap } .kbrp.full { background: #e9f7e0; color: #2e8b00 } .kbrp.was { background: #f3ece2; color: #9a8268 }
-.kbsn { display: inline-block; min-width: 76px; margin-right: 6px; font-style: normal; font-size: 11px; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; color: #b9a58d }
-.kbrs.kbpick { color: #2e6b12; font-weight: 700 } .kbrs.kbpick .kbsn { color: #2e8b00 }
+/* 05.12.2026: вместо подписей — буква в колонке кружка (L — Live, T — Transcribe); текст расшифровки — вровень с куском эталона; зачтённая — зелёная */
+.kbrs2 { grid-column: 1 / 4; display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 0 10px; align-items: baseline }
+.kbls { font-size: 10px; line-height: 1; font-weight: 900; text-align: center; color: #b9a58d }
+.kbrs.kbpick { color: #2e8b00; font-weight: 700 } .kbrs.kbpick .kbls { color: #2e8b00 }
 .kbsrc { grid-column: 2 / 4; font-size: 11.5px; font-weight: 700; color: #9a8268 } .kbsrc.stt { color: #2e8b00 } .kbsrc b { font-weight: 900 }          /* откуда зачтён кусок */
 .kbr.bad { background: #fff7f5 } .kbr.bad .kbrd { background: #e5484d } .kbr.bad s { color: #b3261e; font-weight: 700 } .kbr.bad .kbrp { background: #fdecea; color: #b3261e } .kbr.bad .kbrs { color: #b3261e; opacity: .8 }
 .kbr.none { background: transparent; padding: 2px 12px } .kbr.none .kbrs { grid-column: 2 / 4; font-size: 12.5px }

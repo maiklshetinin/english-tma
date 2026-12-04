@@ -255,7 +255,7 @@ onBeforeUnmount(() => clearInterval(lvTm))
 // шар Live (25.11.2026): одна строка статуса — Live-модель; ввод — «рация»: нажал — микрофон включён, нажал ещё раз — выключен
 // «· сессия на реплику» (26.11.2026): в конце строки подвала — что с Live-сессией (нет / открываю / открыта / закрыта и почему)
 // «· + Transcribe» (ballStt, 02.12.2026): в конце строки — как дела у второй расшифровки (Transcribe Live)
-const trTag = computed(() => { const t = props.step.ballStt && ballNet[props.step.id]?.tr; return !t ? '' : t.st === 'err' ? 'Transcribe: ' + t.err : t.st === 'on' ? 'Transcribe Live ✓' : 'Transcribe: подключаюсь…' })
+const trTag = computed(() => { const t = props.step.ballStt && ballNet[props.step.id]?.tr; const nm = t?.model ? liveName(t.model) : 'Transcribe Live'; return !t ? '' : t.st === 'err' ? nm + ': ' + t.err : t.st === 'on' ? nm + ' ✓' : nm + ': подключаюсь…' })          // 05.12.2026: в подвале — полное название модели («Gemini 3.5 transcribe Live»)
 // «· + Transcribe»: окно «слышит» — текст Transcribe идёт сразу, пока говорят (черновик), потом готовые куски; пока микрофон включён и ещё 5 с после
 const trMark = ref(0), trHold = ref(false); let trHoldTm = 0
 const trSt = computed(() => (props.step.ballStt ? ballNet[props.step.id]?.tr ?? null : null))

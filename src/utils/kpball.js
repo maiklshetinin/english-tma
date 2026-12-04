@@ -197,8 +197,12 @@ const numPre = (t) => { const n = +t; if (NUMP[n]) return NUMP[n]; if (n > 20 &&
 const lowW = (w) => String(w).toLowerCase().normalize('NFC').replace(/[^\p{L}]/gu, '')
 export function saidCover(ideal, found) {
   const words = refWords(ideal), hit = words.map(() => false), items = []
-  for (const f of found) {
-    const one = refCover(ideal, [f.ref])
+  for (let f of found) {
+    let one = refCover(ideal, [f.ref])
+    // 05.12.2026: модель вместо куска эталона прислала в ref свои рассуждения («The user said … This maps to …») — ref в разы длиннее сказанного
+    // или не нашёлся: ищем в эталоне то, что реально сказано (said), и дальше работаем с ним как с куском
+    const sw0 = String(f.said || '').split(/\s+/).filter(Boolean).length, rw0 = String(f.ref).split(/\s+/).filter(Boolean).length
+    if (sw0 && (!one.placed[0] || rw0 > sw0 * 2 + 3)) { const o2 = refCover(ideal, [f.said]); if (o2.placed[0]) { one = o2; f = { ...f, ref: String(f.said) } } }
     if (!one.placed[0]) { items.push({ out: true, idx: [], parts: String(f.ref).split(/\s+/).filter(Boolean).map((w) => ({ w, on: false })) }); continue }
     const said = String(f.said || '').trim(), ss = new Set((said || f.ref).split(/\s+/).map(stem).filter(Boolean))
     const altS = new Set(String(f.alt || '').split(/\s+/).map(stem).filter((x) => x.length >= 4))          // 03.12.2026: второй текст (Transcribe, когда источник Live) — слова эталона ищем и в нём; короткие слова («z», «na», «w») по нему не открываем: текст Transcribe за всё нажатие, они совпали бы случайно
