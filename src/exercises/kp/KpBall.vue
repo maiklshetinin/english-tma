@@ -83,9 +83,16 @@ function rebuild(fresh = []) {          // шар Live: блоки шара = н
   const all = new Set(f.map((_, i) => i)), old = new Set([...all].filter((i) => !fresh.includes(i)))
   ok.value = old; byAi.value = new Set(old); light(fresh, true)
 }
+// 04.12.2026: повтор фразы от модели не показываем. Раньше сверяли только точную строку ref (в нижнем регистре) — а Live присылает ту же фразу чуть иначе
+// (знаки, пробелы, регистр, лишнее слово с краю), и в ленте появлялись 2–3 одинаковые карточки с «уже засчитано». Теперь повтор — это:
+// 1) тот же ref после нормализации (только буквы и цифры, без регистра), ИЛИ 2) ref, который встал на те же самые слова эталона (refCover), что уже занял засчитанный кусок
+const refKey = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const refPlace = (r) => { const c = refCover(props.step.ideal || '', [r]); return c.placed[0] ? c.hit.map((h, j) => (h ? j : -1)).filter((j) => j >= 0).join(',') : '' }
 function onLiveFound(list, meta = null) {
   liveChecked.value = true
-  const have = new Set(found.value.map((x) => x.ref.toLowerCase())), at = Date.now(), add = list.filter((x) => !have.has(x.ref.toLowerCase())).map((x, k) => ({ ...x, at: at - k, stt: meta?.stt || '' }))
+  const haveK = new Set(found.value.map((x) => refKey(x.ref))), haveP = new Set(found.value.map((x) => refPlace(x.ref)).filter(Boolean)), at = Date.now()
+  const fresh = list.filter((x) => { const k = refKey(x.ref), p = refPlace(x.ref); if (!k || haveK.has(k) || (p && haveP.has(p))) return false; haveK.add(k); if (p) haveP.add(p); return true })          // и повтор внутри одного ответа модели тоже отсекается
+  const add = fresh.map((x, k) => ({ ...x, at: at - k, stt: meta?.stt || '' }))
   const start = found.value.length; found.value = [...found.value, ...add]
   rebuild(add.map((_, k) => start + k)); liveRes()
   if (tx.value) add.forEach((_, k) => {          // журнал колонкой (25.11.2026): что приложение сделало с куском — сколько слов открыто, что осталось размытым
@@ -93,7 +100,7 @@ function onLiveFound(list, meta = null) {
     const off = it.parts.filter((w) => !w.on).map((w) => w.w)
     ballLog(props.step.id, 'app', it.parts.length ? `открыто ${it.parts.length - off.length} из ${it.parts.length} слов` + (off.length ? ` · не сказано — размыто (в процент не идёт): «${off.join(' ')}»` : ' · всё сказано') : 'кусок не найден в эталоне — не засчитан')
   })
-  if (tx.value && list.length && !add.length) ballLog(props.step.id, 'app', 'повтор — уже засчитано раньше')
+  if (tx.value) list.filter((x) => !fresh.includes(x)).forEach((x) => ballLog(props.step.id, 'app', `повтор — уже засчитано раньше, в ленту не добавлен · ref от модели: «${x.ref}»`))          // 04.12.2026: сырой ref — чтобы видно было, чем повтор отличался от первого
   if (tx.value && meta) msgs.value = [...msgs.value, { at, heard: meta.heard || '', idx: add.map((_, k) => start + k), bad: meta.bad || [], rep: list.length - add.length }]
 }
 
