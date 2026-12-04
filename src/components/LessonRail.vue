@@ -419,6 +419,11 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 /* текущий экран на ветке — без пульсации (07.11): в редакторе «дышит» только текущий урок на рельсе */
 .card.now { box-shadow: 0 0 0 calc(2px / var(--sc)) #1fbe78, 0 calc(8px / var(--sc)) calc(24px / var(--sc)) rgba(31, 190, 120, .18) }
 .card.editing { border-color: #8cc8ff; box-shadow: 0 0 0 calc(1px / var(--sc)) #8cc8ff, 0 calc(2px / var(--sc)) calc(12px / var(--sc)) rgba(0, 0, 0, .06) }          /* правка — сплошная голубая рамка (пунктир раздражал, 17.11.2026) */
+/* 04.12.2026: все экраны на ветке — одной высоты (SCR_MIN_H), длинное задание прокручивается внутри (.body), подвал с «Продолжить» прижат к низу; правка (.editing) по-прежнему растёт по содержимому */
+.card:not(.editing) { height: var(--mh) }
+.card:not(.editing) > :deep(.lp.embedded) { min-height: 0; overflow: hidden !important }
+.card:not(.editing) > :deep(.lp.embedded > .body) { flex: 1 1 0 !important; min-height: 0; overflow-x: hidden !important; overflow-y: auto !important; overscroll-behavior: contain; scrollbar-width: thin }
+.card:not(.editing) > :deep(.lp.embedded > .top), .card:not(.editing) > :deep(.lp.embedded > .bkh), .card:not(.editing) > :deep(.lp.embedded > .foot) { flex: none }
 .card.fixh { min-height: 0 } .card.fixh.editing { overflow: visible }      /* JSON и правка — высотой с живой экран (fixH), лишнее — прокруткой внутри */
 .ib.pen:hover, .ib.pen.on { background: var(--blue-l); color: var(--blue-d) }
 .stem { position: absolute; left: 50%; top: -40px; width: 4px; height: 54px;      /* от самой линии ветки (на ней теперь навыки плитки, а не кружок) */ margin-left: -2px; background: #d9d9d9; border-radius: 2px }
