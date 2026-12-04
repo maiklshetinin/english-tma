@@ -603,11 +603,11 @@ const TPL = TEMPLATES          // «Готовый урок» убран из м
 // «Ответь на вопрос» (Речь + Письмо) — в «Речи»: там его главное — сказать
 const XGROUPS_STD = (() => {
   const gs = [
-    { k: 'intro', t: 'Знакомство', d: 'показать новое — без оценки', ids: ['intro', 'tip'], cols: 2 },
-    { k: 'L', t: 'Слух', d: 'понять на слух', ids: ['choice', 'audiotest', 'fill'], cols: 3 },
-    { k: 'R', t: 'Чтение', d: 'понять написанное', ids: ['pairs'], cols: 1 },
-    { k: 'W', t: 'Письмо', d: 'собрать и написать', ids: ['order', 'type', 'translate'], cols: 2 },
-    { k: 'S', t: 'Речь', d: 'сказать вслух', ids: ['sayword', 'answer'], cols: 2 },
+    { k: 'intro', t: '', d: '', ids: ['intro', 'tip'], cols: 2 },
+    { k: 'L', t: '', d: '', ids: ['choice', 'audiotest', 'fill'], cols: 3 },
+    { k: 'R', t: '', d: '', ids: ['pairs'], cols: 1 },
+    { k: 'W', t: '', d: '', ids: ['order', 'type', 'translate'], cols: 2 },
+    { k: 'S', t: '', d: '', ids: ['sayword', 'answer'], cols: 2 },
   ]
   const used = new Set([...gs.flatMap(g => g.ids), ...BOOK_TPL, ...PAGE_TPL, 'kp', 'kpfile', 'kpapi', 'kpball', 'kpballive', 'kpballive2', 'kpballfix', 'kpblurtext', 'kpblurtext2', 'kpblurtext3', 'kpblurtext4', 'talk', 'talkava', 'talkptt', 'talkvn', 'talkexam', 'stt', 'es_talk', 'es_talkptt', ...MF_IDS])          // kp, talkava и talkptt — на своей вкладке «Karta Polaka»; talkptt2 (копия рации) — в «Как в Busuu», в «Речи»
   for (const x of TPL.filter(v => !used.has(v.id))) (gs.find(g => g.k === (SKILLS[x.id] ?? [])[0]) ?? gs[0]).ids.push(x.id)          // новый шаблон — в группу его первого тега
@@ -628,7 +628,7 @@ const XGROUPS_ES = [{ k: 'S', t: 'Разговор с Gemini', d: 'живой г
 // «Красный Мерфи» (25.11.2026): упражнения по English Grammar in Use (красный Мёрфи) — вкладка пока пустая, упражнения добавляются по одному
 // 25.11.2026: одной группой — плитки переносятся по ширине (несколько групп стоят в один ряд и уезжали вбок с прокруткой)
 const XGROUPS_MURPHY = [
-  { k: 'W', t: 'Объяснение и упражнения', d: 'как в English Grammar in Use: сначала объяснение A–D, потом вписать, собрать, исправить', ids: MF_IDS },
+  { k: 'W', t: '', d: '', ids: MF_IDS },
 ].map(g => ({ ...g, items: g.ids.map(id => TPL.find(v => v.id === id)).filter(Boolean) }))
 const TRAY_TABS = [{ k: 'app', t: 'Как в Busuu' }, { k: 'book', t: 'Настины · из учебника', exp: true }, { k: 'page', t: 'Как в учебнике', exp: true }, { k: 'kp', t: 'Karta Polaka', exp: true }, { k: 'murphy', t: 'Красный Мерфи', exp: true }, { k: 'es', t: 'Испанский' }, { k: 'arch', t: 'Архив' }]
 const ONE_TABS = ['kp', 'es', 'arch']          // вкладки, где у каждой плитки своя группа — заголовок группы не показываем
