@@ -371,6 +371,12 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
   .kball.v2 .kb2q :deep(.kqt), .kball.v2.th-white .kb2q :deep(.kqt), .kball.v2.th-sphere .kb2q :deep(.kqt) { background: none; padding: 0; font-size: 17px }
   .kb2pc b { font-size: 22px } .kball.v2 .kbs, .kball.v2.th-sphere .kbs { height: 150px }
 }
+/* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
+@container lpc (max-width: 560px) {
+  .kb2w.on { padding: 10px 12px }
+  .kball.v2 .kb2q :deep(.kqt), .kball.v2.th-white .kb2q :deep(.kqt), .kball.v2.th-sphere .kb2q :deep(.kqt) { background: none; padding: 0; font-size: 17px }
+  .kb2pc b { font-size: 22px } .kball.v2 .kbs, .kball.v2.th-sphere .kbs { height: 150px }
+}
 /* нижняя панель (микрофон, «Готово», статус) — той же ширины, что окно и список, а не шире (25.11.2026) */
 :global(.lp:has(.kball.v2:not(.idle)) .kpt), :global(.lp:has(.kball.v2:not(.idle)) .kcst) { max-width: 916px; margin-left: auto !important; margin-right: auto !important }
 @media (min-width: 561px) { :global(.lp:has(.kball.tx:not(.idle)) .kpt), :global(.lp:has(.kball.tx:not(.idle)) .kcst) { max-width: 916px; margin-left: auto !important; margin-right: auto !important } }
@@ -450,12 +456,16 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 .kbmp.bad > b { color: #b3261e } .kbmp.bad s { color: #b3261e; font-weight: 700; text-decoration-thickness: 2px } .kbmp.bad small { display: block; font-size: 12px; font-weight: 700; color: #b3261e; opacity: .8 }
 .kbm0 { font-size: 12.5px; font-weight: 700; color: #a08a72; padding-left: 24px }
 .kbtxh2 { filter: blur(4px); opacity: .7; user-select: none }          /* в ленте: часть куска, которую не сказали, — размыта */
-@media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxp { font-size: 26px } .kbtxq { font-size: 16px } } .kblvl.no .kblvc { color: #b3261e } .kblvl.no .kblvr { color: #8c1d18; font-weight: 700 }
+@media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxp { font-size: 26px } .kbtxq { font-size: 16px } }
+/* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
+@container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxp { font-size: 26px } .kbtxq { font-size: 16px } } .kblvl.no .kblvc { color: #b3261e } .kblvl.no .kblvr { color: #8c1d18; font-weight: 700 }
 .kball .kbp.lvbad b { color: #b3261e } .kball .kbp.lvbad small { color: #b3261e } .kball .kbp.lvbad .kbbar i { background: #e5484d }
 .th-sphere .kblvh h4, .th-space .kblvh h4 { color: #e2e8f0 } .th-sphere .kblvl li, .th-space .kblvl li { background: rgba(255, 255, 255, .06) } .th-sphere .kblvr, .th-space .kblvr { color: #f1f5f9 } .th-sphere .kblvs, .th-space .kblvs { color: #8b9bb4 }
 .th-sphere .kblvl.no li, .th-space .kblvl.no li { background: rgba(251, 113, 133, .08) } .th-sphere .kblvl.no .kblvr, .th-space .kblvl.no .kblvr { color: #fda4af }
 /* шар Live: два блока под шаром — засчитано / не засчитано (25.11.2026) */
 .kb2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px } .kb2.one { grid-template-columns: 1fr } @media (max-width: 560px) { .kb2 { grid-template-columns: 1fr } }
+/* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
+@container lpc (max-width: 560px) { .kb2 { grid-template-columns: 1fr } }
 .kb2s { min-width: 0 } .kb2s h4 { margin: 0 0 4px; font-size: 12px; font-weight: 800; color: #128a55 } .kb2s.no h4 { color: #b3261e }
 .kb2s .kbl { margin: 0 } .kb2s.no .kbl li { background: #fff3f2 } .kb2s.no .kbl b { color: #b3261e } .kb2s.no .kbl li.half { background: #fff8e8 } .kb2s.no .kbl li.half b { color: #b26a00 }
 .kb2e { margin: 0; font-size: 12.5px; font-weight: 600; color: #9a9a9a }

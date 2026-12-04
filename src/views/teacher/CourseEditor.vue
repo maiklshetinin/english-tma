@@ -34,7 +34,7 @@ import { presetSchema, stepSchema } from '../../exercises/schema'          // «
 import { shrinkPhoto, PHOTO } from '../../utils/shrink'
 import LessonPlayer from '../../components/LessonPlayer.vue'
 import { TOPICS, detectTopic } from '../../utils/skills'
-import { MF_IDS, INTERACTIVE, KINDS, TEMPLATES, STEPS_MAX, RAIL_H, RAIL_X0, fishLesson, stepIssue, stepsOut, keepLocalFiles, stepRefs, stepId, lessonMin, stepJson, stepsFromJson, SKILL_T, SKILLS, BOOK_TPL, PAGE_TPL, BOOK, tplOf, typeId } from '../../utils/lesson'
+import { MF_IDS, INTERACTIVE, KINDS, TEMPLATES, STEPS_MAX, RAIL_H, RAIL_X0, SCR_W, SCR_STEP, SCR_SCALE, fishLesson, stepIssue, stepsOut, keepLocalFiles, stepRefs, stepId, lessonMin, stepJson, stepsFromJson, SKILL_T, SKILLS, BOOK_TPL, PAGE_TPL, BOOK, tplOf, typeId } from '../../utils/lesson'
 import { audSrc, imgSrc } from '../../composables/useCardMedia'
 const AI_SITES = ['ChatGPT', 'Gemini', 'Claude']          // чаты, с которыми работает мост (значки — public/ai/)
 
@@ -569,7 +569,7 @@ async function loadOthers() {
 }
 watch(allCourses, (v) => { if (v) loadOthers(); else { others.value = []; opick.value = null } })
 // ширина курса на холсте: самая длинная ветка урока
-const widthOf = (items) => Math.max(760, ...items.filter(x => INTERACTIVE.includes(x.type)).map(x => RAIL_X0 + (Math.max(1, nSteps(x)) + 1) * 520 + 120))          // пустой урок — тоже с веткой («Экранов пока нет» и «Итог урока»)
+const widthOf = (items) => Math.max(760, ...items.filter(x => INTERACTIVE.includes(x.type)).map(x => RAIL_X0 + (Math.max(1, nSteps(x)) + 1) * SCR_STEP + 120))          // пустой урок — тоже с веткой («Экранов пока нет» и «Итог урока»)
 const othersL = computed(() => {
   let x = widthOf(doc.items) + 260
   return others.value.map((c) => {
@@ -584,7 +584,7 @@ const othersL = computed(() => {
       const bottom = L[last].y + 56 + (last > i && hasRail(lastIt, key) ? 40 + (railHs[key + lastIt.id] ?? RAIL_H) : 0)
       let x0 = CH_X0, x1 = CH_X1
       let fx1 = x1
-      for (let k = i + 1; k <= last; k++) if (hasRail(items[k], key) || railUp(items[k], key)) fx1 = Math.max(fx1, L[k].x + RAIL_X0 + Math.max(1, nSteps(items[k])) * 520 + 460 + 36)
+      for (let k = i + 1; k <= last; k++) if (hasRail(items[k], key) || railUp(items[k], key)) fx1 = Math.max(fx1, L[k].x + RAIL_X0 + Math.max(1, nSteps(items[k])) * SCR_STEP + SCR_W + 36)
       if (u.hlw) x1 = fx1
       const hc = u.hlc ?? HL_DEF, y1 = top + Math.max(120, bottom - top)
       cb.push({ id: u.id, light: hc === '#ffffff', off: u.hl === 'none', box: { x0: ox + x0, y0: top, x1: ox + fx1, y1 }, style: { '--hc': hc, '--ho': hlOp(u) + '%', left: ox + x0 + 'px', top: top + 'px', width: x1 - x0 + 'px', height: y1 - top + 'px' } })
@@ -727,7 +727,7 @@ async function removeStepKey() {
 }
 // ---------- Экраны: тянуть как стикер — на ветку урока (в любое место), на кружок урока (в конец) или просто на доску ----------
 // Тянут: мини-окошко из «Интерактива» (новый экран), экран с ветки или с доски; выделенные рамкой экраны — все вместе.
-const SCR_W = 460, SCR_STEP = 520
+// SCR_W / SCR_STEP (ширина экрана на холсте и шаг между экранами) — в utils/lesson.ts (телефон 390 × SCR_SCALE)
 const freeOf = (st, x, y) => ({ id: freshId('f'), type: 'screen', title: '', x: Math.round(x), y: Math.round(y), steps: [st] })
 const sd = reactive({ on: false, rail: null, tileOff: null, asTile: false, cx: 0, cy: 0, list: [], tray: null, preview: [], extra: null, ox: 0, oy: 0, s0: { x: 0, y: 0 }, w: { x: 0, y: 0 }, to: null })
 let sdP = null
@@ -989,18 +989,19 @@ function inkEnd() { if (ink) { (doc.ink ??= []).push(ink); save() } ink = null; 
 // Выделение рамкой: id выделенного (задания на рельсе и черновики, стикеры, штрихи)
 const msel = ref([]), mq = ref(null)              // mq — рамка на экране { x0, y0, x1, y1 }
 // рамка экрана — по самой карточке на экране (высота у каждого своя), в координатах холста
-// Считаем по раскладке (offset*), а не по экрану: так рамка не зависит от масштаба и не отстаёт, пока холст перерисовывается
+// Считаем по раскладке (offset*), а не по экрану: так рамка не зависит от масштаба и не отстаёт, пока холст перерисовывается.
+// Карточка уменьшена transform: scale (SCR_SCALE), а offsetWidth/Height его не видят — размер умножаем на масштаб сами
 function cardBox(id) {
   const el = typeof document !== 'undefined' && document.querySelector(`.frame[data-id="${id}"] .card`); if (!el) return null
   const f = el.closest('.frame'), x0 = f.offsetLeft + el.offsetLeft, y0 = f.offsetTop + el.offsetTop - (f.classList.contains('upb') ? f.offsetHeight : 0)          // ветка чекпоинта — вверх (карточка сдвинута на свою высоту)
-  return { x0, y0, x1: x0 + el.offsetWidth, y1: y0 + el.offsetHeight }
+  return { x0, y0, x1: x0 + el.offsetWidth * SCR_SCALE, y1: y0 + el.offsetHeight * SCR_SCALE }
 }
 const boxOf = () => {                              // всё, что можно выделить, с рамкой в координатах холста
   const out = []
   order.value.forEach((x, i) => { const p = pos(i); out.push(x.type === 'unit' ? { id: x.id, k: 'item', x0: p.x - 46, y0: p.y - 40, x1: p.x + 324, y1: p.y + 20 } : { id: x.id, k: 'item', x0: p.x - 34, y0: p.y - 34, x1: p.x + 34, y1: p.y + 34 }) })   // юнит — заголовок с полоской справа
   for (const x of doc.loose) {
     if (x.type !== 'screen') { out.push({ id: x.id, k: 'item', x0: x.x - 34, y0: x.y - 34, x1: x.x + 34, y1: x.y + 34 }); continue }
-    const st = x.steps?.[0]; if (st) out.push({ id: 'st:' + doc.id + ':' + st.id, k: 'step', course: doc.id, lesson: x.id, s: st, x0: x.x, y0: x.y, x1: x.x + 460, y1: x.y + Math.min(700, railHs[x.id] ?? 420), ...cardBox(st.id) })
+    const st = x.steps?.[0]; if (st) out.push({ id: 'st:' + doc.id + ':' + st.id, k: 'step', course: doc.id, lesson: x.id, s: st, x0: x.x, y0: x.y, x1: x.x + SCR_W, y1: x.y + Math.min(700, railHs[x.id] ?? RAIL_H), ...cardBox(st.id) })
   }
   for (const n of doc.notes ?? []) out.push({ id: n.id, k: 'note', x0: n.x, y0: n.y, x1: n.x + 240, y1: n.y + (noteH[n.id] ?? 240) })
   // задания соседних курсов (кружки, фото, уроки, юниты) — их тоже можно выделить и скопировать к себе
@@ -1010,8 +1011,8 @@ const boxOf = () => {                              // всё, что можно 
   const rails = [...lessonRails.value.map(r => ({ course: doc.id, x: r.x, p: r.p, key: '' })),
     ...othersL.value.flatMap(o => (o.items ?? []).map((x, i) => ({ course: o.id, x, p: { x: o.ox + o.L[i].x, y: o.L[i].y }, key: 'o' + o.id })).filter(r => INTERACTIVE.includes(r.x.type)))]
   for (const r of rails) (r.x.steps ?? []).forEach((st, i) => {
-    const x0 = r.p.x + RAIL_X0 + i * 520, y0 = r.x.type === 'checkpoint' ? r.p.y - 40 - Math.min(700, railHs[r.key + r.x.id] ?? 420) : r.p.y + 40
-    out.push({ id: 'st:' + r.course + ':' + st.id, k: 'step', course: r.course, lesson: r.x.id, s: st, x0, y0, x1: x0 + 460, y1: y0 + Math.min(700, railHs[r.key + r.x.id] ?? 420), ...(r.course === doc.id ? cardBox(st.id) : null) })
+    const x0 = r.p.x + RAIL_X0 + i * SCR_STEP, y0 = r.x.type === 'checkpoint' ? r.p.y - 40 - Math.min(700, railHs[r.key + r.x.id] ?? RAIL_H) : r.p.y + 40
+    out.push({ id: 'st:' + r.course + ':' + st.id, k: 'step', course: r.course, lesson: r.x.id, s: st, x0, y0, x1: x0 + SCR_W, y1: y0 + Math.min(700, railHs[r.key + r.x.id] ?? RAIL_H), ...(r.course === doc.id ? cardBox(st.id) : null) })
   })
   for (const k of doc.ink ?? []) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i < k.p.length; i += 2) { x0 = Math.min(x0, k.p[i]); x1 = Math.max(x1, k.p[i]); y0 = Math.min(y0, k.p[i + 1]); y1 = Math.max(y1, k.p[i + 1]) } out.push({ id: k.id, k: 'ink', x0: x0 - k.w, y0: y0 - k.w, x1: x1 + k.w, y1: y1 + k.w }) }
   return out
@@ -1154,7 +1155,7 @@ const dots = computed(() => { let s = 20 * view.z; while (s < 10) s *= 4; return
 
 // ---------- Раскладка рельса (в координатах холста; центр линии — x = 0) ----------
 const G = { step: 116, unitGap: 160 }
-const MINI_UP = 180          // над линией урока — плитки экранов (LessonRail → .rmi), им нужно место под экранами урока выше          // рельс всегда прямой («Волну» убрали)
+const MINI_UP = 40          // 04.12.2026: плитки без живой миниатюры (только номер, название, навыки) — было 180. Над линией урока — плитки экранов (LessonRail → .rmi), им нужно место под экранами урока выше          // рельс всегда прямой («Волну» убрали)
 // за курсором мимо рельса: элементы структуры и где они лягут (в координатах холста)
 const flyTree = computed(() => {
   if (!drag.on || (drag.over && drag.item?.type !== 'unit') || !drag.item || !['unit', ...BRANCH].includes(drag.item.type)) return null
@@ -1331,7 +1332,7 @@ const chapterBoxes = computed(() => {
     const bottom = L[c.last].y + 56 + (c.last > c.i && hasRail(lastIt) ? 40 + (railHs[lastIt.id] ?? RAIL_H) : 0)          // низ — по последнему заданию главы (тот же отступ, что в раскладке)
     let x0 = CH_X0, x1 = CH_X1
     let fx1 = x1          // выделение главы — вся схема: с ветками экранов и «Итогом урока» (тянуть — за любое место)
-    for (let i = c.i + 1; i <= c.last; i++) { const r = rails.get(order.value[i].id); if (r) fx1 = Math.max(fx1, r.p.x + RAIL_X0 + Math.max(1, nSteps(r.x)) * 520 + 460 + 36) }
+    for (let i = c.i + 1; i <= c.last; i++) { const r = rails.get(order.value[i].id); if (r) fx1 = Math.max(fx1, r.p.x + RAIL_X0 + Math.max(1, nSteps(r.x)) * SCR_STEP + SCR_W + 36) }
     if (u.hlw) x1 = fx1
     const top = L[c.i].y - 70
     const hc = u.hlc ?? HL_DEF
@@ -1345,8 +1346,8 @@ const chapterBoxes = computed(() => {
     let x0 = u.x + CH_X0, x1 = u.x + CH_X1, y1 = u.y + 70
     let fx1 = x1
     for (const k of ks) {
-      fx1 = Math.max(fx1, BRANCH.includes(k.type) ? k.x + RAIL_X0 + Math.max(1, nSteps(k)) * 520 + 460 + 36 : k.x + CH_X1)
-      x0 = Math.min(x0, k.x + CH_X0); x1 = Math.max(x1, u.hlw ? k.x + RAIL_X0 + Math.max(1, nSteps(k)) * 520 + 460 + 36 : k.x + CH_X1)
+      fx1 = Math.max(fx1, BRANCH.includes(k.type) ? k.x + RAIL_X0 + Math.max(1, nSteps(k)) * SCR_STEP + SCR_W + 36 : k.x + CH_X1)
+      x0 = Math.min(x0, k.x + CH_X0); x1 = Math.max(x1, u.hlw ? k.x + RAIL_X0 + Math.max(1, nSteps(k)) * SCR_STEP + SCR_W + 36 : k.x + CH_X1)
       y1 = Math.max(y1, k.y + 56 + (hasRail(k) ? 40 + Math.min(700, railHs[k.id] ?? RAIL_H) : 0))
     }
     const hc = u.hlc ?? HL_DEF, top = u.y - 70
@@ -1372,7 +1373,7 @@ const lessonBox = computed(() => {
   const r = lessonRails.value.find(v => v.x.id === sel.value); if (!r) return null
   const n = r.x.steps?.length ?? 0, k = 1 / view.z
   const up = r.x.type === 'checkpoint', bh = Math.min(900, railHs[r.x.id] ?? RAIL_H)
-  const x0 = r.p.x - 44, y0 = up ? r.p.y - 40 - bh - 14 : r.p.y - 50, x1 = r.p.x + RAIL_X0 + Math.max(1, n) * 520 + SCR_W + 14, y1 = up ? r.p.y + 50 : r.p.y + 40 + bh + 14
+  const x0 = r.p.x - 44, y0 = up ? r.p.y - 40 - bh - 14 : r.p.y - 50, x1 = r.p.x + RAIL_X0 + Math.max(1, n) * SCR_STEP + SCR_W + 14, y1 = up ? r.p.y + 50 : r.p.y + 40 + bh + 14
   return { x: r.x, from: doc.items.includes(r.x) ? 'rail' : 'loose', style: { ...layerSt(r.x.id), left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px', '--k': k } }
 })
 const titleEdit = ref(false)
@@ -1555,7 +1556,7 @@ function drop(where, w) {
   setProgress(doc.progress)
 }
 // Глава на доске не налезает на рельс и другие главы (вместе с ветками экранов): если легла поверх — сдвигаем левее, с зазором
-const branchEnd = (x, px) => (BRANCH.includes(x.type) || x.steps?.length ? px + RAIL_X0 + Math.max(1, x.steps?.length ?? 0) * 520 + SCR_W : px + CH_X1)
+const branchEnd = (x, px) => (BRANCH.includes(x.type) || x.steps?.length ? px + RAIL_X0 + Math.max(1, x.steps?.length ?? 0) * SCR_STEP + SCR_W : px + CH_X1)
 function blockOf(u, ks) {
   let x0 = u.x + CH_X0, x1 = u.x + CH_X1, y1 = u.y + 70
   for (const k of ks) { x0 = Math.min(x0, k.x + CH_X0); x1 = Math.max(x1, branchEnd(k, k.x)); y1 = Math.max(y1, k.y + 56 + (hasRail(k) ? 40 + (railHs[k.id] ?? RAIL_H) : 0)) }
@@ -1933,7 +1934,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
           <span class="jtip up" :style="{ left: sd.to.mark.x + 2 + 'px', top: (sd.to.mark.ly ?? sd.to.mark.y + 24) + 'px' }">Exercise встанет сюда</span>
         </template>
         <div v-if="sd.on && sd.to?.bead" class="sdbead" :style="{ left: sd.to.bead.x + 'px', top: sd.to.bead.y + 'px' }" />
-        <div v-for="g in sdGhost" :key="'g' + g.st.id" class="sdg" :style="{ left: g.left + 'px', top: g.top + 'px', '--c': KINDS[g.st.kind].c }">
+        <div v-for="g in sdGhost" :key="'g' + g.st.id" class="sdg" :style="{ left: g.left + 'px', top: g.top + 'px', '--c': KINDS[g.st.kind].c, '--sc': SCR_SCALE }">
           <div class="sdl"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[g.st.kind].ic" /></span><b>{{ KINDS[g.st.kind].t }}</b></div>
           <div class="sdc"><LessonPlayer embedded :steps="[g.st]" :start="0" :resolve="resolveRef" /></div>
         </div>
@@ -2472,10 +2473,10 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .mig :deep(.mini) { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(0, 0, 0, .2) }
 .mig small { display: grid; gap: 1px; font-size: 10.5px; line-height: 1.2; font-weight: 600; color: var(--hint); text-align: center } .mig small b { font-size: 12.5px; font-weight: 800; color: #2c2c2c }
 @keyframes mig { from { transform: scale(1.06); opacity: .6 } }
-.sdg { position: absolute; z-index: 10030; width: 460px; pointer-events: none; opacity: .95 }
+.sdg { position: absolute; z-index: 10030; width: calc(350px * var(--sc, .5)); pointer-events: none; opacity: .95 }          /* как экран на ветке: телефон 390 px, уменьшенный вдвое (utils/lesson.ts: PHONE_W, SCR_SCALE) */
 .sdl { display: flex; align-items: center; gap: 6px; height: 34px; font-size: 13px; color: var(--hint) } .sdl b { font-weight: 800 }
 .sdl .kc { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff } .sdl .kc svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-.sdc { overflow: hidden; border-radius: 22px; background: var(--card); box-shadow: 0 0 0 2px var(--c), 0 18px 40px rgba(0, 0, 0, .2) }
+.sdc { width: 390px; margin-right: calc(390px * (var(--sc, .5) - 1)); transform: scale(var(--sc, .5)); transform-origin: 0 0; overflow: hidden; border-radius: 44px; background: var(--card); box-shadow: 0 0 0 4px var(--c), 0 36px 80px rgba(0, 0, 0, .2) }
 .runov { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .45) }
 .runbox { width: min(560px, 100%); height: min(820px, 96vh); border-radius: 22px; overflow: hidden; background: var(--card) }
 /* Стикеры */

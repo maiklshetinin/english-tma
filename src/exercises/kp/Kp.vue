@@ -626,8 +626,18 @@ function jsApply() {
 .kqg b { font-family: var(--font); font-size: 15px; font-weight: 900; color: #7b4224; font-variant-numeric: tabular-nums } .kqg.ok b { color: #2e8b00 } .kqg.low b { color: #b3261e }
 .kqh { display: none }
 @media (max-width: 560px) { .kq:has(.kqtx) { min-height: 0; margin-top: -6px }          /* вопрос — сразу под шапкой (было 84px высоты, текст по центру) */
+  .kjlb.kjlb, .kntlg.kntlg { display: none } :global(.kjl), :global(.klog) { display: none !important } .kntbtn { pointer-events: none } }
+/* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
+@container lpc (max-width: 560px) { .kq:has(.kqtx) { min-height: 0; margin-top: -6px }          /* вопрос — сразу под шапкой (было 84px высоты, текст по центру) */
   .kjlb.kjlb, .kntlg.kntlg { display: none } :global(.kjl), :global(.klog) { display: none !important } .kntbtn { pointer-events: none } }          /* журнал на телефоне не нужен совсем — смотрим на компьютере (25.11.2026) */          /* .kjlb ниже по файлу снова ставил inline-flex — двойной класс сильнее */          /* журнал колонкой — на телефоне не нужен (25.11.2026) */
 @media (max-width: 560px) {
+  .kqh { display: flex; flex: none; align-items: center; gap: 8px; margin-left: -4px }
+  .kqh .kqg { margin: 0; padding: 0; border: 0; gap: 4px } .kqh .kqg svg { width: 28px; height: 16px } .kqh .kqg b { font-size: 13px }
+  .kqh .krb.kx { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 2px 0 0; padding: 0; border-radius: 12px } .kqh .krb.kx svg { display: block; width: 20px; height: 20px; min-width: 20px }          /* глаз был крошечный и прижат к углу (25.11.2026) */
+  .kqw.kqtx .kqg, .kqw.kqtx ~ .krb.kx:not(.kxh), .kq .krb.kx:not(.kxh) { display: none }
+}
+/* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
+@container lpc (max-width: 560px) {
   .kqh { display: flex; flex: none; align-items: center; gap: 8px; margin-left: -4px }
   .kqh .kqg { margin: 0; padding: 0; border: 0; gap: 4px } .kqh .kqg svg { width: 28px; height: 16px } .kqh .kqg b { font-size: 13px }
   .kqh .krb.kx { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 2px 0 0; padding: 0; border-radius: 12px } .kqh .krb.kx svg { display: block; width: 20px; height: 20px; min-width: 20px }          /* глаз был крошечный и прижат к углу (25.11.2026) */
@@ -724,8 +734,16 @@ function jsApply() {
 .kptt.live b { font-variant-numeric: tabular-nums; white-space: nowrap }
 /* телефон (25.11.2026, макет): пока слушает — «Готово» прячется, красная кнопка на всю ширину, подпись короткая «Слушаю · 0:12» */
 @media (max-width: 560px) { .kpt.live .kpdone { display: none } .kptlong { display: none } .kptt .kcwv { width: auto; flex: 1 } }
+/* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
+@container lpc (max-width: 560px) { .kpt.live .kpdone { display: none } .kptlong { display: none } .kptt .kcwv { width: auto; flex: 1 } }
 /* телефон (25.11.2026): кнопка микрофона не вылезает за экран, строка статуса переносится, «Эталон» — одним глазом, вопросу больше места */
 @media (max-width: 560px) {
+  .kpt { padding: 8px } .kpr { min-width: 0 } .kptt { min-width: 0; padding: 0 12px; gap: 8px; overflow: hidden } .kptt .kcwv { min-width: 0; overflow: hidden } .kptt b { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+  .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px } .kntbtn { text-align: left; white-space: normal }
+  .krb.kx { width: 40px; height: 40px; padding: 0; justify-content: center } .krb.kx .kxl { display: none }
+}
+/* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
+@container lpc (max-width: 560px) {
   .kpt { padding: 8px } .kpr { min-width: 0 } .kptt { min-width: 0; padding: 0 12px; gap: 8px; overflow: hidden } .kptt .kcwv { min-width: 0; overflow: hidden } .kptt b { min-width: 0; overflow: hidden; text-overflow: ellipsis }
   .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px } .kntbtn { text-align: left; white-space: normal }
   .krb.kx { width: 40px; height: 40px; padding: 0; justify-content: center } .krb.kx .kxl { display: none }
@@ -789,6 +807,8 @@ function jsApply() {
 /* подвал тонкий, как у Claude: строка ввода и под ней строка мелкого текста — без полосы, рамки и больших отступов */
 :global(.lp .foot.foot:has(.kcm)) { padding: 6px 14px 8px; border-top: 0; background: transparent }
 :global(.lp.lp:not(.embedded):not(.single) .foot.foot:has(.kcm)) { padding: 8px max(20px, calc(50% - 390px)) 12px }
+/* экран на ветке (embedded): у .body отступы были 40px по бокам (под карточку 460) — на 390 съедали ширину. Теперь 14px, как у подвала */
+:global(.lp.embedded > .body.x-kp) { padding: 8px 14px 14px }
 .kbr { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #3d7a00 } .kbr.off { color: #b3261e } .kbr.idle { color: #a3a3a3 }
 .kbr i { width: 8px; height: 8px; border-radius: 50%; background: currentColor } .kbr img { width: 16px; height: 16px; margin-left: 4px; object-fit: contain }
 .kb ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-family: 'PT Serif', Georgia, serif; font-size: 15px; line-height: 1.35; color: #351a05 }

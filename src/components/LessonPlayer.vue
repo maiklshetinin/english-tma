@@ -465,7 +465,7 @@ providePlay(reactive({
   .lp:not(.embedded):not(.single) .foot { padding: 18px max(24px, calc(50% - 560px)) } .lp:not(.embedded):not(.single) .fb { font-size: 16px }
   .lp:not(.embedded):not(.single) .go { min-width: 200px; padding: 15px 34px; font-size: 17px; border-radius: 26px }
 }
-.embedded { height: auto; border-radius: inherit } .embedded .body { flex: none; overflow: visible; padding: 10px 40px 20px } .embedded .top { padding: 16px 110px 4px } .embedded .foot { padding: 10px 14px }
+.embedded { height: auto; border-radius: inherit; container: lpc / inline-size }          /* экран на ветке — «телефон» 390 px: @container lpc (max-width: 560px) вместо @media (окно браузера) */ .embedded .body { flex: none; overflow: visible; padding: 10px 22px 20px } .embedded .top { padding: 16px 110px 4px } .embedded .foot { padding: 10px 22px }
 .embedded .go { padding: 9px 22px; font-size: 14px } .go.ghost { background: var(--surface); color: var(--text); margin-right: auto }
 .embedded .pb i { transition: width .5s ease }
 
@@ -477,7 +477,7 @@ providePlay(reactive({
 .bkh b { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-top: -2px; border-radius: 50%; background: #f0997b; color: #4a1b0c; font-size: 14px }
 .lp.book .foot { background: transparent; border-top-color: #ece6d6 }
 .lp.book .fs { font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; color: #185fa5 }
-.embedded .bkh { padding: 0 40px }          /* шапка учебника — по краю текста, как в правке (LessonRail .card.book .bkh) */
+.embedded .bkh { padding: 0 22px }          /* шапка учебника — по краю текста, как в правке (LessonRail .card.book .bkh) */
 .lp.book .foot { font-family: var(--font) }          /* кнопки — как во всём приложении */
 .lp.book .foot, .lp.book .foot button { font-family: var(--font) }
 

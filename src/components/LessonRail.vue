@@ -11,14 +11,13 @@ import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
 import LessonPlayer from './LessonPlayer.vue'
 import { exOf } from '../exercises'
 import { provideEdit } from '../exercises/ctx'
-import ExerciseMini from './ExerciseMini.vue'
 import { useDecksStore } from '../stores/decks'
 import { stepJson, applyStepJson, tplOf, tplTitle, tplDesc, SKILL_T, skillsOf, BOOK } from '../utils/lesson'
 import { assemble } from '../exercises/assemble'
 import { requests } from '../exercises/requests'
 import JsonModal from './JsonModal.vue'
 import { stepSchema } from '../exercises/schema'          // «Что принимает» в окне JSON экрана (23.11.2026)          // правка JSON — большое окно «как в VS Code» (21.11.2026)
-import { KINDS, FINAL, STEPS_MAX, OPTS_MAX, PAIRS_MAX, stepIssue, stepRefs, cardToIntro, cardToOpt, cardToPair, stepMin, fmtMin, MIN_CHOICES, KIND_MIN, RAIL_X0 } from '../utils/lesson'
+import { KINDS, FINAL, STEPS_MAX, OPTS_MAX, PAIRS_MAX, stepIssue, stepRefs, cardToIntro, cardToOpt, cardToPair, stepMin, fmtMin, MIN_CHOICES, KIND_MIN, RAIL_X0, PHONE_W, SCR_SCALE, SCR_W, SCR_GAP, SCR_MIN_H } from '../utils/lesson'
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -43,7 +42,7 @@ const changed = () => emit('change')
 const steps = computed(() => props.item.steps ?? [])
 
 // ---------- Раскладка: карточки на горизонтальном рельсе ----------
-const CW = 460, GAP = 60, STEP = CW + GAP, X0 = RAIL_X0, TOP = -40      // ширина экрана, промежуток, отступ от урока (под его подпись); экраны висят под линией на «ножке»
+const CW = SCR_W, GAP = SCR_GAP, STEP = CW + GAP, X0 = RAIL_X0, TOP = -40      // ширина экрана на холсте (телефон 390 × SCR_SCALE), промежуток, отступ от урока (под его подпись); экраны висят под линией на «ножке»
 const mv = reactive({ id: null, dx: 0, to: 0, sx: 0, on: false })
 const order = computed(() => {
   const list = steps.value.filter(s => !(mv.on && s.id === mv.id))
@@ -165,11 +164,15 @@ const viewH = reactive({})
 // Правка выше живого экрана — не прокручиваем (17.11.2026): оба окна растут до большей из двух высот (editH — высота правки), размер один
 const editH = reactive({})
 const ro3 = new ResizeObserver((es) => { for (const e of es) { const d = e.target.dataset; if (!d.id) continue; if (d.view === '1') viewH[d.id] = e.target.offsetHeight; else if (d.edit === '1') editH[d.id] = e.target.offsetHeight } })
+// Экран рисуется в ширину телефона (PHONE_W) и уменьшается transform: scale — под ним остаётся «пустая» высота; убираем её отрицательным отступом (offsetHeight от transform не зависит)
+const ro4 = new ResizeObserver((es) => { for (const e of es) e.target.style.marginBottom = -Math.round(e.target.offsetHeight * (1 - SCR_SCALE)) + 'px' })
+const fitEls = new WeakSet()
+const fitCard = (el) => { if (el && !fitEls.has(el)) { fitEls.add(el); ro4.observe(el) } }
 const cardEls = new WeakSet()
-const watchCard = (el) => { if (el && !cardEls.has(el)) { cardEls.add(el); ro3.observe(el) } }
-const typicalH = computed(() => { const v = Object.values(viewH).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 560 })
+const watchCard = (el) => { if (el && !cardEls.has(el)) { cardEls.add(el); ro3.observe(el) } fitCard(el) }
+const typicalH = computed(() => { const v = Object.values(viewH).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : SCR_MIN_H })
 const fixH = (s) => (isEdit(s) ? { minHeight: (viewH[s.id] ?? typicalH.value) + 'px' }
-  : null)          // 20.11.2026: после правки живой экран — снова своей высоты (раньше оставался высотой правки, снизу пустота)
+  : {})          // 20.11.2026: после правки живой экран — снова своей высоты (раньше оставался высотой правки, снизу пустота)
 const watchFrame = (el) => { if (el && !frames.has(el)) { frames.add(el); ro.observe(el); ro2.observe(el) } }
 // ---------- Живая ветка: экраны проходятся прямо здесь, как у ученика ----------
 // Карандаш — экран правится; «Сохранить» — снова живой. Пустой (незаполненный) экран сразу открыт для правки.
@@ -264,7 +267,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 </script>
 
 <template>
-  <div class="lr" @pointerdown.stop>
+  <div class="lr" :style="{ '--pw': PHONE_W + 'px', '--sc': SCR_SCALE, '--mh': SCR_MIN_H + 'px' }" @pointerdown.stop>
     <input ref="fileIn" type="file" :accept="accept" hidden @change="onFile" />
     <!-- Рельс урока: от урока вправо, через все экраны к итогу -->
     <svg v-if="!free" class="line" :class="{ glow, hot }" :style="{ left: x + 'px', top: y + 'px' }" :width="endX - x" height="1"><line x1="34" y1="0" :x2="endX - x" y2="0" /><line v-if="steps.length && doneX > x + 34" class="done" x1="34" y1="0" :x2="doneX - x" y2="0" /></svg>
@@ -280,7 +283,6 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
       <template v-if="!free"><span class="stem" /><template v-if="up"><span class="node" :class="{ done: i < run.at, now: i === run.at }" title="Тяните вдоль ветки, чтобы переставить" @pointerdown.stop="emit('select', s.id); readonly || down($event, s)">{{ i < run.at ? '✓' : s.n > 0 ? s.n : i + 1 }}</span></template></template>
       <span v-if="!free && !up" class="rmi" :class="{ done: i < run.at, now: i === run.at }" :style="tileStyle(s)" title="Тяните вдоль ветки, чтобы переставить" @pointerdown.stop="emit('select', s.id); readonly || down($event, s, true)">
         <i class="rnum" :title="s.n > 0 ? 'Номер вопроса в домашке (поле n)' : 'Номер экрана на ветке (поля n нет)'">{{ i < run.at ? '✓' : s.n > 0 ? s.n : i + 1 }}</i>          <!-- 26.11.2026: есть номер вопроса (n) — он, нет — место на ветке -->
-        <ExerciseMini :id="tplOf(s)" size="tray" />
         <small :title="tplTitle(s) + ' — ' + tplDesc(s)"><b>{{ tplTitle(s) }}</b><span>{{ tplDesc(s) }}</span></small>      <!-- одна высота у всех плиток: название — в строку, описание — не больше 2 строк -->
         <!-- навыки — прямо на линии ветки; у экранов без навыков (знакомство, подсказка) на линии — точка -->
         <span class="rskl"><template v-if="skillsOf(s).length"><i v-for="k in skillsOf(s)" :key="k" class="rchip" :class="k">{{ SKILL_T[k] }}</i></template><i v-else class="rdot" /></span>
@@ -290,12 +292,14 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
         <svg class="grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
         <template v-if="free"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[s.kind].ic" /></span><b>{{ s.bk ? tplTitle(s) : KINDS[s.kind].t }}</b></template>          <!-- 18.11.2026: на ветке название и значок уже на плашке над экраном — тут не дублируем; у экрана на доске (без плашки) — оставляем --><span class="tm" :title="'Примерно столько ученик потратит на экран — из таких времён складывается время урока'">≈ {{ fmtMin(stepMin(s)) }} мин</span>
         <i v-if="stepIssue(s)" class="iss" :title="stepIssue(s)">{{ stepIssue(s) }}</i>
+        <div class="fbtn">
         <template v-if="!readonly && !free"><button class="ib mv" title="На шаг левее" :disabled="i === 0" @pointerdown.stop @click="shift(s, -1)">‹</button><button class="ib mv" title="На шаг правее" :disabled="i === order.length - 1" @pointerdown.stop @click="shift(s, 1)">›</button></template>
         <button v-if="!readonly" class="ib pen" :class="{ on: isEdit(s) }" :title="isEdit(s) ? 'Сейчас правите — «Сохранить» внизу экрана' : 'Изменить экран'" @pointerdown.stop @click="isEdit(s) ? save(s) : (editing[s.id] = true)"><svg viewBox="0 0 24 24"><path d="M14.6 6.1l3.3 3.3" /><path d="M4.5 19.5l.8-3.9 10.4-10.4a2 2 0 0 1 2.9 0l.2.2a2 2 0 0 1 0 2.9L8.4 18.7z" /></svg></button>
         <button class="ib cp js" :class="{ on: jsonEdit[s.id] != null }" title="JSON экрана — в большом окне: посмотреть, править, «Как собирается», скопировать" @pointerdown.stop @click="jsonStart(s)">{ }</button>
         <button class="ib cp" title="Копировать экран (Ctrl+C) — потом «Вставить» на любой ветке или Ctrl+V" @pointerdown.stop @click="emit('copy', s)"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2" /><path d="M15.5 8.5V6.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v6.6a2.2 2.2 0 0 0 2.2 2.2h1.8" /></svg></button>
         <button class="ib rs" :style="isEdit(s) ? { visibility: 'hidden' } : null" title="Сбросить экран — пройти заново" @pointerdown.stop @click="resetStep(s)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg></button>
         <button v-if="!readonly" class="ib" title="Удалить экран" @pointerdown.stop @click="removeStep(s)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg></button>
+        </div>
       </div>
       <!-- JSON экрана (кнопка «{ }», 21.11.2026) — сразу большое окно: посмотреть, править, «Как собирается», скопировать -->
       <JsonModal v-if="jsonEdit[s.id] != null" v-model="jsonEdit[s.id]" :source="s.src ?? null" :schema="stepSchema(s)" :reqs="hasHow(s) ? reqsOf(s) : null" :kind="s.kind" :tpl="tplOf(s)" :readonly="readonly" :title="'JSON экрана · ' + tplTitle(s)" :sub="readonly ? 'Экран другого курса — только посмотреть и скопировать' : 'Все настройки — с текущими значениями. Поменяете — только у этого экрана; не трогали — берётся из курса («{ }» на плитке)'" :how="hasHow(s) ? howOf(s) : null" :note="hasHow(s) ? ownNote(s) : ''" :error="jsonErr[s.id]" @apply="jsonApply(s)" @close="jsonStop(s)">
@@ -342,7 +346,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
       <span class="stem" /><span class="node" :class="{ done: steps.length + j < run.at, now: steps.length + j === run.at }">{{ steps.length + j < run.at ? '✓' : 'A' }}</span>
       <div class="flab fix"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[a.s.kind].ic" /></span><b>Авто · {{ KINDS[a.s.kind].t }}</b><span class="tm" :title="'Ошибка в уроке «' + a.from + '» — экран сам попал в чекпоинт'">ошибка в «{{ a.from }}»</span>
         <button v-if="!readonly" class="ib" title="Убрать из чекпоинта" @pointerdown.stop @click="emit('unauto', a.k)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
-      <div class="card" :class="{ now: steps.length + j === run.at }" @wheel="ownWheel">
+      <div :ref="fitCard" class="card" :class="{ now: steps.length + j === run.at }" @wheel="ownWheel">
         <LessonPlayer :key="'a' + a.k + ':' + run.key" embedded again :steps="[a.s]" :start="0" :pct="pctAt(steps.length + j)" :resolve="resolve" @next="advance(a.s, $event, steps.length + j, { k: 'a' + a.k })" @miss="miss(a.s)" />
       </div>
     </div>
@@ -370,7 +374,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
     <div v-for="(a, j) in (free ? [] : again)" :key="'r' + a.k" class="frame again" :class="{ upb: up }" :style="{ left: cx(base + auto.length + j) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px', '--c': KINDS[a.s.kind].c }">
       <span class="stem" /><span class="node" :class="{ done: steps.length + auto.length + j < run.at, now: steps.length + auto.length + j === run.at }">{{ steps.length + auto.length + j < run.at ? '✓' : '↻' }}</span>
       <div class="flab fix"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[a.s.kind].ic" /></span><b>Ещё раз · {{ steps.includes(a.s) ? steps.indexOf(a.s) + 1 + ' · ' : 'авто · ' }}{{ KINDS[a.s.kind].t }}</b><span class="tm">{{ toCk ? 'ошибка — повтор в конце и в чекпоинт' : 'ошибка — повтор в конце' }}</span></div>
-      <div class="card" :class="{ now: steps.length + auto.length + j === run.at }" @wheel="ownWheel">
+      <div :ref="fitCard" class="card" :class="{ now: steps.length + auto.length + j === run.at }" @wheel="ownWheel">
         <LessonPlayer :key="'r' + a.k + ':' + run.key" embedded again :steps="[a.s]" :start="0" :pct="pctAt(steps.length + auto.length + j)" :resolve="resolve" @next="advance(a.s, $event, steps.length + auto.length + j, a)" @miss="miss(a.s)" />
       </div>
     </div>
@@ -379,7 +383,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
     <div v-if="!free" :ref="watchFrame" class="frame" :class="{ upb: up }" :data-id="'fin-' + item.id" :style="{ left: cx(finI) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px', '--c': FINAL.c }">
      <span class="stem" /><span class="node fin-n" :class="{ done: total && run.at >= total }" :title="finName + ' — всегда в конце ветки'"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span>
     <div class="flab fix"><span class="kc"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }} · всегда в конце</b></div>
-    <div class="card fin" :class="{ on: sel === 'final', now: total && run.at >= total }" @pointerdown.stop="emit('select', 'final')" @wheel="ownWheel">
+    <div :ref="fitCard" class="card fin" :class="{ on: sel === 'final', now: total && run.at >= total }" @pointerdown.stop="emit('select', 'final')" @wheel="ownWheel">
       <div v-if="!total" class="fin0"><span class="fi"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }}</b><span>{{ isCk ? 'Здесь ученик увидит итог всей Chapter: что усвоено, что повторить. Появится, когда в чекпоинте будут экраны.' : 'Здесь ученик увидит результат: сколько верных ответов и за сколько времени. Появится, когда в уроке будут экраны.' }}</span></div>
       <LessonPlayer v-else :key="'fin:' + run.key" :inert="sel !== 'final' && !(total && run.at >= total)" :idle="sel !== 'final' && !(total && run.at >= total)" embedded :steps="steps" :start="steps.length" :pct="pctAt(steps.length)" :stats="stats" :resolve="resolve" @restart="restart" @full="emit('play')" />
     </div>
@@ -404,45 +408,49 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .fin0 { display: grid; justify-items: center; gap: 8px; padding: 34px 26px; text-align: center; color: var(--hint); font-size: 13px; font-weight: 600 }
 .fin0 b { color: #333; font-size: 17px } .fi { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--yellow); color: #fff }
 .fi svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-.frame.auto .card { outline: 2px dashed #9747ff; outline-offset: 3px; animation: autoin 1.6s ease-out } .frame.auto .flab b { color: #9747ff } .frame.auto .node:not(.done) { background: #f3ecff; color: #9747ff; border-color: #9747ff; font-weight: 900 }
+.frame.auto .card { outline: calc(2px / var(--sc)) dashed #9747ff; outline-offset: calc(3px / var(--sc)); animation: autoin 1.6s ease-out } .frame.auto .flab b { color: #9747ff } .frame.auto .node:not(.done) { background: #f3ecff; color: #9747ff; border-color: #9747ff; font-weight: 900 }
 @keyframes autoin { 0% { box-shadow: 0 0 0 0 rgba(151, 71, 255, .7) } 40% { box-shadow: 0 0 0 18px rgba(151, 71, 255, .25) } 100% { box-shadow: 0 0 0 0 rgba(151, 71, 255, 0) } }
-.frame.again .card { outline: 2px dashed #ff9600; outline-offset: 3px } .frame.again .flab b { color: #ff9600 } .frame.again .node:not(.done) { background: #fff3e0; color: #ff9600; border-color: #ff9600 }          /* повтор после ошибки */
-.frame.lift { z-index: 7 } .frame.lift .card { box-shadow: 0 16px 34px rgba(0, 0, 0, .2) }
+.frame.again .card { outline: calc(2px / var(--sc)) dashed #ff9600; outline-offset: calc(3px / var(--sc)) } .frame.again .flab b { color: #ff9600 } .frame.again .node:not(.done) { background: #fff3e0; color: #ff9600; border-color: #ff9600 }          /* повтор после ошибки */
+.frame.lift { z-index: 7 } .frame.lift .card { box-shadow: 0 calc(16px / var(--sc)) calc(34px / var(--sc)) rgba(0, 0, 0, .2) }
 /* подпись над экраном — как имя фрейма в Figma */
 .line line.done { stroke: #1fbe78 }
 .line.glow line { stroke: #cfe8ff } .line.glow.hot line { stroke: #7cc4ff; filter: drop-shadow(0 0 6px rgba(13, 153, 255, .55)) } .line.glow line.done { stroke: #1fbe78 }
 .node.done { background: #1fbe78; box-shadow: 0 0 0 4px #f5f5f5, 0 0 0 6px #9be6c4 }
 /* текущий экран на ветке — без пульсации (07.11): в редакторе «дышит» только текущий урок на рельсе */
-.card.now { box-shadow: 0 0 0 2px #1fbe78, 0 8px 24px rgba(31, 190, 120, .18) }
-.card.editing { border-color: #8cc8ff; box-shadow: 0 0 0 1px #8cc8ff, 0 2px 12px rgba(0, 0, 0, .06) }          /* правка — сплошная голубая рамка (пунктир раздражал, 17.11.2026) */
+.card.now { box-shadow: 0 0 0 calc(2px / var(--sc)) #1fbe78, 0 calc(8px / var(--sc)) calc(24px / var(--sc)) rgba(31, 190, 120, .18) }
+.card.editing { border-color: #8cc8ff; box-shadow: 0 0 0 calc(1px / var(--sc)) #8cc8ff, 0 calc(2px / var(--sc)) calc(12px / var(--sc)) rgba(0, 0, 0, .06) }          /* правка — сплошная голубая рамка (пунктир раздражал, 17.11.2026) */
 .card.fixh { min-height: 0 } .card.fixh.editing { overflow: visible }      /* JSON и правка — высотой с живой экран (fixH), лишнее — прокруткой внутри */
 .ib.pen:hover, .ib.pen.on { background: var(--blue-l); color: var(--blue-d) }
 .stem { position: absolute; left: 50%; top: -40px; width: 4px; height: 54px;      /* от самой линии ветки (на ней теперь навыки плитки, а не кружок) */ margin-left: -2px; background: #d9d9d9; border-radius: 2px }
 .node { position: absolute; left: 50%; top: -54px; width: 34px; height: 34px; margin-left: -17px; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 14px; font-weight: 900; box-shadow: 0 0 0 4px #f5f5f5, 0 0 0 6px color-mix(in srgb, var(--c) 45%, transparent); cursor: grab; touch-action: none; user-select: none; z-index: 2 }
 .node:hover { transform: scale(1.08) } .frame.lift .node { cursor: grabbing; transform: scale(1.12) }
 /* плитка — точь-в-точь как в меню «Exercise» (CourseEditor .tray.inter .mi): без своей подложки; низ (ряд навыков) — по центру линии: линия на 40px выше рамки, ряд 16px */
-.rmi { position: absolute; left: 50%; top: -32px; translate: -50% -100%; z-index: 2; display: grid; justify-items: center; align-content: start; gap: 5px; width: 132px; box-sizing: border-box; padding: 6px 4px 0; border-radius: 14px; cursor: grab; touch-action: none; user-select: none }
+.rmi { position: absolute; left: 50%; top: -32px; translate: -50% -100%; z-index: 2; display: grid; justify-items: center; align-content: start; gap: 5px; width: 132px; box-sizing: border-box; padding: 12px 6px 6px; border: 1px solid #e3e3e3; background: var(--card); border-radius: 14px; cursor: grab; touch-action: none; user-select: none }
 .rmi:hover { background: var(--surface) }
-.rmi:hover :deep(.mini) { transform: translateY(-3px); box-shadow: 0 8px 18px rgba(0, 0, 0, .12) } .frame.lift .rmi { cursor: grabbing }
+.rmi:hover { box-shadow: 0 8px 18px rgba(0, 0, 0, .12) } .frame.lift .rmi { cursor: grabbing }
 /* текст плитки — одной высоты у всех (название 1 строка, описание ровно 2 строки места): миниатюры и навыки стоят на одной высоте */
 .rmi small { display: grid; grid-template-rows: 15px 25px; gap: 1px; width: 100%; font-size: 10.5px; line-height: 1.2; font-weight: 600; color: var(--hint); text-align: center }
 .rmi small b { overflow: hidden; font-size: 12.5px; font-weight: 800; color: #2c2c2c; text-overflow: ellipsis; white-space: nowrap }
 .rmi small span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2 }
 .rskl { display: flex; gap: 3px; justify-content: center; align-items: center; height: 16px; margin-top: 3px } .rdot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px #f5f5f5 }
-.frame.tdrag .rmi { z-index: 5; cursor: grabbing } .frame.tdrag .rmi :deep(.mini) { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(0, 0, 0, .18) } .frame.tdrag > :not(.rmi) { opacity: .45; transition: opacity .15s } .rchip { padding: 1px 7px; border-radius: 8px; font-size: 10px; font-style: normal; font-weight: 900; color: #fff }
+.frame.tdrag .rmi { z-index: 5; cursor: grabbing } .frame.tdrag .rmi { box-shadow: 0 10px 22px rgba(0, 0, 0, .18) } .frame.tdrag > :not(.rmi) { opacity: .45; transition: opacity .15s } .rchip { padding: 1px 7px; border-radius: 8px; font-size: 10px; font-style: normal; font-weight: 900; color: #fff }
 .rchip.L { background: #1cb0f6 } .rchip.R { background: #a560e8 } .rchip.W { background: #ff9600 } .rchip.S { background: #58cc02 }
-.rnum { position: absolute; top: -3px; left: -3px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; font-style: normal; font-weight: 900; box-shadow: 0 0 0 3px #f5f5f5 }
-.rmi.done :deep(.mini) { border-color: #1fbe78; box-shadow: 0 0 0 1px #1fbe78 } .rmi.done .rnum { background: #1fbe78 } .rmi.now :deep(.mini) { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent) }
+.rnum { position: absolute; top: -8px; left: -8px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; font-style: normal; font-weight: 900; box-shadow: 0 0 0 3px #f5f5f5 }
+.rmi.done { border-color: #1fbe78; box-shadow: 0 0 0 1px #1fbe78 } .rmi.done .rnum { background: #1fbe78 } .rmi.now { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent) }
 .node.fin-n { width: 40px; height: 40px; margin-left: -20px; top: -57px; cursor: default } .node.fin-n svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round }
 .slot { position: absolute; z-index: 2; box-sizing: border-box; border: 3px dashed #0d99ff; border-radius: 22px; background: rgba(13, 153, 255, .06); transition: left .15s ease }
 .grip { flex: none; width: 16px; height: 16px; fill: #a5a5a5 }
 .ib.mv { font-size: 22px; font-weight: 900; color: var(--hint) } .ib.mv:hover:not(:disabled) { background: var(--blue-l); color: var(--blue-d) } .ib.mv:disabled { opacity: .25; cursor: default }
-.flab { display: flex; align-items: center; gap: 6px; height: 34px; margin-top: 14px; padding: 0 2px; cursor: grab; user-select: none; touch-action: none }
+.flab { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 6px; min-height: 34px; margin-top: 14px; padding: 0 2px; cursor: grab; user-select: none; touch-action: none }
+/* подпись уже экрана (195 px вместо 460): кнопки — компактнее и отдельным рядом под названием, если в строку не помещаются */
+.fbtn { display: flex; align-items: center; gap: 1px; margin-left: auto } .flab .ib { width: 26px; height: 26px; border-radius: 8px } .flab .ib svg { width: 17px; height: 17px } .flab .ib.mv { font-size: 18px } .flab .ib.js { font-size: 11px }
 .flab.fix, .flab.ro { cursor: default } .flab b { font-size: 13px; font-weight: 800; color: var(--hint); white-space: nowrap }
 .iss { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-style: normal; font-weight: 800; color: var(--orange-d) }
 /* сам экран — как у ученика на телефоне / планшете */
-.card { display: flex; flex-direction: column; min-height: 330px; box-sizing: border-box; background: var(--card); border: 1px solid #e3e3e3; border-radius: 22px; box-shadow: 0 2px 12px rgba(0, 0, 0, .06); cursor: default; user-select: none; overflow: hidden }
-.card.on { outline: 3px solid #0d99ff; outline-offset: 3px }
+/* экран — вёрстка шириной с телефон (--pw), уменьшенная в --sc раз; рамки, тени и скругления считаем «до уменьшения», чтобы на глаз остались прежними. Высоту под transform вычитает fitCard (отрицательный margin-bottom) */
+.card { display: flex; flex-direction: column; padding: 0; width: var(--pw); margin-right: calc(var(--pw) * (var(--sc) - 1)); transform: scale(var(--sc)); transform-origin: 0 0; min-height: var(--mh); box-sizing: border-box; background: var(--card); border: calc(1px / var(--sc)) solid #e3e3e3; border-radius: calc(22px / var(--sc)); box-shadow: 0 calc(2px / var(--sc)) calc(12px / var(--sc)) rgba(0, 0, 0, .06); cursor: default; user-select: none; overflow: hidden }
+.card > :deep(.lp.embedded) { flex: 1 1 auto; align-self: stretch; width: auto !important; max-width: none !important; max-height: none !important; margin: 0 !important; overflow: visible !important } .card > :deep(.lp.embedded > .body) { flex: 1 1 auto }          /* 04.12.2026: экран на ветке не прокручивается сам и не сжимается — растёт по содержимому, подвал внизу (у «Live · текст под блюром» у .lp оказывался overflow: auto, ширина 350, высота 452) */          /* экран выше содержимого — тянется на всю карточку, подвал с «Продолжить» внизу, как на телефоне */
+.card.on { outline: calc(3px / var(--sc)) solid #0d99ff; outline-offset: calc(3px / var(--sc)) }
 .pbar { flex: none; height: 10px; margin: 16px 110px 4px; border-radius: 6px; background: #e8e8e8; overflow: hidden } .pbar i { display: block; height: 100%; border-radius: 4px; background: #1fbe78 }
 .tm { flex: none; padding: 1px 6px; border-radius: 6px; background: var(--surface); color: #777; font-size: 11px; font-weight: 800; white-space: nowrap }
 .mn { display: flex; align-items: center; gap: 4px; margin-right: auto; font-size: 13px; font-weight: 800; color: var(--hint) } .mn select { padding: 5px 6px; border: 1px solid #dcdcdc; border-radius: 8px; background: var(--card); font: inherit }
