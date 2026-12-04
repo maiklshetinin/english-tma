@@ -382,7 +382,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
     <!-- Итог урока -->
     <div v-if="!free" :ref="watchFrame" class="frame" :class="{ upb: up }" :data-id="'fin-' + item.id" :style="{ left: cx(finI) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px', '--c': FINAL.c }">
      <span class="stem" /><span class="node fin-n" :class="{ done: total && run.at >= total }" :title="finName + ' — всегда в конце ветки'"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span>
-    <div class="flab fix"><span class="kc"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }} · всегда в конце</b></div>
+    <div class="flab fix finl"><svg class="grip ph" viewBox="0 0 24 24" /><span class="tm ph">≈ 2 мин</span><div class="fbtn ph"><button v-for="n in (readonly ? 3 : 6)" :key="n" class="ib" tabindex="-1" /></div><span class="flt"><span class="kc"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }} · всегда в конце</b></span></div>
     <div :ref="fitCard" class="card fin" :class="{ on: sel === 'final', now: total && run.at >= total }" @pointerdown.stop="emit('select', 'final')" @wheel="ownWheel">
       <div v-if="!total" class="fin0"><span class="fi"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }}</b><span>{{ isCk ? 'Здесь ученик увидит итог всей Chapter: что усвоено, что повторить. Появится, когда в чекпоинте будут экраны.' : 'Здесь ученик увидит результат: сколько верных ответов и за сколько времени. Появится, когда в уроке будут экраны.' }}</span></div>
       <LessonPlayer v-else :key="'fin:' + run.key" :inert="sel !== 'final' && !(total && run.at >= total)" :idle="sel !== 'final' && !(total && run.at >= total)" embedded :steps="steps" :start="steps.length" :pct="pctAt(steps.length)" :stats="stats" :resolve="resolve" @restart="restart" @full="emit('play')" />
@@ -449,7 +449,10 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .flab { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 6px; min-height: 34px; margin-top: 14px; padding: 0 2px; cursor: grab; user-select: none; touch-action: none }
 /* подпись уже экрана (195 px вместо 460): кнопки — компактнее и отдельным рядом под названием, если в строку не помещаются */
 .fbtn { display: flex; align-items: center; gap: 1px; margin-left: auto } .flab .ib { width: 26px; height: 26px; border-radius: 8px } .flab .ib svg { width: 17px; height: 17px } .flab .ib.mv { font-size: 18px } .flab .ib.js { font-size: 11px }
-.flab.fix, .flab.ro { cursor: default } .flab b { font-size: 13px; font-weight: 800; color: var(--hint); white-space: nowrap }
+.flab.fix, .flab.ro { cursor: default }
+/* итог урока: невидимая копия строки упражнения (значок, «≈ мин», кнопки) даёт ту же высоту метки, подпись стоит поверх в нижней строке — карточка итога ровно на уровне упражнений */
+.flab.finl { position: relative } .flab .ph { visibility: hidden; pointer-events: none }
+.flab .flt { position: absolute; left: 2px; bottom: 0; height: 26px; display: flex; align-items: center; gap: 6px } .flab b { font-size: 13px; font-weight: 800; color: var(--hint); white-space: nowrap }
 .iss { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-style: normal; font-weight: 800; color: var(--orange-d) }
 /* сам экран — как у ученика на телефоне / планшете */
 /* экран — вёрстка шириной с телефон (--pw), уменьшенная в --sc раз; рамки, тени и скругления считаем «до уменьшения», чтобы на глаз остались прежними. Высоту под transform вычитает fitCard (отрицательный margin-bottom) */
