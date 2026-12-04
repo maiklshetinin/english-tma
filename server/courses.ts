@@ -265,6 +265,21 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       if (typeof v !== 'string' || v.length > 600 || !(isOurKey(v) || isMediaUrl(v))) throw fail(400, 'bad cover')
       await col().doc(id).update({ cover: v }); return { ok: true }
     },
+    /** «Задание» (notes) одного экрана разговора — точечно, без пересохранения всего курса (3.12.2026): { notes: строка } → { ok, notes }.
+     *  Экран ищем по id урока и id экрана (в items и в loose); не разговор или нет такого — 404; не строка — 400; длиннее 4000 — обрезаем */
+    async setStepNotes(uid: string, rawId: unknown, rawItem: unknown, rawStep: unknown, raw: unknown) {
+      const id = checkId(rawId), itemId = checkId(rawItem), stepId = checkId(rawStep)
+      const v = (raw as { notes?: unknown } | null)?.notes
+      if (typeof v !== 'string') throw fail(400, 'bad notes')
+      const d = (await found(id)).data()!, text = v.slice(0, 4000)
+      for (const key of ['items', 'loose'] as const) {
+        const list = (d[key] ?? []) as CourseItem[], st = list.find((x) => x.id === itemId)?.steps?.find((s) => s.id === stepId)
+        if (!st || st.kind !== 'talk') continue
+        st.notes = text          // пустая строка — явная очистка (как в put: putT пишет и '')
+        await col().doc(id).update({ [key]: list, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }); return { ok: true, notes: text }
+      }
+      throw fail(404, 'step not found')
+    },
     async remove(rawId: unknown) { const id = checkId(rawId); await found(id); await col().doc(id).delete() },
     /** Ключи файлов курса (кружки, фото, файлы экранов уроков) — чтобы после удаления курса почистить хранилище */
     filesOf: (c: Pick<Course, 'items' | 'loose'> & { thumbs?: Record<string, string>; cover?: string }) => [...c.items, ...c.loose].flatMap((x) => [x.file, ...(x.steps ?? []).flatMap((s) =>
