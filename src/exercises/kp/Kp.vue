@@ -576,14 +576,6 @@ function jsApply() {
       <span v-else-if="bridge && !isLive" class="kbr" :class="{ off: !bridge.online }"><i />{{ bridge.online ? 'Мост подключён' : 'Мост не в сети — проверки не будет' }}<template v-for="s in bridge.sites" :key="s"><img v-if="aiIcon(s)" :src="aiIcon(s)" alt="" />{{ s }}</template></span>
       <button v-if="liveLine" type="button" class="knt kntbtn" :class="[liveLine.st, { on: logOpen }]" title="Журнал Live: что ушло в модель и что она ответила" @pointerdown.stop @click="logOpen = !logOpen"><i />{{ liveLine.t }}<em v-if="liveLine.st === 'connecting' && !/с$/.test(liveLine.t)" class="kdd"><b>.</b><b>.</b><b>.</b></em><small v-if="liveLine.s" class="knts">{{ liveLine.s }}</small><b class="kntlg">журнал {{ logOpen ? '▴' : '▾' }}</b></button>
       <button v-if="jcol && liveLog && !idle" type="button" class="kjlb" :class="{ on: logOpen }" title="Журнал нейросети колонкой: что ушло в модель, что она ответила, что отсекло приложение" @pointerdown.stop @click="logOpen = !logOpen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>Журнал</button>
-      <Teleport to="body"><aside v-if="jcol && logOpen && liveLog" class="kjl" @pointerdown.stop @wheel.stop>
-        <div class="kjlh"><b>Журнал Live</b><small :class="liveLine?.st">● {{ ballNet[step.id]?.model || 'Live' }}</small><button type="button" class="kjlc" @click="jCopy">{{ jCopied ? 'Скопировано' : 'Копировать' }}</button><button type="button" class="kjlx" aria-label="Закрыть журнал" @click="logOpen = false">✕</button></div>
-        <div class="kjlf"><button v-for="f in JF" :key="f.k" type="button" :class="{ on: jf === f.k }" @click="jf = f.k">{{ f.t }}</button></div>
-        <ol ref="logEl" class="kjll"><li v-if="!jList.length" class="kjl0">пока пусто</li>
-          <li v-for="x in jList" :key="x.i" :class="'k-' + x.k"><time>{{ x.t.toFixed(1) }} с</time><b>{{ LOGK[x.k] || x.k }}</b>
-            <span :class="{ mono: x.k === 'cover' }">{{ jOpen.has(x.i) && x.full ? x.full : x.x }}<button v-if="x.full" type="button" class="kjlm" @click="jToggle(x.i)">{{ jOpen.has(x.i) ? 'свернуть' : 'целиком' }}</button></span></li></ol>
-        <div class="kjls">{{ jStat }}</div>
-      </aside></Teleport>
       <div v-if="logOpen && liveLog && !jcol" class="klog" @pointerdown.stop @wheel.stop>
         <div class="klogh"><b>Журнал Live</b><small>что ушло в модель и что она ответила · новое внизу</small><button type="button" class="klogx" aria-label="Закрыть журнал" @click="logOpen = false">✕</button></div>
         <ol ref="logEl" class="klogl"><li v-if="!liveLog.length" class="klk0">пока пусто</li><li v-for="(x, i) in liveLog" :key="i" :class="'k-' + x.k"><time>{{ x.t.toFixed(1) }}</time><b>{{ LOGK[x.k] || x.k }}</b><span>{{ x.x }}</span></li></ol>
@@ -608,6 +600,16 @@ function jsApply() {
       <ExTool title="JSON экрана — то же большое окно, что «{ }»: всё, что можно поменять у этого экрана, и справа — «Что принимает»" @click="ed.json(step)">JSON</ExTool>          <!-- 23.11.2026: своё маленькое поле со своим форматом убрано -->
     </span>
   </template>
+  <!-- 04.12.2026: журнал-колонка вынесена из ветки «ещё не Готово» — раньше после «Готово» ветка заменялась итогом и журнал пропадал (данные в ballNet[id].log целы) -->
+  <button v-if="part === 'fb' && p.st.done && !p.edit && !idle && jcol && liveLog" type="button" class="kjlb kjlb-done" :class="{ on: logOpen }" title="Журнал нейросети колонкой — остаётся и после «Готово»" @pointerdown.stop @click="logOpen = !logOpen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>Журнал</button>
+  <Teleport to="body"><aside v-if="part === 'fb' && !p.edit && !idle && jcol && logOpen && liveLog" class="kjl" @pointerdown.stop @wheel.stop>
+    <div class="kjlh"><b>Журнал Live</b><small :class="liveLine?.st">● {{ ballNet[step.id]?.model || 'Live' }}</small><button type="button" class="kjlc" @click="jCopy">{{ jCopied ? 'Скопировано' : 'Копировать' }}</button><button type="button" class="kjlx" aria-label="Закрыть журнал" @click="logOpen = false">✕</button></div>
+    <div class="kjlf"><button v-for="f in JF" :key="f.k" type="button" :class="{ on: jf === f.k }" @click="jf = f.k">{{ f.t }}</button></div>
+    <ol ref="logEl" class="kjll"><li v-if="!jList.length" class="kjl0">пока пусто</li>
+      <li v-for="x in jList" :key="x.i" :class="'k-' + x.k"><time>{{ x.t.toFixed(1) }} с</time><b>{{ LOGK[x.k] || x.k }}</b>
+        <span :class="{ mono: x.k === 'cover' }">{{ jOpen.has(x.i) && x.full ? x.full : x.x }}<button v-if="x.full" type="button" class="kjlm" @click="jToggle(x.i)">{{ jOpen.has(x.i) ? 'свернуть' : 'целиком' }}</button></span></li></ol>
+    <div class="kjls">{{ jStat }}</div>
+  </aside></Teleport>
 </template>
 
 <style scoped>
