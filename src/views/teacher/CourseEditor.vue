@@ -34,7 +34,7 @@ import { presetSchema, stepSchema } from '../../exercises/schema'          // «
 import { shrinkPhoto, PHOTO } from '../../utils/shrink'
 import LessonPlayer from '../../components/LessonPlayer.vue'
 import { TOPICS, detectTopic } from '../../utils/skills'
-import { MF_IDS, INTERACTIVE, KINDS, TEMPLATES, STEPS_MAX, RAIL_H, RAIL_X0, SCR_W, SCR_STEP, SCR_SCALE, fishLesson, stepIssue, stepsOut, keepLocalFiles, stepRefs, stepId, lessonMin, stepJson, stepsFromJson, SKILL_T, SKILLS, BOOK_TPL, PAGE_TPL, BOOK, tplOf, typeId } from '../../utils/lesson'
+import { MF_IDS, INTERACTIVE, KINDS, TEMPLATES, STEPS_MAX, RAIL_H, MINI_W, MINI_H, RAIL_X0, SCR_W, SCR_STEP, SCR_SCALE, fishLesson, stepIssue, stepsOut, keepLocalFiles, stepRefs, stepId, lessonMin, stepJson, stepsFromJson, SKILL_T, SKILLS, BOOK_TPL, PAGE_TPL, BOOK, tplOf, typeId } from '../../utils/lesson'
 import { audSrc, imgSrc } from '../../composables/useCardMedia'
 const AI_SITES = ['ChatGPT', 'Gemini', 'Claude']          // чаты, с которыми работает мост (значки — public/ai/)
 
@@ -648,7 +648,7 @@ watch(() => trayTab.value, () => { trSel.value = '' })
 // Превью плиток меню (25.11.2026): своя картинка вместо живой миниатюры — любой скриншот / фото. Выбрали плитку → «🖼 Превью» в углу,
 // или перетащили картинку на плитку, или Ctrl+V при выбранной плитке. Картинка режется по центру под плитку (4:5) и сжимается;
 // хранится в хранилище курса (doc.thumbs[id шаблона] = ключ файла), видна на любом устройстве. «Сбросить превью» — снова живая
-const THUMB_W = 372, THUMB_H = 363          // экран плитки 124×121 (без белого подвала), втрое — чётко на любых экранах
+const THUMB_W = MINI_W * 3, THUMB_H = MINI_H * 3          // плитка MINI_W × MINI_H (в пропорции экрана), втрое — чётко на любых экранах
 const thumbOf = (id) => doc.thumbs?.[id] || ''
 const thumbBusy = ref('')
 async function thumbCut(file) {
@@ -694,7 +694,7 @@ const XGROUPS = computed(() => (trayTab.value === 'arch'
   .map((g, _, all) => ({ ...g, cols: all.length > 1 || trayFit(g.items.length) ? g.items.length : Math.max(1, Math.floor((W.value - 16 - TRAY_PAD + TILE_GAP) / TILE_W)) })))
 // 25.11.2026: одна группа во вкладке — сначала в один ряд до края окна; чуть не влезает (до 15 %) — меню слегка уменьшается (zoom),
 // второй ряд — только когда совсем никак. TILE_W — плитка 126 + промежуток 2, TRAY_PAD — поля меню и группы
-const TILE_W = 128, TILE_GAP = 2, TRAY_PAD = 30
+const TILE_W = MINI_W + 4, TILE_GAP = 2, TRAY_PAD = 30
 const trayNeed = (n) => n * TILE_W - TILE_GAP + TRAY_PAD
 const trayFit = (n) => trayNeed(n) * 0.85 <= W.value - 16
 const trayZoom = computed(() => { if (tray.value !== 'inter') return 1; const g = XGROUPS.value; if (g.length !== 1) return 1; const need = trayNeed(g[0].items.length); return need > W.value - 16 && trayFit(g[0].items.length) ? +((W.value - 16) / need).toFixed(3) : 1 })
@@ -844,7 +844,7 @@ async function sdUp(e) {
 let placing = false
 function placeStart(id, e, n = 0) {
   const w = toWorld(e.clientX, e.clientY)
-  Object.assign(sd, { on: true, rail: null, tileOff: { dx: 66, dy: 80 }, asTile: true, cx: e.clientX, cy: e.clientY, tray: id, preview: makeTpl(id, n), list: [], extra: null, s0: w, w, ox: SCR_W / 2, oy: 24, to: null })
+  Object.assign(sd, { on: true, rail: null, tileOff: { dx: MINI_W / 2 + 4, dy: MINI_H / 2 }, asTile: true, cx: e.clientX, cy: e.clientY, tray: id, preview: makeTpl(id, n), list: [], extra: null, s0: w, w, ox: SCR_W / 2, oy: 24, to: null })
   placing = true          // меню не закрываем: над ним плитка остаётся плиткой, закроется, когда экран поставят
   addEventListener('pointermove', sdMove); addEventListener('pointerdown', placeDown, true)
 }
@@ -1865,7 +1865,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 </script>
 
 <template>
-  <div class="ce" :class="{ dragging: drag.on || maskDrag }" @dragover="fileOver" @dragleave="fileLeave" @drop="fileDrop">
+  <div class="ce" :class="{ dragging: drag.on || maskDrag }" :style="{ '--mw': MINI_W + 'px', '--mh': MINI_H + 'px' }" @dragover="fileOver" @dragleave="fileLeave" @drop="fileDrop">
     <input ref="fileInput" type="file" :accept="pickKind === 'photo' ? 'image/*' : 'video/*'" multiple hidden @change="onPicked" />
     <div ref="board" class="board" :class="{ settling, panning, wheeling, moving: sd.on, dragging: drag.on && drag.from === 'loose', placing: noteTool, hand: handOn, pen: tool === 'pen' && !handOn && !noteTool }" :style="[dots, tool === 'pen' && !handOn && !noteTool ? { cursor: penCursor } : null]" @pointerdown="boardDown" @pointermove="boardMove" @pointerup="boardUp" @pointercancel="boardUp" @pointerleave="ghost = null" @wheel="onWheel" @contextmenu.prevent="onCtx">
       <div v-if="settling" class="opening"><i />Открываю курс…</div>
@@ -2128,7 +2128,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 
     <!-- Снизу: панель как в FigJam — группа, над ней ряд элементов -->
     <!-- плитка из меню, пока её тянут не над местом, куда можно поставить: того же размера, с того же места под курсором -->
-    <div v-if="sd.on && sd.asTile && tileItem" class="mig" :style="{ left: sd.cx - (sd.tileOff?.dx ?? 66) + 'px', top: sd.cy - (sd.tileOff?.dy ?? 80) + 'px' }">
+    <div v-if="sd.on && sd.asTile && tileItem" class="mig" :style="{ left: sd.cx - (sd.tileOff?.dx ?? MINI_W / 2 + 4) + 'px', top: sd.cy - (sd.tileOff?.dy ?? MINI_H / 2) + 'px' }">
       <ExerciseMini :id="tileItem.base || tileItem.id" size="rail" />          <!-- не "tray": класс .tray здесь — сама панель меню (fixed внизу экрана), плитка уезжала бы туда -->
       <small><b>{{ tileItem.t }}</b><span>{{ tileItem.d }}</span></small>
       <span v-if="skillsT(tileItem).length" class="skl"><i v-for="k in skillsT(tileItem)" :key="k" class="chip" :class="k">{{ SKILL_T[k] }}</i></span>
@@ -2172,7 +2172,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
         <div class="xrow" :class="{ wrap: ONE_TABS.includes(trayTab) }">
         <p v-if="trayTab === 'murphy' && !XGROUPS.length" class="xarn">Здесь будут упражнения по красному Мёрфи (English Grammar in Use) — пока пусто.</p>
         <p v-if="trayTab === 'arch' && !XGROUPS.length" class="xarn">В архиве пусто. Нажмите на плашку в другой вкладке, потом «В архив» справа в ряду вкладок — она переедет сюда.</p>          <!-- Karta Polaka: группы по одной плашке — переносятся рядами по ширине окна, без горизонтального скролла (21.11.2026) -->
-        <div v-for="g in XGROUPS" :key="g.k" class="xg" :class="[g.k, { bk: g.book }]"><div v-if="!ONE_TABS.includes(trayTab)" class="xgh"><b>{{ g.t }}<em v-if="g.exp" class="xexp" title="Новые упражнения по учебнику — пробуем, могут поменяться">тестовые</em></b><small>{{ g.d }}</small></div><div class="xgc" :style="{ gridTemplateColumns: `repeat(${g.cols}, 126px)` }">
+        <div v-for="g in XGROUPS" :key="g.k" class="xg" :class="[g.k, { bk: g.book }]"><div v-if="!ONE_TABS.includes(trayTab)" class="xgh"><b>{{ g.t }}<em v-if="g.exp" class="xexp" title="Новые упражнения по учебнику — пробуем, могут поменяться">тестовые</em></b><small>{{ g.d }}</small></div><div class="xgc" :style="{ gridTemplateColumns: `repeat(${g.cols}, ${MINI_W + 2}px)` }">
         <div v-for="t in g.items" :key="t.id" class="miw" :class="{ pvon: pvOpen === t.id, tsel: trSel === t.id, tdrop: thumbBusy === t.id }" @click="trSel = t.id" @dragover.prevent @drop.prevent="trSel = t.id; thumbSet(t.id, $event.dataTransfer?.files?.[0])"><span class="mtag"><code :class="{ on: copiedId === typeId(t.id) }" :title="copiedId === typeId(t.id) ? 'Скопировано' : (typeId(t.id) !== t.id ? 'ID упражнения: язык (зашит в тип) и тип' : 'ID упражнения') + ' — так оно называется в JSON (type) и в tools/make-json.py. Нажмите — скопировать'" @pointerdown.stop @click.stop="copyId(typeId(t.id))">{{ copiedId === typeId(t.id) ? '✓ ' + typeId(t.id) : typeId(t.id) }}</code><button v-if="PRESET_SET.has(t.id)" class="mjs" :title="'Общие промпты и настройки «' + t.t + '» для всего курса — действуют на все такие экраны без своих'" :aria-label="'Настройки упражнения «' + t.t + '» в курсе'" :class="{ on: !!doc.presets?.[t.id] }" @pointerdown.stop @click.stop="preOpen(t.id)">{ }</button><button v-else-if="t.id !== 'lesson'" class="mjs" :title="'Образец JSON экрана «' + t.t + '» — посмотреть, что в нём задаётся'" :aria-label="'JSON упражнения «' + t.t + '»'" @pointerdown.stop @click.stop="smpOpen(t.id)">{ }</button></span><button class="mi" :title="t.id === 'lesson' ? 'Сразу 7 экранов-образцов: новые слова, выбор, пары, подсказка, «собери фразу»' : PRESET_SET.has(t.id) ? 'Нажмите — пресеты сверху. Потяните — на доску' : KINDS[t.kind].d" @pointerdown.prevent="trayDown($event, t.id)">
           <span v-if="thumbOf(t.id)" class="mthumb"><img :src="resolveRef(thumbOf(t.id), 'image')" alt="" draggable="false" /></span><ExerciseMini v-else :id="t.base || t.id" size="rail" />          <!-- 25.11.2026: своё превью (doc.thumbs) — вместо живой миниатюры. 18.11.2026: все миниатюры — из ExerciseMini (мини-скриншоты), те же, что на ветке урока -->
           <small :title="t.t + ' — ' + t.d + (BOOK[t.id] ? '\nВ учебнике: ' + BOOK[t.id].en + (BOOK[t.id].also ? '\nТакже: ' + BOOK[t.id].also : '') : '')"><b>{{ t.t }}</b><span>{{ t.d }}</span></small>          <!-- 24.11.2026: серое описание под названием вернули; сверху — тег-ID -->
@@ -2469,7 +2469,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .pgo:active { transform: translateY(2px); box-shadow: none }
 .sdmark { position: absolute; z-index: 10020; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--blue, #2aabee); box-shadow: 0 0 0 3px rgba(42, 171, 238, .25); pointer-events: none }
 .sdbead { position: absolute; z-index: 10020; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 4px dashed var(--blue, #2aabee); pointer-events: none }
-.mig { position: fixed; z-index: 10060; display: grid; justify-items: center; gap: 5px; width: 132px; box-sizing: border-box; padding: 6px 4px 4px; pointer-events: none; animation: mig .12s ease-out }
+.mig { position: fixed; z-index: 10060; display: grid; justify-items: center; gap: 5px; width: calc(var(--mw) + 8px); box-sizing: border-box; padding: 6px 4px 4px; pointer-events: none; animation: mig .12s ease-out }
 .mig :deep(.mini) { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(0, 0, 0, .2) }
 .mig small { display: grid; gap: 1px; font-size: 10.5px; line-height: 1.2; font-weight: 600; color: var(--hint); text-align: center } .mig small b { font-size: 12.5px; font-weight: 800; color: #2c2c2c }
 @keyframes mig { from { transform: scale(1.06); opacity: .6 } }
@@ -2568,7 +2568,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .miw { position: relative; display: grid }
 /* пресеты (24.11.2026): счётчик на плитке и ряд сверху */
 .miw.pvon .mi { box-shadow: 0 0 0 2px #1f1f1f }
-.pvt .xg { flex: none } .pvaddw { display: flex } .pvaddw .pvadd { width: 126px; min-height: 100% }
+.pvt .xg { flex: none } .pvaddw { display: flex } .pvaddw .pvadd { width: calc(var(--mw) + 2px); min-height: 100% }
 .mpv { position: absolute; left: 6px; right: 6px; bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 5px; height: 22px; border: 0; border-radius: 8px; background: rgba(255,255,255,.75); color: #4a4f57; font: inherit; font-size: 11px; font-weight: 800; cursor: pointer } .mpp { font-style: normal; font-size: 15px; font-weight: 900; line-height: 1; color: #1f1f1f } .mpv b { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #e2e5ea; font-size: 10.5px; line-height: 16px } .mpv.many b { background: #1f1f1f; color: #fff } .mpv:hover, .mpv.on { background: #fff; box-shadow: 0 0 0 1.5px #9aa3b0 }
 .mpc { flex: none; min-width: 20px; height: 20px; padding: 0 5px; border: 0; border-radius: 10px; background: #e2e5ea; color: #4a4f57; font: 800 11px/20px inherit; cursor: pointer } .mpc.many { background: #1f1f1f; color: #fff } .mpc.on, .mpc:hover { box-shadow: 0 0 0 2px #9aa3b0 }
 .mpn { display: block; font-size: 11.5px; font-weight: 600; color: #6b7280 }
@@ -2602,7 +2602,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .xgc { display: grid; gap: 2px 4px }
 .skl { display: flex; gap: 3px; justify-content: center } .chip { padding: 1px 7px; border-radius: 8px; font-size: 10px; font-style: normal; font-weight: 900; color: #fff }          /* навык → аналитика */
 .chip.L { background: #1cb0f6 } .chip.R { background: #a560e8 } .chip.W { background: #ff9600 } .chip.S { background: #58cc02 }
-.tray.inter .mini { width: 124px; height: 156px; padding: 6px 9px 16px; gap: 4px; overflow: hidden } .tray.inter .mi { width: 126px; gap: 4px; padding: 2px 1px 2px; align-self: start }          /* 25.11.2026: плотнее — значка архива на плитке нет, подложка обнимает экран */
+.tray.inter .mini { width: var(--mw); height: var(--mh); padding: 6px 9px 16px; gap: 4px; overflow: hidden } .tray.inter .mi { width: calc(var(--mw) + 2px); gap: 4px; padding: 2px 1px 2px; align-self: start }          /* 25.11.2026: плотнее — значка архива на плитке нет, подложка обнимает экран */
 .tray.inter .mini .mb { right: 6px; bottom: 5px; width: 26px; height: 7px } .tray.inter .mini.lesson { overflow: visible } .tray.inter .mini .ms { transform: scale(.82); transform-origin: top center }
 .tray.inter .mi small { font-size: 10.5px; line-height: 1.2 } .tray.inter .mi small b { font-size: 12.5px }
 /* плитки меню — одной высоты: название в строку («…», целиком — в подсказке), описание — ровно 2 строки места; миниатюры и навыки — ровными рядами */
@@ -2655,7 +2655,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .xarb code { font: 700 12px ui-monospace, Menlo, monospace } .xarx { margin-left: 2px; width: 18px; height: 18px; border-radius: 5px; background: #fff; color: #999; display: grid; place-items: center; font-size: 10px }
 /* 25.11.2026 (макет «Плитки меню ниже»): экран в плитке без белого подвала (124×116); ID и «{ }» — поверх экрана в углах;
    при наведении — лёгкая тень всей плитки, без подъёма экрана */
-.tray.inter .mini { height: 121px } .tray.inter .mthumb { height: 121px }          /* 121 — кнопка «Продолжить» видна, белая полоса подвала под ней — нет */
+.tray.inter .mini { height: var(--mh) } .tray.inter .mthumb { height: var(--mh) }          /* 04.12.2026: плитка целиком в пропорции экрана (раньше 121 — подрезали подвал) */
 .tray.inter .miw { position: relative; border-radius: 10px; transition: box-shadow .15s }
 .tray.inter .mtag { position: absolute; z-index: 3; top: 6px; left: 6px; right: 6px; height: auto; padding: 0; gap: 4px; justify-content: space-between; pointer-events: none }
 .tray.inter .mtag > * { pointer-events: auto }
@@ -2665,7 +2665,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .tray.inter .miw:hover:not(.tsel) { box-shadow: 0 2px 10px rgba(0, 0, 0, .09) }
 .miw.tsel { box-shadow: 0 0 0 3px #0d99ff; border-radius: 12px }
 .xthb { margin-left: 0; background: #eef4fd; color: #1d5fb0; box-shadow: inset 0 0 0 1.5px #9cc7f2 } .xthb.x { background: #f4f4f5; color: #666; box-shadow: inset 0 0 0 1.5px #ddd }
-.mthumb { display: block; width: 124px; height: 156px; border-radius: 10px; overflow: hidden; border: 1px solid #e3e3e3; background: #fff } .mthumb img { display: block; width: 100%; height: 100%; object-fit: cover }
+.mthumb { display: block; width: var(--mw); height: var(--mh); border-radius: 10px; overflow: hidden; border: 1px solid #e3e3e3; background: #fff } .mthumb img { display: block; width: 100%; height: 100%; object-fit: cover }
 .miw.tdrop { opacity: .55 }
 .xtab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); color: var(--hint); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .xtab:hover { color: var(--text) } .xtab.on { border-color: #b5d4f4; background: #e6f1fb; color: #185fa5 }

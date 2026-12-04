@@ -5,26 +5,30 @@
 // size: 'tray' / 'rail' — 124×156, как в меню «Exercise». idle (23.11.2026) — таймеры и анимации шаблона в значке стоят. Не шаблон экрана (например, «Готовый урок») — стопка карточек.
 import { computed } from 'vue'
 import LessonPlayer from './LessonPlayer.vue'
-import { TEMPLATES } from '../utils/lesson'
+import { TEMPLATES, PHONE_W, MINI_W, MINI_H } from '../utils/lesson'
 const props = defineProps({ id: { type: String, required: true }, size: { type: String, default: 'tray' } })
 const ALIAS = { spell: 'order', speak: 'sayword' }          // старые id шаблонов
 const bid = computed(() => { const b = props.id.replace(/^pg_/, ''); return ALIAS[b] ?? b })
 const steps = computed(() => { const t = TEMPLATES.find(x => x.id === bid.value); if (!t) return null; const s = t.make(); if (props.id.startsWith('pg_')) s.bs = 'page'; return [s] })
 const resolve = (v, k) => (k === 'image' ? v : '')          // в значке — только картинки
 const small = computed(() => props.size === 'tray' || props.size === 'rail')
+// плитка в пропорции экрана на ветке: экран верстается шириной PHONE_W, как на холсте, и уменьшается до ширины плитки (внутри рамки 1 px)
+const K = (MINI_W - 2) / PHONE_W
+const boxStyle = computed(() => (small.value ? { width: MINI_W + 'px', height: MINI_H + 'px' } : null))
+const scStyle = computed(() => (small.value ? { width: PHONE_W + 'px', height: (MINI_H - 2) / K + 'px', transform: `scale(${K})` } : null))
 </script>
 
 <template>
-  <span v-if="steps" class="mini xmt" :class="size" inert aria-hidden="true">
-    <span class="sc" :class="{ big: !small }"><LessonPlayer :steps="steps" :resolve="resolve" embedded mini idle :pct="30" /></span>
+  <span v-if="steps" class="mini xmt" :class="size" :style="boxStyle" inert aria-hidden="true">
+    <span class="sc" :class="{ big: !small }" :style="scStyle"><LessonPlayer :steps="steps" :resolve="resolve" embedded mini idle :pct="30" /></span>
   </span>
-  <span v-else class="mini" :class="[id, size]"><span class="ms"><i /><i /><i /></span></span>
+  <span v-else class="mini" :class="[id, size]" :style="boxStyle"><span class="ms"><i /><i /><i /></span></span>
 </template>
 
 <style scoped>
 .mini { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 150px; height: 104px; box-sizing: border-box; padding: 8px 12px; border: 1px solid #e3e3e3; border-radius: 10px; background: var(--card); transition: transform .15s, box-shadow .15s }
 /* размер «как в меню Exercise» (CourseEditor → .tray.inter .mini) */
-.mini.tray, .mini.rail { width: 124px; height: 156px; padding: 6px 9px 16px; gap: 4px; overflow: hidden }
+.mini.tray, .mini.rail { padding: 6px 9px 16px; gap: 4px; overflow: hidden }          /* размер — из MINI_W / MINI_H (boxStyle) */
 /* экран — как карточка на ветке урока (460 px), уменьшенный; высотой во весь значок: подвал с кнопкой — внизу, лишнее уходит под него */
 .mini.xmt { display: block; padding: 0 !important; overflow: hidden; pointer-events: none; user-select: none }
 .sc { position: absolute; left: 0; top: 0; width: 460px; height: calc(154px * 460 / 122); transform: scale(calc(122 / 460)); transform-origin: 0 0 }

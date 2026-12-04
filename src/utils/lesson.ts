@@ -74,6 +74,8 @@ export const SCR_W = PHONE_W * SCR_SCALE, SCR_STEP = SCR_W + SCR_GAP
 export const SCR_MIN_H = 800          // 04.12.2026: 660 → 760 — пропорция современных айфонов 9 : 19,5 при ширине PHONE_W = 350 (350 × 19,5 / 9 ≈ 758)
 /** Сколько места по вертикали занимает горизонтальный рельс урока с карточками экранов (редактор курса раздвигает рельс): мин. высота экрана на холсте + подпись и ножка. При SCR_SCALE 0.5 — прежние 390 */
 export const RAIL_H = Math.round(SCR_MIN_H * SCR_SCALE) + 60
+/** Плитка экрана в меню «Exercise»: ширина — своя, высота — в пропорции экрана на ветке (PHONE_W × SCR_MIN_H), чтобы плитка выглядела как сам экран (04.12.2026: было 124×121 — почти квадрат) */
+export const MINI_W = 100, MINI_H = Math.round(MINI_W * SCR_MIN_H / PHONE_W)
 
 export const KINDS: Record<StepKind, { t: string; d: string; c: string; dk: string; ic: string; head: string }> = {
   intro: { t: 'Новое слово', d: 'Видео, фото или аудио и слово с примером — знакомим с новой лексикой', c: 'var(--blue)', dk: 'var(--blue-d)', head: 'Смотрите, новое слово!',
