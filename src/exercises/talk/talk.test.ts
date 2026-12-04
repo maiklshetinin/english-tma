@@ -20,7 +20,7 @@ describe('«Разговор с Gemini»: JSON экрана', () => {
     expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: Pierwsza chwilka')).toEqual({ ok: false, fix: 'Pierwsza chwilka' })          // ещё печатается
     expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: ')).toEqual({ ok: false })
     expect(gradeFromReply('Świetnie! Bardzo ładnie powtórzyłeś.')).toEqual({ ok: true }); expect(gradeFromReply('Tak, to zdanie było poprawne.')).toEqual({ ok: true }); expect(gradeFromReply('Great! Nice sentence.')).toEqual({ ok: true })
-    for (const t of ['Śmiało, nie spiesz się.', 'Nie do końca cię zrozumiałam.', 'To była kiełbasa i ser. Powtórz proszę to zdanie tylko raz.', 'It is 12:30 now', '']) expect(gradeFromReply(t)).toBeNull()
+    for (const t of ['Śmiało, nie spiesz się.', 'Nie do końca cię zrozumiałam.', 'It is 12:30 now', '']) expect(gradeFromReply(t)).toBeNull()
   })
 
   // 23.11.2026: как на плитке — все настройки
@@ -193,6 +193,17 @@ describe('diffWords: лишнее в начале и в конце — не ош
     expect(marked(diffWords('I woke up early okay', 'I woke up early').said)).toEqual([])
     expect(marked(diffWords('Idę do kina', 'Idę do szkoły').said)).toEqual(['kina'])
     expect(marked(diffWords('I Hello woke up', 'I woke up').said)).toEqual(['Hello'])
+  })
+})
+describe('gradeFromReply: без двоеточия, но с просьбой повторить (6.12.2026)', () => {
+  it('эталон — всё перед «Powtórz» / «Repeat»', () => {
+    expect(gradeFromReply('Wstałem około dziesiątej. Powtórz, proszę, ten fragment.')).toEqual({ ok: false, fix: 'Wstałem około dziesiątej.' })
+    expect(gradeFromReply('To była kiełbasa i ser. Powtórz proszę to zdanie tylko raz.')).toEqual({ ok: false, fix: 'To była kiełbasa i ser.' })
+    expect(gradeFromReply('Prawie dobrze. Wstałem około dziesiątej. Powtórz proszę.')).toEqual({ ok: false, fix: 'Wstałem około dziesiątej.' })
+  })
+  it('одно короткое «Blisko!» — не эталон; похвала по-прежнему верно', () => {
+    expect(gradeFromReply('Blisko! Powtórz proszę.')).toBeNull()
+    expect(gradeFromReply('Świetnie! Powtórz proszę jeszcze raz.')).toEqual({ ok: true })
   })
 })
 describe('gradeFromReply: кавычки вокруг эталона', () => {
