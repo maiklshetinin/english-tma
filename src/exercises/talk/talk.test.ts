@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { stepJson, applyStepJson, stepsFromJson, tplOf, TEMPLATES, typeId, tplFromType, type Step } from '../../utils/lesson'
 import { DEF_PROMPT, LOCK, OPENER, EN_PROMPT, EN_LOCK, EN_OPENER, LANGS, EVAL_PROMPT, EVAL_ASK, talkCfg, talkTpl, gradeOn, talkFields, talkSystem, talkRole, EXAM_PROMPT, EXAM_STAR, notesItems, notesAdd, notesRemove, notesHas, noteClean, NOTE_MAX } from './defaults'
 import { gradeFromReply } from './grade'
+import { diffWords } from './diff'
 import { requests } from '../requests'
 
 // «Разговор с Gemini» (только польский): JSON экрана показывает всё, что уходит в Live-модель, а в экране хранятся только отличия (20.11.2026)
@@ -13,9 +14,9 @@ describe('«Разговор с Gemini»: JSON экрана', () => {
   })
   it('вердикт из ответа Gemini (grade.ts): двоеточие → исправление до точки; похвала → верно; иначе неясно', () => {
     expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: Pierwsza chwilka była, kiedy poszedłem do łazienki, gdzie umyłem zęby i twarz. Powtórz proszę ten poprawny wariant.')).toEqual({ ok: false, fix: 'Pierwsza chwilka była, kiedy poszedłem do łazienki, gdzie umyłem zęby i twarz.' })
-    expect(gradeFromReply('Chyba miałeś na myśli: nic nie mówiłem, bo odpoczywałem. Jeśli chcesz, powiedz, co robiłeś później.')).toEqual({ ok: false, fix: 'nic nie mówiłem, bo odpoczywałem.' })
+    expect(gradeFromReply('Chyba miałeś na myśli: nic nie mówiłem, bo odpoczywałem. Jeśli chcesz, powiedz, co robiłeś później.')).toEqual({ ok: false, fix: 'nic nie mówiłem, bo odpoczywałem. Jeśli chcesz, powiedz, co robiłeś później.' })
     expect(gradeFromReply('Not quite. Better to say: I went to the bathroom. Please repeat.')).toEqual({ ok: false, fix: 'I went to the bathroom.' })
-    expect(gradeFromReply('Close! You can say: "I have been here since 12:30." Try again.')).toEqual({ ok: false, fix: 'I have been here since 12:30.' })
+    expect(gradeFromReply('Close! You can say: "I have been here since 12:30." Try again.')).toEqual({ ok: false, fix: 'I have been here since 12:30." Try again.' })
     expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: Pierwsza chwilka')).toEqual({ ok: false, fix: 'Pierwsza chwilka' })          // ещё печатается
     expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: ')).toEqual({ ok: false })
     expect(gradeFromReply('Świetnie! Bardzo ładnie powtórzyłeś.')).toEqual({ ok: true }); expect(gradeFromReply('Tak, to zdanie było poprawne.')).toEqual({ ok: true }); expect(gradeFromReply('Great! Nice sentence.')).toEqual({ ok: true })
@@ -149,5 +150,80 @@ describe('notes (1.12.2026): список «Задание» для ученик
     expect(notesRemove('a, b', 0)).toBe('b')
     expect(notesRemove('a', 0)).toBe(''); expect(talkFields({ notes: notesRemove('a', 0) })).toEqual({})
     expect(notesRemove('a\nb', 5)).toBe('a\nb')
+  })
+})
+
+import { diffWords, type Word } from './diff'
+const bad = (ws: Word[]) => ws.map(w => w.filter(p => p.d).map(p => p.t).join('')).filter(Boolean)
+describe('diffWords', () => {
+  it('зачёркивает лишнее слово и только ошибочное окончание', () => {
+    const r = diffWords('A chciałbym zacząć od swojej pobudki albo przebudzenie.', 'Chciałbym zacząć od swojej pobudki albo przebudzeniem.')
+    expect(bad(r.said)).toEqual(['A'])          // «przebudzenie.» — слово верное, не хватило только «m»
+    expect(bad(r.fix)).toEqual(['m'])
+    expect(r.fix.at(-1)).toEqual([{ t: 'przebudzenie' }, { t: 'm', d: true }, { t: '.' }])
+  })
+  it('неверное окончание: зачёркнут хвост ученика и подсвечен хвост эталона', () => {
+    const r = diffWords('Mam dobry dom', 'Mam dobrą dom')
+    expect(bad(r.said)).toEqual(['y']); expect(bad(r.fix)).toEqual(['ą'])
+  })
+  it('лишняя буква в начале слова: зачёркнута только она', () => {
+    const r = diffWords('W łazience czyściłem zęby i umyłem twarz.', 'W łazience czyściłem zęby i myłem twarz.')
+    expect(bad(r.said)).toEqual(['u']); expect(bad(r.fix)).toEqual([])
+  })
+  it('совсем другое слово — целиком', () => {
+    const r = diffWords('Idę do kina', 'Idę do szkoły')
+    expect(bad(r.said)).toEqual(['kina']); expect(bad(r.fix)).toEqual(['szkoły'])
+  })
+  it('эталон — кусок фразы: слова вне куска не зачёркиваем', () => {
+    const r = diffWords('Mój wczorajszy dzień rozpoczynał się od pobudku.', 'od pobudki.')
+    expect(bad(r.said)).toEqual(['u']); expect(bad(r.fix)).toEqual(['i'])
+  })
+  it('пропущенное слово подсвечивается только в эталоне', () => {
+    const r = diffWords('Idę do domu', 'Idę dziś do domu')
+    expect(bad(r.said)).toEqual([]); expect(bad(r.fix)).toEqual(['dziś'])
+  })
+})
+describe('gradeFromReply: кавычки вокруг эталона', () => {
+  it('закрывающая кавычка перед точкой не попадает в эталон', () => {
+    expect(gradeFromReply('To ważny moment! Poprawnie mówimy: "od pobudki". Powtórz proszę.')).toEqual({ ok: false, fix: 'od pobudki.' })
+  })
+})
+describe('gradeFromReply: эталон из нескольких предложений — до «Powtórz» / «Repeat»', () => {
+  it('Powtórz: исправление целиком, а не до первой точки', () => {
+    expect(gradeFromReply('Rozumiem. Powiedz poprawnie: „Obudziłem się około dziesiątej. W pierwszej kolejności, kiedy już wstałem, poszedłem do łazienki i umyłem zęby oraz twarz”. Powtórz to proszę, tylko jeden raz.'))
+      .toEqual({ ok: false, fix: 'Obudziłem się około dziesiątej. W pierwszej kolejności, kiedy już wstałem, poszedłem do łazienki i umyłem zęby oraz twarz.' })
+  })
+  it('Repeat (английский)', () => {
+    expect(gradeFromReply('Almost. Say it like this: \"I woke up at ten. Then I went to the bathroom.\" Repeat it once, please.'))
+      .toEqual({ ok: false, fix: 'I woke up at ten. Then I went to the bathroom.' })
+  })
+  it('Powtórz ещё не напечатано — показываем всё, что есть', () => {
+    expect(gradeFromReply('Powiedz poprawnie: „Obudziłem się około dziesiątej. W pierwszej')).toEqual({ ok: false, fix: 'Obudziłem się około dziesiątej. W pierwszej' })
+  })
+  it('нет слова Powtórz / Repeat — до конца сообщения', () => {
+    expect(gradeFromReply('Dobrze. Korygując końcówki, powiedz proszę za mną jeden raz: Zaczątem od pobudki. Wstałem około dziesiątej.')).toEqual({ ok: false, fix: 'Zaczątem od pobudki. Wstałem około dziesiątej.' })
+  })
+})
+describe('gradeFromReply: любая форма слова Powtórz', () => {
+  it('«Powtórzesz to poprawnie…» тоже стоп-слово', () => {
+    expect(gradeFromReply('To naturalne. Powiedz proszę: \"Najpierw się obudziłem\". Powtórzesz to poprawnie jeden raz?')).toEqual({ ok: false, fix: 'Najpierw się obudziłem.' })
+  })
+})
+describe('gradeFromReply: английские формулировки просьбы повторить', () => {
+  it('Please repeat / Can you repeat / Repeating', () => {
+    expect(gradeFromReply('Not quite. Better to say: I went to the bathroom. Please repeat.')).toEqual({ ok: false, fix: 'I went to the bathroom.' })
+    expect(gradeFromReply('Try this: \"I woke up at ten. Then I left.\" Can you repeat it correctly once?')).toEqual({ ok: false, fix: 'I woke up at ten. Then I left.' })
+    expect(gradeFromReply('Say: I woke up at ten. Then I left. Repeating it once is enough.')).toEqual({ ok: false, fix: 'I woke up at ten. Then I left.' })
+  })
+})
+describe('diffWords: время цифрами и словами — не ошибка', () => {
+  const marked = (w: { t: string; d?: boolean }[][]) => w.flat().filter(p => p.d).map(p => p.t)
+  it('«10:00» ↔ «dziesiątej» не подсвечивается, остальные ошибки — да', () => {
+    const r = diffWords('Porabiałam. Najpierw obudziłam się około 10:00.', 'Najpierw obudziłem się około dziesiątej.')
+    expect(marked(r.said)).toEqual(['Porabiałam.', 'a']); expect(marked(r.fix)).toEqual(['e'])
+  })
+  it('наоборот: ученик сказал словами, эталон — цифрами', () => {
+    const r = diffWords('Wstałem około dziesiątej', 'Wstałem około 10:00')
+    expect(marked(r.said)).toEqual([]); expect(marked(r.fix)).toEqual([])
   })
 })

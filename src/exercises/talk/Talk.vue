@@ -22,6 +22,7 @@ import TalkAvatar from './TalkAvatar.vue'
 import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speech'
 import J from './talk.json'
 import { gradeFromReply } from './grade'
+import { diffWords } from './diff'
 import { LANGS, talkCfg, talkRole, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean } from './defaults'
 import { showToast } from '../../composables/useToast'
 import { apiRequest } from '../../firebase'
@@ -87,6 +88,7 @@ const grades = computed(() => lines.value.map((l, i) => {
   if (n && n.role === 'ai') return gradeFromReply(n.t) ?? (n.closed ? null : { wait: true })          // ответ ещё идёт — ждём маркер
   return n ? null : { wait: true }          // ответа пока нет
 }))
+const dif = (t, fix) => diffWords(t, fix)          // слова ученика (зачёркнутые ошибки) и эталона (подсвеченные исправления)
 const gSpin = (g, l) => !!g?.wait && st.value === 'live' && now.value - l.gt < 20000          // кружок: проверяется (не дольше 20 с)
 function push(role, chunk) {
   const last = lines.value.at(-1)
@@ -426,7 +428,7 @@ watchEffect(() => {
       <p v-if="err" class="er">{{ err }}</p>
       <div v-if="lines.length" class="txw">
         <div ref="box" class="tx" :class="{ sc: scrolling }" @scroll.passive="onScroll">
-          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small>{{ l.t || (l.draft ? '…' : '') }}<i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b> {{ grades[i].fix }}</small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
+          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
@@ -557,10 +559,13 @@ watchEffect(() => {
 @keyframes tdn { from { opacity: 0; transform: scale(.8) } } @media (prefers-reduced-motion: reduce) { .tdn { animation: none } }
 .b { max-width: 82%; padding: 7px 11px; border-radius: 14px; font-size: 14px; line-height: 1.4; white-space: pre-wrap }
 .b { user-select: text; -webkit-user-select: text; cursor: text }          /* плеер (.lp) запрещает выделение — в репликах чата оно нужно: слова в «Задание» (3.12.2026) */
-.b.ai { align-self: flex-start; background: rgba(75, 141, 248, .12); border-bottom-left-radius: 4px }
-.b.me { align-self: flex-end; background: var(--green-l, #d7ffb8); border-bottom-right-radius: 4px }
-.b.me.ok { background: #e6f8d6; box-shadow: inset 0 0 0 1.5px #8fd16a } .b.me.bad { background: #ffe5e2; color: #9c2c22; box-shadow: inset 0 0 0 1.5px #f0a19a }
-.gf { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 800; color: #3f8a24 } .gf b { margin-right: 3px }
+.b.ai { align-self: flex-start; background: #f6f7f8; border-bottom-left-radius: 4px }          /* ответ ИИ — еле заметная светло-серая подложка */
+.b.me { align-self: flex-end; background: #eef8e6; border-bottom-right-radius: 4px }          /* мягкий зелёный (был насыщенный --green-l) */
+/* подсветка (вариант B, 4.12.2026): бабл остаётся обычным; цвет — только на ошибках, эталон — строкой под репликой */
+.gx { color: #c0392b; text-decoration: line-through; text-decoration-thickness: 1.5px }
+.gok { margin-left: 6px; font-style: normal; font-size: 12px; font-weight: 800; color: #3f8a24 }
+.gf { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(63, 138, 36, .15); font-size: 12.5px; font-weight: 500; color: #4a5a40 } .gf b { margin-right: 5px; color: #3f8a24 }
+.gd { background: rgba(63, 138, 36, .14); color: #2f6d1a; border-radius: 3px; padding: 0 1px; font-weight: 800 }
 .gsp { display: inline-block; width: 11px; height: 11px; margin-left: 7px; vertical-align: -1px; border: 2px solid #9ad07a; border-top-color: transparent; border-radius: 50%; animation: gspin .8s linear infinite }
 @keyframes gspin { to { transform: rotate(360deg) } }
 /* «Задание» (1.12.2026): список по номерам — над разговором */
