@@ -1392,6 +1392,18 @@ function qnEd(x) {
 }
 const sqIds = computed(() => { const out = new Set(); let on = false; for (const x of order.value) { if (x.type === 'unit') on = x.look === 'sq'; else if (on) out.add(x.id) } return out })
 function setRs(u) { if (u.rs === 'off') delete u.rs; else u.rs = 'off'; save() }          // 26.11.2026: урок оборвался — у ученика «продолжить с места» (вкл / выкл)
+// «С места» в редакторе (05.12.2026): только показ — оранжевая плашка «Остановились: упражнение N из M», как её видит ученик в курсе. Ничего не считаем и не пишем:
+// читаем позицию, которую просмотр курса сохранил в браузере (tma.resume.<курс>); выключили «С места» у Chapter — плашки нет. Обновляется при возврате на вкладку
+const rsSaved = ref({})
+const readRsEd = () => { try { rsSaved.value = JSON.parse(localStorage.getItem('tma.resume.' + doc.id)) ?? {} } catch { rsSaved.value = {} } }
+readRsEd(); watch(() => doc.id, readRsEd)
+onMounted(() => addEventListener('focus', readRsEd)); onUnmounted(() => removeEventListener('focus', readRsEd))
+const rsOffIds = computed(() => { const out = new Set(); let off = false; for (const x of order.value) { if (x.type === 'unit') off = x.rs === 'off'; else if (off) out.add(x.id) } return out })
+function rsEd(x) {
+  if (!INTERACTIVE.includes(x.type) || x.type === 'checkpoint' || rsOffIds.value.has(x.id)) return null
+  const n = (x.steps ?? []).filter((v) => !stepIssue(v)).length, at = rsSaved.value[x.id]
+  return at > 0 && at < n ? { at, n } : null
+}
 function setQn(u) { if (u.qn === 'off') delete u.qn; else u.qn = 'off'; save() }          // 26.11.2026: номера вопросов серой строкой под уроками у ученика — вкл / выкл
 function setLook(u, v) { if (v === 'sq') u.look = 'sq'; else delete u.look; save() }
 function setHl(u, how) { delete u.hl; delete u.hlw; if (how === 'none') u.hl = 'none'; if (how === 'wide') u.hlw = true; save() }
@@ -1996,7 +2008,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
             <svg v-if="!covK(x) || !mediaUrl(x)" viewBox="0 0 24 24" class="ic" v-html="T[x.type].ic" />
             <svg v-if="stateOf(x, i) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
             <em class="cap"><span v-if="stateOf(x, i) === 'current'" class="start">Сейчас</span><template v-if="renaming === x.id && !peekOf(x)"><span class="rrow lren" @pointerdown.stop><input v-model="x.title" :data-ren="x.id" class="rin" placeholder="Название урока" @keydown.enter="renameDone" @keydown.esc="renameCancel" @blur="blurRen" @input="save" /><button class="upen fin-ok" title="Готово (Enter) · Esc — отменить" @pointerdown.prevent @click.stop="renameDone"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button></span><input v-if="INTERACTIVE.includes(x.type)" v-model="x.sub" class="rin sub lren" placeholder="о чём урок, например: знакомство и приветствия" @pointerdown.stop @keydown.enter="renameDone" @keydown.esc="renameCancel" @blur="blurRen" @input="save" /><select v-if="INTERACTIVE.includes(x.type)" class="rin tsel lren" title="Тема грамматики — для вкладки Review «Грамматика и навыки»" :value="x.topic ?? ''" @pointerdown.stop @change="setTopic(x, $event.target.value)" @keydown.esc="renameCancel" @blur="blurRen"><option value="">Тема: авто — {{ detectTopic(x.title)?.t ?? 'не нашлась по названию' }}</option><option value="none">Без темы грамматики</option><optgroup v-for="lv in TLVLS" :key="lv" :label="lv"><option v-for="t in TOPICS.filter(t => t.lvl === lv)" :key="t.id" :value="t.id">{{ t.t }}</option></optgroup></select></template>
-              <template v-else><span class="ctl">{{ x.title }}<button class="upen" title="Переименовать урок" @pointerdown.stop @dblclick.stop @click.stop="rename(x)"><svg viewBox="0 0 24 24"><path d="M14.6 6.1l3.3 3.3" /><path d="M4.5 19.5l.8-3.9 10.4-10.4a2 2 0 0 1 2.9 0l.2.2a2 2 0 0 1 0 2.9L8.4 18.7z" /></svg></button></span><span v-if="x.sub" class="csub">{{ x.sub }}</span></template><small>{{ [x.type === 'lesson' ? '' : T[x.type].t, qnEd(x), x.steps?.length ? screens(x.steps.length) : '', x.steps?.length ? `≈ ${lessonMin(x.steps)} мин` : ''].filter(Boolean).join(' · ') }}</small></em>
+              <template v-else><span class="ctl">{{ x.title }}<button class="upen" title="Переименовать урок" @pointerdown.stop @dblclick.stop @click.stop="rename(x)"><svg viewBox="0 0 24 24"><path d="M14.6 6.1l3.3 3.3" /><path d="M4.5 19.5l.8-3.9 10.4-10.4a2 2 0 0 1 2.9 0l.2.2a2 2 0 0 1 0 2.9L8.4 18.7z" /></svg></button></span><span v-if="x.sub" class="csub">{{ x.sub }}</span></template><small>{{ [x.type === 'lesson' ? '' : T[x.type].t, qnEd(x), x.steps?.length ? screens(x.steps.length) : '', x.steps?.length ? `≈ ${lessonMin(x.steps)} мин` : ''].filter(Boolean).join(' · ') }}</small><span v-if="rsEd(x)" class="rsm" title="Урок оборвался — так у ученика под ним «Остановились», а в карточке — «Продолжить с N-го» или «Заново»"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ rsEd(x).at + 1 }} из {{ rsEd(x).n }}</span></em>
             <!-- обложка выбранного урока: фото или кружок, как в Busuu -->
             <div v-if="sel === x.id && BRANCH.includes(x.type) && !drag.on" class="cov" @pointerdown.stop @dblclick.stop>
               <button title="Переименовать (Enter)" @click="rename(x)"><svg viewBox="0 0 24 24"><path d="M14.6 6.1l3.3 3.3" /><path d="M4.5 19.5l.8-3.9 10.4-10.4a2 2 0 0 1 2.9 0l.2.2a2 2 0 0 1 0 2.9L8.4 18.7z" /></svg></button>
@@ -2433,6 +2445,10 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .ok circle { fill: #1fbe78; stroke: #fff; stroke-width: 2 } .ok path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
 .cap { left: calc(100% + 22px); width: 190px; gap: 2px; font-size: 15px; font-weight: 800; color: var(--text) }
 .cap small { font-size: 12.5px; font-weight: 600; color: var(--hint) }
+/* 05.12.2026: плашка «Остановились» (только показ, как в курсе у ученика) */
+.rsm { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 6px; padding: 4px 9px; border-radius: 9px; background: #fff4e5; color: #b25e00; font-size: 12px; font-weight: 800; line-height: 1.3 }
+.rsm svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6 }
+html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb347 }
 .csub { font-size: 13.5px; font-weight: 500; color: #3b4048; line-height: 1.3 }      /* описание урока — как в Busuu: под жирным названием обычным шрифтом */
 .rin.sub { font-size: 13px; font-weight: 500 } .rin.tsel { font-size: 12.5px; font-weight: 700; max-width: 100%; padding: 4px 6px; border-radius: 8px; cursor: pointer } .lpv .lps { margin: -2px 0 0; font-size: 15px; font-weight: 500; opacity: 1 }
 .bead.s-l .cap { right: calc(100% + 22px) }
