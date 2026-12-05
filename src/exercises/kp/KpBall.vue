@@ -8,7 +8,7 @@ import { useEdit } from '../ctx'
 import { kpCfg, kpReady, fill as fillT } from './defaults'
 import { kpPlain } from '../../utils/ai'
 import { reqOf } from '../../utils/overlay'
-import { pickSaid } from '../../utils/kpstt'
+import { pickSaid, pickTr } from '../../utils/kpstt'
 import { quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, stem, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
 const props = defineProps({ step: { type: Object, required: true }, text: { type: String, default: '' }, final: { type: String, default: '' }, done: Boolean, edit: Boolean, idle: Boolean })          // text — всё сказанное (с черновиком), final — только готовые («чёрные») куски
 const ed = useEdit()
@@ -46,8 +46,9 @@ const found = ref([])          // [{ ref, said, at }]
 // Transcribe Live — польскими буквами (utils/kpball.js держит его текст в netOf(id).tr). Выбирает pickSaid (utils/kpstt.js): у Live кириллица, а у Transcribe польский — берём Transcribe;
 // оба польские — где совпало больше слов эталона. Пересчитывается само, когда Transcribe дописал. Без ballStt — found как есть
 const stt = computed(() => props.step.ballStt === true)
+const trOnly = computed(() => props.step.ballTr === true)          // kpblurtext5 (05.12.2026): без Live-текста — «сказано» только из Transcribe, строки L нет
 const trN = computed(() => (stt.value ? ballNet[props.step.id]?.tr ?? null : null))          // читаем, не создавая запись (netOf создал бы её посреди отрисовки)
-const fnd = computed(() => (stt.value ? found.value.map((x) => { const r = pickSaid(x.said, x.stt); return { ...x, said: r.said, src: r.src, live: x.said, why: r.why, alt: r.alt } }) : found.value))          // stt у куска — что Transcribe расслышал за то нажатие (kpball.js кладёт в meta.stt)
+const fnd = computed(() => (stt.value ? found.value.map((x) => { const r = trOnly.value ? pickTr(x.stt) : pickSaid(x.said, x.stt); return { ...x, said: r.said, src: r.src, live: x.said, why: r.why, alt: r.alt, strict: !!r.strict } }) : found.value))          // stt у куска — что Transcribe расслышал за то нажатие (kpball.js кладёт в meta.stt)
 // 05.12.2026: Transcribe отдаёт текст за всё нажатие, и он дублировался в каждой строке. Показываем только его часть, совпавшую с куском эталона:
 // от первого до последнего слова, чья основа (первые 4 буквы) есть в ref. Совпадений нет — «—». Целиком — в подсказке (title)
 const trPart = (x) => {
@@ -124,7 +125,7 @@ const trLogged = new Map()
 watch(fnd, (list) => {
   if (!stt.value) return
   list.forEach((x, i) => {
-    if (x.src !== 'stt' || trLogged.get(x.ref) === x.said) return
+    if (trOnly.value || x.src !== 'stt' || trLogged.get(x.ref) === x.said) return
     trLogged.set(x.ref, x.said); const it = cov.value.items?.[i], on = it ? it.parts.filter((w) => w.on).length : 0
     ballLog(props.step.id, 'app', `зачтено по Transcribe Live (${x.why}): «${x.said}» · у Live было: «${x.live}»` + (it ? ` · открыто ${on} из ${it.parts.length} слов` : ''))
   })
@@ -287,7 +288,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
           <span class="kbrr"><template v-for="(w, j) in x.parts" :key="j"><span :class="w.on ? '' : peek.has(x.i + ':' + j) ? 'pk' : 'kbtxh2'" @click="!w.on && look(x.i + ':' + j)">{{ w.w }}</span>{{ ' ' }}</template></span>
           <b v-if="!x.out && x.gain" class="kbrp full" :title="`этот кусок прибавил ${x.gain}% к проценту эталона; несказанные слова в нём размыты и не считаются`">+{{ x.gain }}%</b><b v-else-if="!x.out" class="kbrp was" title="Эта часть эталона уже была засчитана раньше — к проценту ничего не прибавилось">уже засчитано</b>
           <template v-if="stt">          <!-- + Transcribe: сверху — что услышала Live, под ней — Transcribe Live (строки «зачтено по…» нет — 05.12.2026) -->
-            <span class="kbrs kbrs2" :class="{ kbpick: x.src !== 'stt' }" title="Live"><b class="kbls">L</b><span>{{ x.live || '—' }}</span></span>
+            <span v-if="!trOnly" class="kbrs kbrs2" :class="{ kbpick: x.src !== 'stt' }" title="Live"><b class="kbls">L</b><span>{{ x.live || '—' }}</span></span>
             <span class="kbrs kbrs2" :class="{ kbpick: x.src === 'stt' }" :title="x.stt ? 'Transcribe целиком: ' + x.stt : 'Transcribe'"><b class="kbls">T</b><span>{{ trPart(x) || (x.stt ? '— (с этим куском не совпало)' : trN?.st === 'err' ? 'Transcribe не работает' : '—') }}</span></span>
           </template>
           <span v-else-if="x.said" class="kbrs">{{ x.said }}</span></li>

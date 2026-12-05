@@ -1,6 +1,7 @@
 // «Live · текст под блюром · поток + Transcribe» (02.12.2026): у Live кириллица — берём Transcribe, иначе Live — utils/kpstt.js
 import { describe, it, expect } from 'vitest'
-import { pickSaid, hasForeign } from './kpstt'
+import { pickSaid, pickTr, hasForeign } from './kpstt'
+import { saidCover } from './kpball'
 
 const LIVE_CYR = 'Миколайки обходимо 6 грудня'
 const STT_PL = 'Mikołajki obchodzimy 6 grudnia na cześć świętego Mikołaja, biskupa Miry.'
@@ -30,5 +31,20 @@ describe('kpstt', () => {
   })
   it('источник Transcribe или Transcribe пустой → alt пустой', () => {
     expect(pickSaid(LIVE_CYR, STT_PL).alt).toBe(''); expect(pickSaid('Dzieci otrzymują', '').alt).toBe('')
+  })
+  // kpblurtext5 (ballTr, 05.12.2026): только Transcribe, текст Live не берётся
+  it('pickTr: берёт только Transcribe, даже если у Live польский текст', () => {
+    const r = pickTr(STT_PL)
+    expect(r.src).toBe('stt'); expect(r.said).toBe(STT_PL); expect(r.alt).toBe(''); expect(r.strict).toBe(true)
+  })
+  it('pickTr: Transcribe пустой → said пустой и strict (не «Live как было»)', () => {
+    const r = pickTr('  '); expect(r.said).toBe(''); expect(r.strict).toBe(true)
+  })
+  it('saidCover: strict + пустой said не открывает ни слова, обычный пустой said — весь кусок', () => {
+    const ideal = 'Dzieci otrzymują drobne prezenty od świętego Mikołaja.'
+    const ref = 'Dzieci otrzymują drobne prezenty'
+    expect(saidCover(ideal, [{ ref, said: '', strict: true }]).pct).toBe(0)
+    expect(saidCover(ideal, [{ ref, said: '' }]).pct).toBeGreaterThan(0)
+    expect(saidCover(ideal, [{ ref, said: 'dzieci otrzymują prezenty', strict: true }]).pct).toBeGreaterThan(0)
   })
 })

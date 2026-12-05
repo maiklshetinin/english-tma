@@ -204,7 +204,7 @@ export function saidCover(ideal, found) {
     const sw0 = String(f.said || '').split(/\s+/).filter(Boolean).length, rw0 = String(f.ref).split(/\s+/).filter(Boolean).length
     if (sw0 && (!one.placed[0] || rw0 > sw0 * 2 + 3)) { const o2 = refCover(ideal, [f.said]); if (o2.placed[0]) { one = o2; f = { ...f, ref: String(f.said) } } }
     if (!one.placed[0]) { items.push({ out: true, idx: [], parts: String(f.ref).split(/\s+/).filter(Boolean).map((w) => ({ w, on: false })) }); continue }
-    const said = String(f.said || '').trim(), ss = new Set((said || f.ref).split(/\s+/).map(stem).filter(Boolean))
+    const said = String(f.said || '').trim(), ss = new Set((said || (f.strict ? '' : f.ref)).split(/\s+/).map(stem).filter(Boolean))
     const altS = new Set(String(f.alt || '').split(/\s+/).map(stem).filter((x) => x.length >= 4))          // 03.12.2026: второй текст (Transcribe, когда источник Live) — слова эталона ищем и в нём; короткие слова («z», «na», «w») по нему не открываем: текст Transcribe за всё нажатие, они совпали бы случайно
     const saidNum = /\d/.test(said) || said.toLowerCase().split(/\s+/).some((w) => NUM_W.some((p) => w.startsWith(p)))          // число сказано словом: «szóstego» = 6
     const pre = [...said.matchAll(/\d+/g)].flatMap((m) => numPre(m[0]))          // цифры в сказанном → какие слова эталона они означают

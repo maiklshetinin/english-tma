@@ -234,6 +234,7 @@ export const TEMPLATES: { id: string; kind: StepKind; t: string; d: string; make
   { id: 'kpblurtext', kind: 'kp', t: 'Live · текст под блюром', d: 'Эталон под размытием — открываются только сказанные слова; без речи — отсекается · тест', make: () => ({ ...fishStep('kp'), ball: true, ballLive: true, ballText: true }) },          // 25.11.2026, макет «Без шара»
   { id: 'kpblurtext2', kind: 'kp', t: 'Live · текст под блюром · сессия на реплику', d: 'То же, но каждое нажатие — своя Live-сессия: нажал — открылась, ответила — закрылась · тест', make: () => ({ ...fishStep('kp'), ball: true, ballLive: true, ballText: true, ballSess: true }) },          // 26.11.2026
   { id: 'kpblurtext4', kind: 'kp', t: 'Live · текст под блюром · поток + Transcribe', d: 'Как «поток», но речь ещё расшифровывает Transcribe Live: у Live кириллица, а у него польский — берётся он; в облачке видны обе расшифровки и откуда зачтено · тест', make: () => ({ ...fishStep('kp'), ball: true, ballLive: true, ballText: true, ballFlow: true, ballStt: true }) },          // 02.12.2026
+  { id: 'kpblurtext5', kind: 'kp', t: 'Live · текст под блюром · только Transcribe', d: 'Как «поток + Transcribe», но без Live-текста: сказанное берётся только из Transcribe Live (польскими буквами); Live лишь находит куски эталона · тест', make: () => ({ ...fishStep('kp'), ball: true, ballLive: true, ballText: true, ballFlow: true, ballStt: true, ballTr: true }) },          // 05.12.2026
   { id: 'kpblurtext3', kind: 'kp', t: 'Live · текст под блюром · поток', d: 'Микрофон включается один раз — говоришь подряд, Live засчитывает по паузам; отрезки проверяются фильтрами · тест', make: () => ({ ...fishStep('kp'), ball: true, ballLive: true, ballText: true, ballFlow: true }) },          // 26.11.2026
   { id: 'kpballfix', kind: 'kp', t: 'Шар Live · разбор ошибок', d: 'Как новый вид + ошибки зачёркнуты, сверху — как правильно · тест', make: () => ({ ...fishStep('kp'), ball: true, ballLive: true, ballV2: true, ballFix: true }) },          // 25.11.2026, тест: cover присылает ещё fix (exercises/kp/defaults.ts BALL3)
   { id: 'kpapi', kind: 'kp', t: 'Ответ по смыслу · Gemini API', d: 'Без моста, напрямую · тест', make: () => ({ ...fishStep('kp'), engine: 'api' }) },          // 20.11.2026, эксперимент: utils/kpcheck.js
@@ -289,7 +290,7 @@ for (const id of BOOK_TPL) {
 export const SKILL_T: Record<string, string> = { L: 'Слух', R: 'Чтение', W: 'Письмо', S: 'Речь' }
 /** Цвета тегов — как плашки в меню упражнений (.chip.L … в CourseEditor / LessonRail) */
 export const SKILL_C: Record<string, string> = { L: '#1cb0f6', R: '#a560e8', W: '#ff9600', S: '#58cc02' }
-export const SKILLS: Record<string, string[]> = { choice: ['L'], audiotest: ['L'], pairs: ['R'], sayword: ['S'], fill: ['L'], type: ['W'], order: ['W'], answer: ['S', 'W'], kp: ['S'], kpfile: ['S'], kpball: ['S'], kpballive: ['S'], kpballive2: ['S'], kpballfix: ['S'], kpblurtext: ['S'], kpblurtext2: ['S'], kpblurtext3: ['S'], kpblurtext4: ['S'], kpapi: ['S'], talk: ['S', 'L'], talkava: ['S', 'L'], talkptt: ['S', 'L'], talkptt2: ['S', 'L'], en_talk: ['S', 'L'], talkvn: ['S', 'L'], talkexam: ['S', 'L'], es_talk: ['S', 'L'], es_talkptt: ['S', 'L'], stt: ['S'], translate: ['W'], brackets: ['W'], sort: ['W'], odd: ['R'], bkword: ['W'], bkpick: ['R'], bkpic: ['R'], bkqa: ['W'], bkfree: ['W'] }
+export const SKILLS: Record<string, string[]> = { choice: ['L'], audiotest: ['L'], pairs: ['R'], sayword: ['S'], fill: ['L'], type: ['W'], order: ['W'], answer: ['S', 'W'], kp: ['S'], kpfile: ['S'], kpball: ['S'], kpballive: ['S'], kpballive2: ['S'], kpballfix: ['S'], kpblurtext: ['S'], kpblurtext2: ['S'], kpblurtext3: ['S'], kpblurtext4: ['S'], kpblurtext5: ['S'], kpapi: ['S'], talk: ['S', 'L'], talkava: ['S', 'L'], talkptt: ['S', 'L'], talkptt2: ['S', 'L'], en_talk: ['S', 'L'], talkvn: ['S', 'L'], talkexam: ['S', 'L'], es_talk: ['S', 'L'], es_talkptt: ['S', 'L'], stt: ['S'], translate: ['W'], brackets: ['W'], sort: ['W'], odd: ['R'], bkword: ['W'], bkpick: ['R'], bkpic: ['R'], bkqa: ['W'], bkfree: ['W'] }
 for (const id of BOOK_TPL) SKILLS['pg_' + id] = SKILLS[id]
 for (const id of MF_IDS) SKILLS[id] = id === 'mfinfo' || id === 'mf314' ? ['R'] : ['W']          // «Учебник 1:1» — те же навыки
 /** Какой это шаблон из меню «Exercise» (TEMPLATES) — по типу экрана и его настройкам: для миниатюры и тегов на ветке урока */
@@ -297,7 +298,7 @@ for (const id of MF_IDS) SKILLS[id] = id === 'mfinfo' || id === 'mf314' ? ['R'] 
 // Карта поляка (Ответ по смыслу, разговоры, транскрипция) — польский; рация Busuu — английский; es_… — испанский. Остальные (choice, pairs…) — без языка, как были.
 // Внутри (экраны в курсах, пресеты в базе) — прежние ID без языка (kp, talkptt-1): старые курсы и JSON читаются как раньше.
 export type TplLang = 'pl' | 'en' | 'es' | ''
-const PL_TPL = new Set(['kp', 'kpfile', 'kpball', 'kpballive', 'kpballive2', 'kpballfix', 'kpblurtext', 'kpblurtext2', 'kpblurtext3', 'kpblurtext4', 'kpapi', 'talk', 'talkava', 'talkptt', 'talkvn', 'talkexam', 'stt'])
+const PL_TPL = new Set(['kp', 'kpfile', 'kpball', 'kpballive', 'kpballive2', 'kpballfix', 'kpblurtext', 'kpblurtext2', 'kpblurtext3', 'kpblurtext4', 'kpblurtext5', 'kpapi', 'talk', 'talkava', 'talkptt', 'talkvn', 'talkexam', 'stt'])
 export const tplLang = (id: string): TplLang => (id.startsWith('es_') ? 'es' : id.startsWith('en_') ? 'en' : PL_TPL.has(id) ? 'pl' : id === 'talkptt2' ? 'en' : '')
 /** ID шаблона → ID с языком: kp → pl-kp, es_talk → es-talk, talkptt2 → en-talkptt2; без ИИ — как есть (choice) */
 export const typeId = (id: string) => (id.startsWith('es_') ? 'es-' + id.slice(3) : id.startsWith('en_') ? 'en-' + id.slice(3) : tplLang(id) ? tplLang(id) + '-' + id : id)
@@ -315,7 +316,7 @@ export function tplOf(s: Step): string {
   // а в меню и на ветке — «Собери фразу» и «Повтори слово»
   if (s.kind === 'order') return 'order'
   if (s.kind === 'speak') return 'sayword'
-  if (s.kind === 'kp' && s.ball && s.ballLive) return s.ballText ? (s.ballFlow ? (s.ballStt ? 'kpblurtext4' : 'kpblurtext3') : s.ballSess ? 'kpblurtext2' : 'kpblurtext') : s.ballFix ? 'kpballfix' : s.ballV2 ? 'kpballive2' : 'kpballive'
+  if (s.kind === 'kp' && s.ball && s.ballLive) return s.ballText ? (s.ballFlow ? (s.ballStt ? (s.ballTr ? 'kpblurtext5' : 'kpblurtext4') : 'kpblurtext3') : s.ballSess ? 'kpblurtext2' : 'kpblurtext') : s.ballFix ? 'kpballfix' : s.ballV2 ? 'kpballive2' : 'kpballive'
   if (s.kind === 'kp' && s.ball) return 'kpball'
   if (s.kind === 'kp' && (s.engine === 'api' || s.engine === 'live')) return 'kpapi'
   if (s.kind === 'talk' && s.lang === 'es-ES') return s.ptt ? 'es_talkptt' : 'es_talk'          // испанский — свой тип (24.11.2026)

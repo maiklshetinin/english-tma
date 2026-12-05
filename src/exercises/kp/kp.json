@@ -13,7 +13,8 @@
     "kpblurtext",
     "kpblurtext2",
     "kpblurtext3",
-    "kpblurtext4"
+    "kpblurtext4",
+    "kpblurtext5"
   ],
   "fields": {
     "head": {
@@ -196,6 +197,9 @@
       "S"
     ],
     "kpblurtext4": [
+      "S"
+    ],
+    "kpblurtext5": [
       "S"
     ]
   },
