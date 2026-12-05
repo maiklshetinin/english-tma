@@ -474,7 +474,7 @@ function jsApply() {
 
     <KpBall v-if="step.ball" :step="step" :text="ballText" :final="p.st.text || ''" :done="!!p.st.done" :edit="!!p.edit" :idle="idle" />
     <div class="kth">
-    <div v-if="fileMode || p.edit || p.st.done || thinking" class="kl" :class="look"><label :for="'kpa-' + step.id">Ваш ответ</label>
+    <div v-if="fileMode || p.edit || (p.st.done && !step.ball) || thinking" class="kl" :class="look"><label :for="'kpa-' + step.id">Ваш ответ</label>
       <button v-if="fileMode && !p.edit && !p.st.done && canDic" type="button" class="kdic" :class="dic" :style="{ '--l': dicLvl }" :disabled="p.st.busy || dic === 'sending'" :title="dic === 'live' ? 'Остановить запись' : fileMode ? 'Записать ответ целиком — после «Стоп» запись уйдёт в Gemini одним файлом' : 'Надиктовать ответ — Gemini распознаёт польскую речь'" @pointerdown.stop @click="dictate">
         <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>{{ dic === 'live' ? 'Стоп · ' + dicSec : dic === 'connecting' ? (fileMode ? 'Включаю микрофон…' : 'Подключаюсь…') : dic === 'sending' ? 'Распознаю…' : fileMode ? 'Записать ответ' : 'Надиктовать с Gemini' }}</button>
       <span>{{ p.edit ? `зачёт от ${pass}%` : checked ? words : `${words} · зачёт от ${pass}%` }}</span></div>
@@ -486,7 +486,7 @@ function jsApply() {
       <!-- черновик диктовки — облаком поверх низа поля (21.11.2026): раньше строкой под полем — появлялась и пропадала, всё ниже прыгало -->
       <div v-if="dicCloud" class="kdd" :class="{ er: dicErr && !dicDraft }" aria-live="polite"><small>{{ dicErr && !dicDraft ? 'Диктовка' : dicWho }}</small>{{ dicShow }}</div>
     </div>
-    <div v-else-if="p.st.done || thinking" class="ka done">{{ p.st.text }}<span v-if="spokeS >= 1" class="kmeta" title="Сколько вы говорили — сумма записей диктовки">🎙 {{ mmss(spokeS) }}</span></div>          <!-- 24.11.2026: время речи — в углу пузыря, как в Telegram -->          <!-- ответ «уходит вверх» пузырём — после проверки -->
+    <div v-else-if="(p.st.done && !step.ball) || thinking" class="ka done">{{ p.st.text }}<span v-if="spokeS >= 1" class="kmeta" title="Сколько вы говорили — сумма записей диктовки">🎙 {{ mmss(spokeS) }}</span></div>          <!-- 24.11.2026: время речи — в углу пузыря, как в Telegram -->          <!-- ответ «уходит вверх» пузырём — после проверки -->
 
     <div v-if="thinking" class="kthink" aria-live="polite"><span class="kthi"><img v-if="aiIcon(thinkWho)" :src="aiIcon(thinkWho)" alt="" /></span>
       <span class="kthx">{{ thinkWho }} проверяет ответ</span><span class="kths">{{ thinkSec ? thinkSec + ' с' : '' }}</span></div>

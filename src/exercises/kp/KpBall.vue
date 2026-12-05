@@ -9,7 +9,7 @@ import { kpCfg, kpReady, fill as fillT } from './defaults'
 import { kpPlain } from '../../utils/ai'
 import { reqOf } from '../../utils/overlay'
 import { pickSaid, pickTr, directCover } from '../../utils/kpstt'
-import { quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, stem, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
+import { ballEn, quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, stem, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
 const props = defineProps({ step: { type: Object, required: true }, text: { type: String, default: '' }, final: { type: String, default: '' }, done: Boolean, edit: Boolean, idle: Boolean })          // text — всё сказанное (с черновиком), final — только готовые («чёрные») куски
 const ed = useEdit()
 // Темы шара (24.11.2026): белая (тест), «Космос» — тёмная панель со звёздами, слова светятся; «Как у Марии» — бежево-коричневая, цвета домашек
@@ -64,8 +64,8 @@ const trPart = (x) => {
 // kpblurtext5 (ballTr, 05.12.2026): «прямое совпадение» — куски (ref) от Live не берём и ничего не проверяем: слова эталона ищем прямо в двух
 // расшифровках — что слышит Live (ballNet[id].lh) и что расслышал Transcribe (ballNet[id].tr) — и открываем слово по совпадению (kpstt.js, directCover)
 const direct = computed(() => props.step.ballTr === true)          // kpblurtext5 = прямое совпадение
-const lhTxt = computed(() => (direct.value ? String(ballNet[props.step.id]?.lh?.text || '') : ''))
-const trTxt = computed(() => { const t = direct.value ? ballNet[props.step.id]?.tr : null; return t ? ((t.text || '') + ' ' + (t.interim || '')).trim() : '' })
+const lhTxt = computed(() => (direct.value && ballEn.live ? String(ballNet[props.step.id]?.lh?.text || '') : ''))
+const trTxt = computed(() => { const t = direct.value && ballEn.tr ? ballNet[props.step.id]?.tr : null; return t ? ((t.text || '') + ' ' + (t.interim || '')).trim() : '' })
 const tail = (t, n = 260) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? '… ' + x.slice(-n) : x }
 const lhTail = computed(() => tail(lhTxt.value)), trTail = computed(() => tail(trTxt.value))
 const cov = computed(() => direct.value ? directCover(props.step.ideal || '', [lhTxt.value, trTxt.value]) : tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
@@ -278,8 +278,8 @@ onBeforeUnmount(() => { clearTimeout(dTm); cancelAnimationFrame(raf); clearTimeo
     </section>
     <!-- kpblurtext5 (ballTr): что слышит Live и что расслышал Transcribe — две расшифровки, по ним открывается текст выше -->
     <section v-if="direct && !edit && !idle" class="kbhr" aria-live="polite">
-      <div class="kbhl" :title="lhTxt"><b class="kbls">L</b><span :class="{ em: !lhTail }">{{ lhTail || 'Live слышит — пока тишина' }}</span></div>
-      <div class="kbhl" :title="trTxt"><b class="kbls">T</b><span :class="{ em: !trTail }">{{ trTail || (trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Transcribe — пока тишина') }}</span></div>
+      <div class="kbhl" :class="{ off: !ballEn.live }" :title="lhTxt"><button type="button" class="ksb" :class="{ on: ballEn.live }" role="switch" :aria-checked="ballEn.live" title="Live: польская запись услышанного. Выключен — связь с Live закрыта совсем, слушает только Transcribe (со своего микрофона)" @click="ballEn.live = !ballEn.live"><i /><em>Live</em></button><span :class="{ em: !lhTail }">{{ lhTail || (ballEn.live ? 'Live слышит — пока тишина' : 'Live выключен') }}</span></div>
+      <div class="kbhl" :class="{ off: !ballEn.tr }" :title="trTxt"><button type="button" class="ksb" :class="{ on: ballEn.tr }" role="switch" :aria-checked="ballEn.tr" title="Transcribe Live: вторая расшифровка. Выключен — не подключается, текст берётся только от Live" @click="ballEn.tr = !ballEn.tr"><i /><em>Transcribe</em></button><span :class="{ em: !trTail }">{{ trTail || (!ballEn.tr ? 'Transcribe выключен' : trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Transcribe — пока тишина') }}</span></div>
     </section>
     <div v-if="!idle && !v2 && !tx" class="kbth" role="radiogroup" aria-label="Тема шара"><button v-for="x in THEMES" :key="x.k" type="button" role="radio" :aria-checked="theme === x.k" class="kbt" :class="['t-' + x.k, { on: theme === x.k }]" :title="'Тема: ' + x.t" @click="theme = x.k" /></div>
     <!-- новый вид: одно окно — сверху вопрос (из Kp.vue, Teleport в #kb2h-…) и процент справа, ниже шар, внизу полоса -->
@@ -542,8 +542,14 @@ onBeforeUnmount(() => { clearTimeout(dTm); cancelAnimationFrame(raf); clearTimeo
 .th-sphere .kbl li { background: rgba(255, 255, 255, .05) } .th-sphere .kbl li.fx { background: rgba(251, 191, 36, .08) } .th-sphere .kbl b { color: #7dd3fc } .th-sphere .kbs1 { color: #cbd5e1 } .th-sphere .kbf { color: #fbbf24 } .th-sphere .kbl small { color: #8b9bb4 }
 .th-sphere .kbm { color: #fda4af } .th-sphere .kbe { background: rgba(255, 255, 255, .05) } .th-sphere .kbe small { color: #8b9bb4 }
 .kbt.t-sphere { background: radial-gradient(circle at 35% 35%, #f472b6, #38bdf8 45%, #090b10 75%) }
-.kbhr { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: #fff; border: 1px solid #f1dcbc }          /* 05.12.2026 (kpblurtext5): две расшифровки — L (Live) и T (Transcribe) */
-.kbhl { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 0 10px; align-items: baseline; font-size: 14px; font-weight: 600; color: #5c4632; line-height: 1.35; word-break: break-word }
-.kbhl .em { color: #b9a58d; font-weight: 500 } .kbhr .kbls { font-size: 10px; font-weight: 900; text-align: center; color: #b9a58d }
+.kbhr { display: flex; flex-direction: column; margin: 0 0 10px; padding: 4px 16px; border-radius: 16px; background: #fff6e8; border: 1px solid #f1dcbc }          /* 05.12.2026 (kpblurtext5): две расшифровки — у каждой свой переключатель */
+.kbhl { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 0 14px; align-items: center; padding: 9px 0; font-size: 15px; font-weight: 600; color: #5c4632; line-height: 1.4; word-break: break-word }
+.kbhl + .kbhl { border-top: 1px solid #f1dcbc }
+.kbhl .em { color: #b9a58d; font-weight: 500 } .kbhl.off > span { opacity: .45 }
+.ksb { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: #9a8268; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; white-space: nowrap }
+.ksb em { font-style: normal }
+.ksb i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: #e3d3ba; transition: background .2s } .ksb i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(60, 30, 0, .3); transition: transform .2s }
+.ksb.on { color: #7b4224 } .ksb.on i { background: #cd8a30 } .ksb.on i::after { transform: translateX(14px) }
+@media (max-width: 560px) { .kbhl { grid-template-columns: 1fr; gap: 4px 0 } }
 @media (prefers-reduced-motion: reduce) { .kbw { transition: none } }
 </style>
