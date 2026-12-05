@@ -31,3 +31,18 @@ describe('CourseViewer: «С места»', () => {
     expect(w2.text()).toContain('Остановились')
   })
 })
+
+// 05.12.2026: журнал сервера помнит ответы на все экраны (прошлые заходы), в этом заходе ответили на 1-й — «Остановились: упражнение 2», а не пропадает
+describe('CourseViewer: «С места» при полном журнале старых заходов', () => {
+  it('srv.done = все экраны, loc = 1 → показываем с 2-го', async () => {
+    localStorage.clear(); localStorage.setItem('tma.courseRail.v1', JSON.stringify(course))
+    const w = mountCourse(); await flushPromises(); await nextTick()
+    const vm: any = w.vm, L1 = vm.units[0].tasks[0]
+    vm.resumeSrv = { L1: { at: 1, fin: false, done: ['k0', 'k1', 'k2'] } }
+    ;(w.vm as any).$.setupState.resumeSrv.value = { L1: { at: 1, fin: false, done: ['k0', 'k1', 'k2'] } }
+    ;(w.vm as any).$.setupState.markRs(L1, 1); await nextTick()
+    expect(vm.resumeOf(L1, vm.units[0])).toMatchObject({ at: 1, n: 3 })
+    ;(w.vm as any).$.setupState.markRs(L1, 3); await nextTick()          // дошёл до конца, «Готово» не нажал — нечего предлагать
+    expect(vm.resumeOf(L1, vm.units[0])).toBeNull()
+  })
+})
