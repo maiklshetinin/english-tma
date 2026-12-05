@@ -389,6 +389,7 @@ async function loadResume() {
 watch(() => props.id, loadResume, { immediate: true })
 const stepName = (s) => String(s?.text || stepWord(s) || exName(s) || '').replace(/\s+/g, ' ').trim().slice(0, 80)
 function resumeOf(x, u) {
+  if (x.type === 'lesson') console.log('[resume]', x.id, { loc: resumeLoc[x.id], srv: resumeSrv.value[x.id], steps: stepsOf(x).length, ready: ready(x), rsOff: u?.rs, of: !!props.of })
   if (props.of || u?.rs === 'off' || !ready(x) || x.type === 'checkpoint' || x.virtual) return null          // 26.11.2026: и у пройденного — проходил заново и вышел на середине
   const list = stepsOf(x), loc = resumeLoc[x.id]
   if (loc === -1) return null          // закончил / нажал «Заново»
