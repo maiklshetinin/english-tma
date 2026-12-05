@@ -102,7 +102,7 @@ const done = computed(() => Math.min(mine.value.done, total.value))
 // ученик прошёл задание (урок — по «Готово» в итоге; кружок, фото, занятие — кнопкой) → на сервер, «Сейчас» переезжает дальше
 let t0 = 0
 async function finish(x, sc = {}) {
-  if (x) resumeLoc[x.id] = -1          // урок дошёл до конца — «остановились» больше не показываем
+  if (x && !x.virtual) markRs(x, -1)          // урок дошёл до конца — «остановились» больше не показываем
   if (rlog && open.value === x) rlog.finish()          // журнал: заход закончен («Готово»)
   if (props.of || !x || x.virtual) return          // «Повторение» в прогресс курса не пишется
   const body = { itemId: x.id, ok: sc.ok ?? 0, all: sc.all ?? 0, sec: Number.isFinite(sc.sec) ? Math.min(86400, sc.sec) : t0 ? Math.min(86400, Math.round((Date.now() - t0) / 1000)) : 0,          /* урок — сумма времён выполнения упражнений (плеер), 24.11.2026 */ ...(x.type !== 'checkpoint' && misses.size ? { miss: [...misses] } : {}) }
@@ -261,6 +261,7 @@ onMounted(() => { document.addEventListener('visibilitychange', onHide); addEven
 onUnmounted(() => { document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', onHide); rlog?.close() })
 const onAnswer = (a) => {
   rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
+  { const x = open.value; if (x && !x.virtual && !props.of && (a.ok != null || a.text || a.score != null)) { const k = steps.value.findIndex((s) => s.id === a.step.id); if (k >= 0) rsMax(x, k + 1) } }          // ответил, но не нажал «Продолжить» — следующий экран уже «с места»
   if (String(a.step.id).startsWith('pr-')) { recordStep(a.step, a, { lesson: open.value?.home?.title, course: course.value?.title, noTags: true }); return }          // «Как это по-английски?» — только слова
   if (a.ok === false) misses.add(a.step.id)
   const hits = hitsOf(a.step, a), was = {}
@@ -366,8 +367,19 @@ const steps = computed(() => (open.value ? stepsOf(open.value) : []))
 // Где остановились — по журналу заходов (сервер, GET /my/courses/:id/resume; без сервера — журнал этого браузера); по ходу урока — resumeLoc.
 // В Chapter выключается кнопкой «С места» (u.rs === 'off')
 const resumeSrv = ref({}), resumeLoc = reactive({})
+// Позиция «с места» хранится ещё и в браузере (tma.resume.<курс>): журнал на сервере пишется с задержкой и каждый заход — отдельная запись,
+// новый заход без ответов затирал старый, а resumeLoc жил только в памяти — после перезагрузки всё терялось. -1 — урок закончен / «Заново».
+const RSK = (id) => 'tma.resume.' + id
+const readRs = (id) => { try { return JSON.parse(localStorage.getItem(RSK(id))) ?? {} } catch { return {} } }
+function markRs(x, at) {
+  resumeLoc[x.id] = at
+  if (!props.id) return
+  try { const m = readRs(props.id); m[x.id] = at; localStorage.setItem(RSK(props.id), JSON.stringify(m)) } catch { /* приватный режим */ }
+}
+const rsMax = (x, at) => markRs(x, Math.max(resumeLoc[x.id] ?? -1, at))          // дальше всего, где был ученик: повторный заход с начала не сбрасывает
 async function loadResume() {
   if (props.of || !props.id) return
+  for (const [k, v] of Object.entries(readRs(props.id))) if (!(k in resumeLoc)) resumeLoc[k] = v          // сохранённое в этом браузере: переживает перезагрузку
   try {
     if (online) { const r = await apiRequest(`/my/courses/${props.id}/resume`); resumeSrv.value = r?.ok ? (await r.json()).items ?? {} : {}; return }          // 26.11.2026: был ответ без .json() — после перезагрузки «с места» пропадало
     const m = {}; for (const r of readLocal()) if (r.course === props.id && (!m[r.item] || m[r.item].at < r.at)) m[r.item] = { at: r.at, fin: !!r.fin, done: (r.steps ?? []).filter(isDone).map((s) => String(s.id)) }
@@ -378,15 +390,17 @@ watch(() => props.id, loadResume, { immediate: true })
 const stepName = (s) => String(s?.text || stepWord(s) || exName(s) || '').replace(/\s+/g, ' ').trim().slice(0, 80)
 function resumeOf(x, u) {
   if (props.of || u?.rs === 'off' || !ready(x) || x.type === 'checkpoint' || x.virtual) return null          // 26.11.2026: и у пройденного — проходил заново и вышел на середине
-  const list = stepsOf(x); let at
-  if (x.id in resumeLoc) at = resumeLoc[x.id]
-  else { const r = resumeSrv.value[x.id]; if (!r || r.fin) return null; const ds = new Set((r.done ?? []).map(String)); let mx = -1; list.forEach((s, k) => { if (ds.has(String(s.id))) mx = k }); at = mx + 1 }
+  const list = stepsOf(x), loc = resumeLoc[x.id]
+  if (loc === -1) return null          // закончил / нажал «Заново»
+  let sa = -1; const r = resumeSrv.value[x.id]
+  if (r && !r.fin) { const ds = new Set((r.done ?? []).map(String)); let mx = -1; list.forEach((s, k) => { if (ds.has(String(s.id))) mx = k }); sa = mx + 1 }
+  const at = Math.max(loc ?? -1, sa)          // раньше resumeLoc перекрывал журнал: открыл 1-й экран → «с 1-го» → не показывалось
   if (!(at > 0 && at < list.length)) return null
   return { at, n: list.length, name: stepName(list[at]) }
 }
 // 26.11.2026: урок оборвался — кружок и карточка оранжевые (макет «Продолжить с места»), а не цвета типа урока
 const rsSt = (x, u) => (resumeOf(x, u) ? { '--c': '#ff9600', '--d': '#c26a00' } : { '--c': (T[x.type] ?? T.lesson).c, '--d': (T[x.type] ?? T.lesson).d })
-function onStepRes(st) { const x = open.value; if (!x || x.virtual || props.of) return; const k = steps.value.findIndex((s) => s.id === st?.id); if (k >= 0) resumeLoc[x.id] = k }
+function onStepRes(st) { const x = open.value; if (!x || x.virtual || props.of) return; const k = steps.value.findIndex((s) => s.id === st?.id); if (k >= 0) rsMax(x, k) }
 // ↓ только здесь, после steps: сразу читает simMobile → steps (выше по файлу steps ещё не объявлен — курс не открывался вовсе, если «Графики» были включены)
 watch(simMobile, (on) => document.documentElement.classList.toggle('sim-mobile', on), { immediate: true })
 watch(open, (x) => setQ({ l: x?.virtual ? null : x?.id, s: null }))
@@ -489,7 +503,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <template v-else-if="resumeOf(x, u)">
               <div class="rsb"><i :style="{ width: Math.round((resumeOf(x, u).at / resumeOf(x, u).n) * 100) + '%' }" /></div>
               <p class="rsp">Остановились на упражнении {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> — «{{ resumeOf(x, u).name }}»</template></p>
-              <div class="rsg"><button class="pgo rso" @click="go(x, resumeOf(x, u).at)">Продолжить с {{ resumeOf(x, u).at + 1 }}-го</button><button class="pgo ghost" @click="resumeLoc[x.id] = -1; go(x)">Заново</button></div>
+              <div class="rsg"><button class="pgo rso" @click="go(x, resumeOf(x, u).at)">Продолжить с {{ resumeOf(x, u).at + 1 }}-го</button><button class="pgo ghost" @click="markRs(x, -1); go(x)">Заново</button></div>
             </template>
             <button v-else class="pgo" @click="go(x)">Поехали!</button>
             </template>
