@@ -9,7 +9,7 @@ import { kpCfg, kpReady, fill as fillT } from './defaults'
 import { kpPlain } from '../../utils/ai'
 import { reqOf } from '../../utils/overlay'
 import { pickSaid } from '../../utils/kpstt'
-import { quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
+import { quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, stem, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
 const props = defineProps({ step: { type: Object, required: true }, text: { type: String, default: '' }, final: { type: String, default: '' }, done: Boolean, edit: Boolean, idle: Boolean })          // text — всё сказанное (с черновиком), final — только готовые («чёрные») куски
 const ed = useEdit()
 // Темы шара (24.11.2026): белая (тест), «Космос» — тёмная панель со звёздами, слова светятся; «Как у Марии» — бежево-коричневая, цвета домашек
@@ -48,6 +48,18 @@ const found = ref([])          // [{ ref, said, at }]
 const stt = computed(() => props.step.ballStt === true)
 const trN = computed(() => (stt.value ? ballNet[props.step.id]?.tr ?? null : null))          // читаем, не создавая запись (netOf создал бы её посреди отрисовки)
 const fnd = computed(() => (stt.value ? found.value.map((x) => { const r = pickSaid(x.said, x.stt); return { ...x, said: r.said, src: r.src, live: x.said, why: r.why, alt: r.alt } }) : found.value))          // stt у куска — что Transcribe расслышал за то нажатие (kpball.js кладёт в meta.stt)
+// 05.12.2026: Transcribe отдаёт текст за всё нажатие, и он дублировался в каждой строке. Показываем только его часть, совпавшую с куском эталона:
+// от первого до последнего слова, чья основа (первые 4 буквы) есть в ref. Совпадений нет — «—». Целиком — в подсказке (title)
+const trPart = (x) => {
+  const t = String(x.stt || '').trim(); if (!t) return ''
+  const p4 = (v) => stem(v).slice(0, 4)          // 4 буквы, а не 5: «życie» (эталон) = «życia» (сказано) — иначе хвост фрагмента обрезался
+  const rs = new Set(String(x.ref || '').split(/\s+/).map(p4).filter((v) => v.length >= 4))
+  const w = t.split(/\s+/), at = w.map((v, i) => (rs.has(p4(v)) ? i : -1)).filter((i) => i >= 0)
+  if (!at.length) return ''
+  const cl = []; at.forEach((i) => { const c = cl.at(-1); if (c && i - c.at(-1) <= 2) c.push(i); else cl.push([i]) })          // кучки совпадений (между ними — не больше одного чужого слова)
+  const b = cl.reduce((m, c) => (c.length > m.length ? c : m)), a0 = b[0], a1 = b.at(-1)          // берём самую плотную: случайное совпадение вдалеке («Narodzenia») не растягивает показ
+  return (a0 > 0 ? '… ' : '') + w.slice(a0, a1 + 1).join(' ') + (a1 < w.length - 1 ? ' …' : '')
+}
 const cov = computed(() => tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
 // текст: слова эталона — открыто (сказано) / новое (последний засчитанный кусок) / размыто; лента — новое сверху, у куска несказанное размыто
 const txNew = computed(() => { const f = fnd.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })
@@ -59,6 +71,8 @@ const peek = ref(new Set())
 function look(k) { const s = new Set(peek.value); s.add(k); peek.value = s; setTimeout(() => { const t = new Set(peek.value); t.delete(k); peek.value = t }, 3000) }
 const partPct = (parts) => { const n = parts.length, on = parts.filter((w) => w.on).length; return n ? { on, n, p: Math.round((on / n) * 100) } : null }
 const txFeed = computed(() => fnd.value.map((x, i) => ({ ...x, i, parts: cov.value.items?.[i]?.parts ?? [], out: !!cov.value.items?.[i]?.out, gain: gains.value[i] ?? 0 })).sort((a, b) => b.at - a.at))
+// 05.12.2026: куски без прироста («уже засчитано») в ленте не показываем — они ничего не добавили, только занимают место
+const txRows = computed(() => txFeed.value.filter((x) => x.out || x.gain))
 // 26.11.2026: процент — по эталону: засчитанный кусок идёт в процент целиком (как раньше, refCover); несказанные слова только размыты, на процент не влияют
 // 27.11.2026: ОТМЕНЕНО — процент должен совпадать с закраской: слово размыто (не сказано) — в процент не идёт, иначе «100%» при размытом слове.
 // Теперь и в тексте, и без него процент и «не прозвучало» берутся из cov (в тексте — saidCover: считаются только СКАЗАННЫЕ слова)
@@ -268,13 +282,13 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
          После «Готово» ниже — «Не прозвучало». Полоса прокрутки — как в Telegram: только при наведении -->
     <div v-if="isLive && (liveChecked || done) && !edit && !idle" class="kblv">
       <div v-if="!tx" class="kblvh"><h4>Засчитано</h4><i>{{ got.length }}</i><small v-if="!done">новое — сверху</small></div>
-      <ul v-if="tx && txFeed.length" class="kbmsg2">          <!-- 25.11.2026: строки — кусок эталона (несказанное размыто), под ним — как сказали, справа — сколько слов куска сказано -->
-        <li v-for="(x, k) in txFeed" :key="x.i" class="kbr" :class="{ nw: k === 0 && !done, kfull: x.parts.length && x.parts.every(w => w.on) }"><i class="kbrd" />
+      <ul v-if="tx && txRows.length" class="kbmsg2">          <!-- 25.11.2026: строки — кусок эталона (несказанное размыто), под ним — как сказали, справа — сколько слов куска сказано -->
+        <li v-for="(x, k) in txRows" :key="x.i" class="kbr" :class="{ nw: k === 0 && !done, kfull: x.parts.length && x.parts.every(w => w.on) }"><i class="kbrd" />
           <span class="kbrr"><template v-for="(w, j) in x.parts" :key="j"><span :class="w.on ? '' : peek.has(x.i + ':' + j) ? 'pk' : 'kbtxh2'" @click="!w.on && look(x.i + ':' + j)">{{ w.w }}</span>{{ ' ' }}</template></span>
           <b v-if="!x.out && x.gain" class="kbrp full" :title="`этот кусок прибавил ${x.gain}% к проценту эталона; несказанные слова в нём размыты и не считаются`">+{{ x.gain }}%</b><b v-else-if="!x.out" class="kbrp was" title="Эта часть эталона уже была засчитана раньше — к проценту ничего не прибавилось">уже засчитано</b>
           <template v-if="stt">          <!-- + Transcribe: сверху — что услышала Live, под ней — Transcribe Live (строки «зачтено по…» нет — 05.12.2026) -->
             <span class="kbrs kbrs2" :class="{ kbpick: x.src !== 'stt' }" title="Live"><b class="kbls">L</b><span>{{ x.live || '—' }}</span></span>
-            <span class="kbrs kbrs2" :class="{ kbpick: x.src === 'stt' }" title="Transcribe"><b class="kbls">T</b><span>{{ x.stt || (trN?.st === 'err' ? 'Transcribe не работает' : '—') }}</span></span>
+            <span class="kbrs kbrs2" :class="{ kbpick: x.src === 'stt' }" :title="x.stt ? 'Transcribe целиком: ' + x.stt : 'Transcribe'"><b class="kbls">T</b><span>{{ trPart(x) || (x.stt ? '— (с этим куском не совпало)' : trN?.st === 'err' ? 'Transcribe не работает' : '—') }}</span></span>
           </template>
           <span v-else-if="x.said" class="kbrs">{{ x.said }}</span></li>
       </ul>
