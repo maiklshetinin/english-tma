@@ -629,12 +629,12 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .vrow::before { content: ''; position: absolute; left: 45px; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--border); z-index: 0 }
 .vrow.done::before, .vrow.current::before { background: #1fbe78 } .vrow.current::before { bottom: auto; height: 65px }
 .vrow.first::before { top: 65px } .vrow.last::before { bottom: auto; height: 65px } .vrow.first.current::before { display: none } .vrow.first.last::before { display: none }
-.bead { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 68px; height: 68px; padding: 0; border: 0; border-radius: 50%; color: #fff; background: var(--c); box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1fbe78; cursor: pointer }
+.bead { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 68px; height: 68px; padding: 0; border: 0; border-radius: 50%; color: #fff; background: var(--c); box-shadow: 0 0 0 3px var(--ring, #fff), 0 0 0 6px #1fbe78; cursor: pointer }
 .bead:hover { filter: brightness(1.05) }
-.bead.todo { background: var(--surface); color: #b7b7b7; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #e2e2e2 }
-.bead.current { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c), 0 0 0 12px color-mix(in srgb, var(--c) 18%, transparent); animation: softpulse 2.4s ease-in-out infinite }
+.bead.todo { background: var(--surface); color: #b7b7b7; box-shadow: 0 0 0 3px var(--ring, #fff), 0 0 0 6px var(--ring-todo, #e2e2e2) }
+.bead.current { box-shadow: 0 0 0 3px var(--ring, #fff), 0 0 0 6px var(--c), 0 0 0 12px color-mix(in srgb, var(--c) 18%, transparent); animation: softpulse 2.4s ease-in-out infinite }
 /* текущий урок — мягко «дышит», строка подсвечена, как в Busuu */
-@keyframes softpulse { 0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c), 0 0 0 9px color-mix(in srgb, var(--c) 24%, transparent) } 50% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c), 0 0 0 17px color-mix(in srgb, var(--c) 7%, transparent) } }
+@keyframes softpulse { 0%, 100% { box-shadow: 0 0 0 3px var(--ring, #fff), 0 0 0 6px var(--c), 0 0 0 9px color-mix(in srgb, var(--c) 24%, transparent) } 50% { box-shadow: 0 0 0 3px var(--ring, #fff), 0 0 0 6px var(--c), 0 0 0 17px color-mix(in srgb, var(--c) 7%, transparent) } }
 .vrow.current:not(.peek) { margin: 0 -14px; padding-left: 20px; padding-right: 14px; border-radius: 18px; background: #eef4fd } .vrow.current:not(.peek)::before { left: 59px }
 .bead.photo { border-radius: 16px }
 .ic { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none }
@@ -648,9 +648,9 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .pgo:disabled { opacity: .55; cursor: default }
 .cka { font-size: 13px; font-weight: 800; opacity: .9 }
 .kin { flex: 0 0 100%; padding: 4px 0 18px 64px; position: relative; z-index: 1 } .kin .pgo { margin-top: 10px; max-width: 280px; --d: #1a8bc9 }
-.kbig { display: block; width: 260px; height: 260px; border-radius: 50%; object-fit: cover; background: #000; cursor: pointer; box-shadow: 0 0 0 4px #fff, 0 0 0 7px #2aabee }
+.kbig { display: block; width: 260px; height: 260px; border-radius: 50%; object-fit: cover; background: #000; cursor: pointer; box-shadow: 0 0 0 4px var(--ring, #fff), 0 0 0 7px #2aabee }
 .pbig { display: block; max-width: 100%; max-height: 420px; border-radius: 16px }
-.bead.open { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c), 0 0 0 12px color-mix(in srgb, var(--c) 18%, transparent) }
+.bead.open { box-shadow: 0 0 0 3px var(--ring, #fff), 0 0 0 6px var(--c), 0 0 0 12px color-mix(in srgb, var(--c) 18%, transparent) }
 .cap { flex: 1 1 0; min-width: 0; display: grid; justify-items: start; gap: 3px; padding: 0; border: 0; background: none; font: inherit; text-align: left; font-size: 17px; font-weight: 800; color: var(--text); cursor: pointer }
 .csub { font-size: 15px; font-weight: 500; color: #3b4048 } .pv .psub { margin: -2px 0 0; font-size: 16px; font-weight: 500; opacity: 1 }
 .cap small { font-size: 14px; font-weight: 500; color: #4b5563 }
@@ -718,7 +718,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .ckp .un { padding: 14px 16px 6px; border-radius: 16px } .ckp .uh b { font-size: 17px } .ckp .ubar { height: 8px; margin: 10px 0 6px }
 .ckp .vrow { min-height: 84px; gap: 12px; flex-wrap: nowrap } .ckp .vrow::before { left: 33px } .ckp .vrow.current::before { height: 42px } .ckp .vrow.first::before { top: 42px } .ckp .vrow.last::before { height: 42px }
 .ckp .vrow > .bead { margin: 18px 0; width: 48px; height: 48px; cursor: default } .ckp .ic { width: 22px; height: 22px } .ckp .ok { width: 18px; height: 18px; margin-left: -9px; bottom: -9px }
-.ckp .bead.current { animation: none } .ckp .bead.live { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1cb0f6, 0 0 0 11px rgba(28, 176, 246, .2) }
+.ckp .bead.current { animation: none } .ckp .bead.live { box-shadow: 0 0 0 3px var(--ring, #fff), 0 0 0 6px #1cb0f6, 0 0 0 11px rgba(28, 176, 246, .2) }
 .ckp .vrow.current { margin: 0; padding-left: 6px; padding-right: 0; background: none } .ckp .vrow.current::before { left: 33px }
 .ckp .cap { flex: 0 0 132px; min-width: 0; font-size: 14px; cursor: default } .ckp .cap small { font-size: 11.5px }
 .mb { position: absolute; top: -5px; right: -7px; z-index: 3; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #ff4b4b; color: #fff; font-size: 11px; font-weight: 900; font-style: normal; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff }
@@ -760,6 +760,43 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .ph { max-width: min(900px, 92vw); max-height: 75vh; border-radius: 14px }
 .bi { display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: var(--c); color: #fff }
 .bi svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+
+/* ── Тёмная тема (05.12.2026): светлые панели были зашиты цветами — «Повторение», «Сейчас», карточки, плашки; в тёмной теме текст на них не читался ── */
+html[data-theme='dark'] .vrow { --ring: var(--bg); --ring-todo: var(--border) }
+html[data-theme='dark'] .vrow.current:not(.peek) { --row: color-mix(in srgb, var(--c, #1cb0f6) 16%, var(--bg)); background: var(--row); --ring: var(--row) }
+html[data-theme='dark'] .vrow.peek { --row: color-mix(in srgb, var(--c, #1cb0f6) 18%, var(--bg)); background: var(--row); --ring: var(--row) }
+html[data-theme='dark'] .cap small { color: var(--hint) }
+html[data-theme='dark'] .csub { color: #c3d0d6 }
+html[data-theme='dark'] .un.all { background: #17251e }
+html[data-theme='dark'] .bead.todo { color: var(--hint-2) }
+html[data-theme='dark'] .un.sq .bead.todo { background: var(--surface) }
+html[data-theme='dark'] .ok circle { stroke: var(--bg) }
+html[data-theme='dark'] .mb { box-shadow: 0 0 0 2px var(--bg) }
+html[data-theme='dark'] .kbig { --ring: var(--bg) }
+html[data-theme='dark'] .rvt { background: var(--blue-l); color: #6cc7f5 }
+html[data-theme='dark'] .rvt.on { background: #1cb0f6; color: #fff }
+/* «Повторение» */
+html[data-theme='dark'] .rpt { background: var(--surface) }
+html[data-theme='dark'] .rpt:hover, html[data-theme='dark'] .rpt.on { background: #28393f }
+html[data-theme='dark'] .rpt.due { background: var(--purple-l); box-shadow: inset 0 0 0 1.5px #4a3770 }
+html[data-theme='dark'] .rpt.due:hover, html[data-theme='dark'] .rpt.due.on { background: #382a52 }
+html[data-theme='dark'] .rpt.all.due { background: #7b4df0; box-shadow: none }
+html[data-theme='dark'] .rpt.all.due:hover, html[data-theme='dark'] .rpt.all.due.on { background: #6c3fe0 }
+/* чекпоинт: плашки слов и блоки */
+html[data-theme='dark'] .chp { background: var(--red-l) }
+html[data-theme='dark'] .chp.wd { background: var(--blue-l) }
+html[data-theme='dark'] .chp.sc { background: var(--purple-l) }
+html[data-theme='dark'] .chp.own { background: #3a2a57; color: #c9b2ff }
+html[data-theme='dark'] .chp.hot { background: var(--orange-l) }
+html[data-theme='dark'] .sbx { background: var(--orange-l); box-shadow: inset 0 0 0 1.5px #6b4a1c }
+html[data-theme='dark'] .sbx h4 { color: #ffb347 }
+html[data-theme='dark'] .sbx.rv { background: var(--purple-l); box-shadow: inset 0 0 0 1.5px #5a3f8a }
+html[data-theme='dark'] .sbx.rv h4 { color: #c9b2ff }
+html[data-theme='dark'] .ckp .rvr { background: var(--purple-l); box-shadow: inset 0 0 0 1.5px #4a3770 }
+/* «С места» */
+html[data-theme='dark'] .rsm { background: var(--orange-l); color: #ffb347 }
+html[data-theme='dark'] .rsb { background: var(--border) }
+html[data-theme='dark'] .rsp { color: #ffb347 !important }
 </style>
 
 <!-- не scoped: меню приложения (BottomNav) — вне этого компонента; в «телефонной» ширине урока его нет, как на телефоне -->

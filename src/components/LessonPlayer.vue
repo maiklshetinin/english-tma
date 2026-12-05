@@ -263,7 +263,10 @@ function answerText(s) {
 watch(() => st.done, (d) => {
   const s = step.value; if (!d || !s || !['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp', 'answer'].includes(s.kind) && !(s.kind === 'mf' && s.mode !== 'info')) return
   if (st.took == null && exT0) st.took = Math.round(exMs() / 1000)          // результат пришёл — время выполнения зафиксировано
-  if (!props.track || s.kind === 'answer') return
+  if (!props.track) return
+  // «Ответь на вопрос» — без оценки, но ответ пишем в журнал заходов и в «с места» (05.12.2026): раньше возвращались тут же — упражнение в историю не попадало,
+  // а после «К курсу» не было «Продолжить со 2-го». ok: null — как у «Разговора» (report), в память слов не идёт как ошибка
+  if (s.kind === 'answer') { if (st.text?.trim()) emit('answer', { took: st.took, step: s, ok: null, text: answerText(s) }); return }
   emit('answer', { took: st.took, step: s, ok: s.kind === 'kp' && st.ai?.error ? null : s.kind === 'pairs' ? !st.wrong.length : s.kind === 'choice' ? st.picked === (s.ans ?? 0) : st.res === true, wrong: [...st.wrong], text: answerText(s), score: st.ai?.score })          // ИИ не ответил — без оценки
 })
 // всё объявлено — теперь можно запускать (immediate вызывает setup сразу)

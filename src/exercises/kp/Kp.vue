@@ -256,12 +256,11 @@ onBeforeUnmount(() => clearInterval(lvTm))
 // «· сессия на реплику» (26.11.2026): в конце строки подвала — что с Live-сессией (нет / открываю / открыта / закрыта и почему)
 // «· + Transcribe» (ballStt, 02.12.2026): в конце строки — как дела у второй расшифровки (Transcribe Live)
 const trTag = computed(() => { const t = props.step.ballStt && ballNet[props.step.id]?.tr; const nm = t?.model ? liveName(t.model) : 'Transcribe Live'; return !t ? '' : t.st === 'err' ? nm + ': ' + t.err : t.st === 'on' ? nm + ' ✓' : nm + ': подключаюсь…' })          // 05.12.2026: в подвале — полное название модели («Gemini 3.5 transcribe Live»)
-// «· + Transcribe»: окно «слышит» — текст Transcribe идёт сразу, пока говорят (черновик), потом готовые куски; пока микрофон включён и ещё 5 с после
-const trMark = ref(0), trHold = ref(false); let trHoldTm = 0
+// «· + Transcribe»: окно «слышит» — текст Transcribe идёт сразу, пока говорят (черновик), потом готовые куски; только пока микрофон включён
+const trMark = ref(0)
 const trSt = computed(() => (props.step.ballStt ? ballNet[props.step.id]?.tr ?? null : null))
-watch(dic, (v, o) => { if (!props.step.ballStt) return; if (v === 'live') { trHold.value = false; clearTimeout(trHoldTm); trMark.value = (trSt.value?.text || '').length } else if (o === 'live') { trHold.value = true; clearTimeout(trHoldTm); trHoldTm = setTimeout(() => { trHold.value = false }, 5000) } })
-const trShow = computed(() => { const t = trSt.value; if (!t || !(dic.value === 'live' || trHold.value)) return ''; const x = ((t.text || '').slice(trMark.value) + ' ' + (t.interim || '')).trim() || (dic.value === 'live' ? '…' : ''); return x.length > 140 ? '…' + x.slice(-140) : x })
-onBeforeUnmount(() => clearTimeout(trHoldTm))
+watch(dic, (v) => { if (props.step.ballStt && v === 'live') trMark.value = (trSt.value?.text || '').length })          // 05.12.2026: окно прячется сразу, как микрофон выключили (раньше висело ещё 5 с)
+const trShow = computed(() => { const t = trSt.value; if (!t || dic.value !== 'live') return ''; const x = ((t.text || '').slice(trMark.value) + ' ' + (t.interim || '')).trim() || '…'; return x.length > 140 ? '…' + x.slice(-140) : x })
 const liveLine = computed(() => { const r = liveLine0(); const ss = props.step.ballSess && ballNet[props.step.id]?.sess; const x = r && ss && r.st !== 'error' ? { ...r, t: r.t + ' · ' + ss } : r; return x && x.st !== 'error' && trTag.value ? { ...x, t: x.t + ' · ' + trTag.value } : x })
 function liveLine0() { const n = props.step.ballLive && ballNet[props.step.id]; if (!n) return null
   const name = String(n.model || 'Gemini Live').replace(/ · Live$/, ''), bad = n.split.st === 'err' ? n.split : n.cover.st === 'err' ? n.cover : null
@@ -539,7 +538,7 @@ function jsApply() {
        Под строкой — тихо: мост, слова и порог, модель распознавания. «Целым аудио» — по-старому, поле наверху -->
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
     <div v-if="isLive && !fileMode" class="kpt" :class="[dic, { off: idle }]" @pointerdown.stop>
-      <div v-if="trShow" class="kcd kct" aria-live="polite"><small>Transcribe слышит</small>{{ trShow }}</div>
+      <div v-if="trShow" class="kcd kct" aria-live="polite">{{ trShow }}</div>
       <div v-if="dicDraft || dicErr" class="kcd" :class="{ er: dicErr && !dicDraft }" aria-live="polite"><small v-if="step.ballStt && dicDraft" class="kcl">Live слышит</small>{{ dicDraft || dicErr }}</div>
       <div class="kpr">
         <button type="button" class="kptt" :class="dic" :disabled="idle || p.st.busy" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, Live сразу засчитает блоки' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
