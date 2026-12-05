@@ -48,3 +48,34 @@ describe('kpstt', () => {
     expect(saidCover(ideal, [{ ref, said: 'dzieci otrzymują prezenty', strict: true }]).pct).toBeGreaterThan(0)
   })
 })
+
+// kpblurtext5 (ballTr, 05.12.2026): слова эталона открываются прямо по двум расшифровкам
+import { directCover } from './kpstt'
+describe('directCover', () => {
+  const ideal = 'Mikołajki obchodzimy 6 grudnia na cześć świętego Mikołaja, biskupa z Miry. Dzieci dostają prezenty w butach.'
+  it('нет расшифровок — ничего не открыто', () => {
+    const r = directCover(ideal, ['', '']); expect(r.pct).toBe(0); expect(r.matched).toBe(0)
+  })
+  it('Transcribe польскими буквами: открываются слова, «na», «z», «w» — только рядом с открытыми', () => {
+    const r = directCover(ideal, ['', 'Mikołajki obchodzimy szóstego grudnia na cześć świętego Mikołaja biskupa z Miry'])
+    const on = r.words.filter((_, i) => r.hit[i]).map((x) => x.w)
+    expect(on).toEqual(expect.arrayContaining(['Mikołajki', 'obchodzimy', '6', 'grudnia', 'na', 'cześć', 'świętego', 'Mikołaja,', 'biskupa', 'z', 'Miry.']))
+    expect(on).not.toContain('Dzieci'); expect(on).not.toContain('prezenty'); expect(on).not.toContain('w')
+  })
+  it('слово есть только у Live (Transcribe не расслышал) — тоже открывается', () => {
+    const r = directCover(ideal, ['dzieci dostają prezenty', ''])
+    expect(r.words.filter((_, i) => r.hit[i]).map((x) => x.w)).toEqual(expect.arrayContaining(['Dzieci', 'prezenty']))
+  })
+  it('кириллица не открывает ничего', () => { expect(directCover(ideal, ['Миколайки обходимо 6 грудня', '']).matched).toBeLessThanOrEqual(1) })
+  it('цифра у Live — слово в эталоне («cztery» ↔ «4»)', () => {
+    const r = directCover('Adwent trwa cztery tygodnie.', ['trwa 4 tygodnie', ''])
+    expect(r.words.filter((_, i) => r.hit[i]).map((x) => x.w)).toContain('cztery')
+  })
+  it('предлог «w» без соседей не открывается случайно', () => {
+    const r = directCover('Dzieci dostają prezenty w butach.', ['w', 'w']); expect(r.matched).toBe(0)
+  })
+  it('missed: непокрытый хвост', () => {
+    const r = directCover('Mikołajki obchodzimy grudnia. Dzieci dostają prezenty.', ['Mikołajki obchodzimy grudnia', ''])
+    expect(r.missed).toEqual(['Dzieci dostają prezenty.'])
+  })
+})

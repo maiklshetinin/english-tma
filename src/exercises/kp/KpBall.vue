@@ -8,7 +8,7 @@ import { useEdit } from '../ctx'
 import { kpCfg, kpReady, fill as fillT } from './defaults'
 import { kpPlain } from '../../utils/ai'
 import { reqOf } from '../../utils/overlay'
-import { pickSaid, pickTr } from '../../utils/kpstt'
+import { pickSaid, pickTr, directCover } from '../../utils/kpstt'
 import { quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, stem, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
 const props = defineProps({ step: { type: Object, required: true }, text: { type: String, default: '' }, final: { type: String, default: '' }, done: Boolean, edit: Boolean, idle: Boolean })          // text — всё сказанное (с черновиком), final — только готовые («чёрные») куски
 const ed = useEdit()
@@ -61,9 +61,16 @@ const trPart = (x) => {
   const b = cl.reduce((m, c) => (c.length > m.length ? c : m)), a0 = b[0], a1 = b.at(-1)          // берём самую плотную: случайное совпадение вдалеке («Narodzenia») не растягивает показ
   return (a0 > 0 ? '… ' : '') + w.slice(a0, a1 + 1).join(' ') + (a1 < w.length - 1 ? ' …' : '')
 }
-const cov = computed(() => tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
+// kpblurtext5 (ballTr, 05.12.2026): «прямое совпадение» — куски (ref) от Live не берём и ничего не проверяем: слова эталона ищем прямо в двух
+// расшифровках — что слышит Live (ballNet[id].lh) и что расслышал Transcribe (ballNet[id].tr) — и открываем слово по совпадению (kpstt.js, directCover)
+const direct = computed(() => props.step.ballTr === true)          // kpblurtext5 = прямое совпадение
+const lhTxt = computed(() => (direct.value ? String(ballNet[props.step.id]?.lh?.text || '') : ''))
+const trTxt = computed(() => { const t = direct.value ? ballNet[props.step.id]?.tr : null; return t ? ((t.text || '') + ' ' + (t.interim || '')).trim() : '' })
+const tail = (t, n = 260) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? '… ' + x.slice(-n) : x }
+const lhTail = computed(() => tail(lhTxt.value)), trTail = computed(() => tail(trTxt.value))
+const cov = computed(() => direct.value ? directCover(props.step.ideal || '', [lhTxt.value, trTxt.value]) : tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
 // текст: слова эталона — открыто (сказано) / новое (последний засчитанный кусок) / размыто; лента — новое сверху, у куска несказанное размыто
-const txNew = computed(() => { const f = fnd.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })
+const txNew = computed(() => { if (direct.value) return dNew.value; const f = fnd.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })
 // сообщения (25.11.2026, v3): каждое нажатие микрофона — что услышала Live (расшифровка) и что из этого засчитано / отброшено
 const msgs = ref([])          // [{ at, heard, idx: [номера в found], bad: [{ ref, said }], rep }]
 const msgsDesc = computed(() => [...msgs.value].reverse())
@@ -89,8 +96,8 @@ const gains = computed(() => {
   return fnd.value.map((_, i) => { let g = 0; (cov.value.items?.[i]?.idx ?? []).forEach((j) => { if (!done[j]) { done[j] = true; g++ } }); return n ? (g ? Math.max(1, Math.round((g / n) * 100)) : 0) : 0 })
 })
 const hiddenS = () => String(props.step.ideal || '').replace(/\*\*|==|_/g, '').split(/[.!?;\n]+/).map((x) => x.trim().split(/\s+/).slice(0, 6).join(' ')).filter((x) => x.length > 3).slice(0, 10)
-const liveRes = () => { netOf(props.step.id).res = { pct: livePct.value, missed: [...missedL.value], total: found.value.length, ok: found.value.length,
-  note: `Засчитано кусков эталона: ${found.value.length} · покрыто ${livePct.value}% текста эталона` } }          // итог — для «Готово» (LessonPlayer.aiCheck)
+const liveRes = () => { const nn = direct.value ? (cov.value.matched ?? 0) : found.value.length; netOf(props.step.id).res = { pct: livePct.value, missed: [...missedL.value], total: nn, ok: nn,
+  note: direct.value ? `Открыто слов эталона: ${nn} из ${cov.value.words.length} · покрыто ${livePct.value}% текста эталона` : `Засчитано кусков эталона: ${found.value.length} · покрыто ${livePct.value}% текста эталона` } }          // итог — для «Готово» (LessonPlayer.aiCheck)
 function rebuild(fresh = []) {          // шар Live: блоки шара = найденное + (размытое | не прозвучавшее)
   const f = found.value, tail = props.done ? missedL.value : hiddenS()
   blocks.value = [...f.map((x) => ({ label: x.ref, words: [] })), ...tail.map((t) => ({ label: t, words: [] }))]
@@ -119,6 +126,15 @@ function onLiveFound(list, meta = null) {
   if (tx.value && meta) msgs.value = [...msgs.value, { at, heard: meta.heard || '', idx: add.map((_, k) => start + k), bad: meta.bad || [], rep: list.length - add.length }]
 }
 
+
+// direct: свежеоткрытые слова подсвечиваем на ~2 с (как «новый кусок» у остальных режимов); итог для «Готово» обновляем по ходу речи
+const dNew = ref(new Set()); let dPrev = new Set(), dTm = 0
+watch(() => (direct.value ? cov.value.hit : null), (h) => {
+  if (!h) return
+  const cur = new Set(h.map((v, i) => (v ? i : -1)).filter((i) => i >= 0)), fresh = [...cur].filter((i) => !dPrev.has(i)); dPrev = cur
+  if (fresh.length) { dNew.value = new Set(fresh); clearTimeout(dTm); dTm = setTimeout(() => { dNew.value = new Set() }, 2000) }
+  liveRes()
+})
 
 // журнал: Transcribe «перехватил» кусок у Live — одна строка на кусок (повтор не пишем, пока текст не изменился)
 const trLogged = new Map()
@@ -210,13 +226,13 @@ async function cover() {
 const liveChecked = ref(false)
 const passN = computed(() => (Number.isFinite(props.step.pass) ? props.step.pass : 60))          // порог экрана — для подписи под процентом
 let lv = null
-function resetSay() { trLogged.clear(); liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
+function resetSay() { dPrev = new Set(); dNew.value = new Set(); trLogged.clear(); liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
 function startLive() {
   lv?.stop(); resetSay()
   const id = props.step.id, q = props.step.text || '', ideal = props.step.ideal || ''
   try {
     const c = kpReady(kpCfg(props.step))          // промпт и функция — из JSON экрана (ballPrompt, ballTool), 25.11.2026
-    lv = openBallLive({ id, question: q, ideal, system: fillT(c.ballPrompt, { question: q, reference: kpPlain(ideal) }), tool: c.ballTool, fix: props.step.ballFix === true, guard: false, fresh: tx.value, perTurn: props.step.ballSess === true, flow: props.step.ballFlow === true, stt: stt.value,          /* «· текст»: после каждого ответа — новая связь, один запрос — один ответ */          /* 25.11.2026: проверка «была ли речь» по расшифровке ломала засчитывание (Live расшифровывает польский кириллицей) — как у «нового вида», без неё */ extra: reqOf(c, 'ballLive'), onCover: onLiveFound })
+    lv = openBallLive({ id, question: q, ideal, system: fillT(c.ballPrompt, { question: q, reference: kpPlain(ideal) }), tool: c.ballTool, fix: props.step.ballFix === true, guard: false, fresh: tx.value, perTurn: props.step.ballSess === true, flow: props.step.ballFlow === true, direct: direct.value, stt: stt.value,          /* «· текст»: после каждого ответа — новая связь, один запрос — один ответ */          /* 25.11.2026: проверка «была ли речь» по расшифровке ломала засчитывание (Live расшифровывает польский кириллицей) — как у «нового вида», без неё */ extra: reqOf(c, 'ballLive'), onCover: onLiveFound })
   } catch (e) { netOf(id).cover = { st: 'err', txt: String(e.message || e) }; return }
   fast.value = false; netOf(id).split = { st: 'off', txt: '' }; rebuild(); liveRes()
 }
@@ -248,7 +264,7 @@ function dropOwn() { delete props.step.keys; blocks.value = quickBlocks(props.st
 watch(() => props.step.keys, (k) => { if (Array.isArray(k) && k.length) { blocks.value = k; fast.value = false } })
 
 onMounted(() => { layout(); run(); if (!props.idle && !props.edit) { netOf(props.step.id); if (isLive.value) startLive(); else load() } })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInterval(missTm); lv?.stop() })
+onBeforeUnmount(() => { clearTimeout(dTm); cancelAnimationFrame(raf); clearTimeout(fqTm); clearInterval(missTm); lv?.stop() })
 </script>
 
 <template>
@@ -259,6 +275,11 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
     <!-- процент — спидометром у вопроса (Kp.vue, как у «Ответа по смыслу»); здесь только текст эталона по кнопке «Эталон» -->
     <section v-if="tx && (txOpen || idle || edit)" class="kbtx">
       <p class="kbtxq"><template v-for="(x, j) in cov.words" :key="j"><span :class="cov.hit[j] ? (txNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd'" @click="!cov.hit[j] && !done && look('t' + j)">{{ x.w }}</span>{{ ' ' }}</template></p>
+    </section>
+    <!-- kpblurtext5 (ballTr): что слышит Live и что расслышал Transcribe — две расшифровки, по ним открывается текст выше -->
+    <section v-if="direct && !edit && !idle" class="kbhr" aria-live="polite">
+      <div class="kbhl" :title="lhTxt"><b class="kbls">L</b><span :class="{ em: !lhTail }">{{ lhTail || 'Live слышит — пока тишина' }}</span></div>
+      <div class="kbhl" :title="trTxt"><b class="kbls">T</b><span :class="{ em: !trTail }">{{ trTail || (trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Transcribe — пока тишина') }}</span></div>
     </section>
     <div v-if="!idle && !v2 && !tx" class="kbth" role="radiogroup" aria-label="Тема шара"><button v-for="x in THEMES" :key="x.k" type="button" role="radio" :aria-checked="theme === x.k" class="kbt" :class="['t-' + x.k, { on: theme === x.k }]" :title="'Тема: ' + x.t" @click="theme = x.k" /></div>
     <!-- новый вид: одно окно — сверху вопрос (из Kp.vue, Teleport в #kb2h-…) и процент справа, ниже шар, внизу полоса -->
@@ -281,7 +302,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
     </div>
     <!-- шар Live (25.11.2026, макет «Шар Live — экран ответа»): засчитанное — одной строкой: кусок эталона жирным, серым — что сказал; новое сверху, в рамке.
          После «Готово» ниже — «Не прозвучало». Полоса прокрутки — как в Telegram: только при наведении -->
-    <div v-if="isLive && (liveChecked || done) && !edit && !idle" class="kblv">
+    <div v-if="isLive && !direct && (liveChecked || done) && !edit && !idle" class="kblv">
       <div v-if="!tx" class="kblvh"><h4>Засчитано</h4><i>{{ got.length }}</i><small v-if="!done">новое — сверху</small></div>
       <ul v-if="tx && txRows.length" class="kbmsg2">          <!-- 25.11.2026: строки — кусок эталона (несказанное размыто), под ним — как сказали, справа — сколько слов куска сказано -->
         <li v-for="(x, k) in txRows" :key="x.i" class="kbr" :class="{ nw: k === 0 && !done, kfull: x.parts.length && x.parts.every(w => w.on) }"><i class="kbrd" />
@@ -521,5 +542,8 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(fqTm); clearInte
 .th-sphere .kbl li { background: rgba(255, 255, 255, .05) } .th-sphere .kbl li.fx { background: rgba(251, 191, 36, .08) } .th-sphere .kbl b { color: #7dd3fc } .th-sphere .kbs1 { color: #cbd5e1 } .th-sphere .kbf { color: #fbbf24 } .th-sphere .kbl small { color: #8b9bb4 }
 .th-sphere .kbm { color: #fda4af } .th-sphere .kbe { background: rgba(255, 255, 255, .05) } .th-sphere .kbe small { color: #8b9bb4 }
 .kbt.t-sphere { background: radial-gradient(circle at 35% 35%, #f472b6, #38bdf8 45%, #090b10 75%) }
+.kbhr { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: #fff; border: 1px solid #f1dcbc }          /* 05.12.2026 (kpblurtext5): две расшифровки — L (Live) и T (Transcribe) */
+.kbhl { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 0 10px; align-items: baseline; font-size: 14px; font-weight: 600; color: #5c4632; line-height: 1.35; word-break: break-word }
+.kbhl .em { color: #b9a58d; font-weight: 500 } .kbhr .kbls { font-size: 10px; font-weight: 900; text-align: center; color: #b9a58d }
 @media (prefers-reduced-motion: reduce) { .kbw { transition: none } }
 </style>

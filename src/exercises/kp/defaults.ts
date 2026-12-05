@@ -116,6 +116,16 @@ export const BALL3 = {
     .replace("проценты не считай, ошибки не разбирай, не говори", "проценты не считай, не говори"),
   ballTool: 'Какие куски эталона (дословно) ученик передал в последней реплике; said — как сказал ученик, fix — как правильно',
 }
+/** «Live · текст под блюром · прямое совпадение» (kpblurtext5, 05.12.2026): Live — только стенографист. Эталона у него нет, сверки нет: после каждой паузы он
+ *  вызывает heard и присылает польскую запись услышанного латиницей; слова эталона в ней и в тексте Transcribe ищет приложение (utils/kpstt.js, directCover) */
+export const BALL5 = {
+  ballPrompt: 'Ты — стенографист устного упражнения ({topic}, {lang} язык). Ты НИЧЕГО не говоришь и не пишешь ученику: весь твой ответ — только вызов функции heard, его читает приложение.\n\n' +
+    'Ученик отвечает на вопрос устно, говорит непрерывно и с акцентом — это {lang} язык, не русский. После каждой его паузы вызови heard: text — дословная запись того, ' +
+    'что он сказал после прошлого вызова, ТОЛЬКО {langHow} и только латинскими буквами ({lang} орфография с диакритикой), без перевода и без кириллицы. ' +
+    'Пиши как услышал: ошибки ученика не исправляй, ничего не пересказывай, не добавляй и не додумывай; неразборчивое пропусти. ' +
+    'Уже записанное в прошлых вызовах не повторяй. Речи нет (тишина, шум) — text пустая строка. Отвечай мгновенно, одним вызовом; не говори и не пиши ничего, кроме вызова функции.',
+  ballTool: 'Записать дословно, что ученик сказал после прошлого вызова: только по-польски, латиницей, без перевода и без кириллицы',
+}
 const BALL_TEXTS = ['ballPrompt', 'ballTool'] as const
 const API_TEXTS = ['livePrompt', 'liveAsk', 'liveMore', 'liveTool', 'discussPrompt', 'discussOpener', 'discussNone'] as const
 const STT_TEXTS = ['sttPrompt', 'sttAsk'] as const
@@ -155,7 +165,7 @@ function kpCode(s: any): KpCfg {
   }
   for (const k of API_TEXTS) o[k] = own(s, k) ?? DEF[k]
   for (const k of STT_TEXTS) o[k] = own(s, k) ?? STT[k]
-  for (const k of BALL_TEXTS) o[k] = own(s, k) ?? (s?.ballFix === true ? BALL3 : s?.ballV2 === true || s?.ballText === true ? BALL2 : BALL)[k]          // новый вид — свой отлаженный промпт
+  for (const k of BALL_TEXTS) o[k] = own(s, k) ?? (s?.ballTr === true ? BALL5 : s?.ballFix === true ? BALL3 : s?.ballV2 === true || s?.ballText === true ? BALL2 : BALL)[k]          // новый вид — свой отлаженный промпт
   return o
 }
 /** шаблон экрана — по нему настройки курса (presets) */
@@ -185,7 +195,7 @@ const eq = sameV
 export function kpFields(raw: any): Partial<KpCfg> {
   const o: any = {}
   if (!raw || typeof raw !== 'object') return o
-  const form = { engine: raw.engine, dic: raw.dic, ballLive: raw.ballLive, ballV2: raw.ballV2, ballFix: raw.ballFix, ballText: raw.ballText, ballSess: raw.ballSess, ballFlow: raw.ballFlow, ballStt: raw.ballStt }
+  const form = { engine: raw.engine, dic: raw.dic, ballLive: raw.ballLive, ballV2: raw.ballV2, ballFix: raw.ballFix, ballText: raw.ballText, ballSess: raw.ballSess, ballFlow: raw.ballFlow, ballStt: raw.ballStt, ballTr: raw.ballTr }
   const x: any = kpCode({ ...form, ...raw }), d: any = kpCfg(form)          // x — значения JSON (неверные — умолчания кода), d — что было бы без своих полей
   for (const k of Object.keys(x)) {
     if (raw[k] === undefined) continue

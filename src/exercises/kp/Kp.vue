@@ -539,7 +539,7 @@ function jsApply() {
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
     <div v-if="isLive && !fileMode" class="kpt" :class="[dic, { off: idle }]" @pointerdown.stop>
       <div v-if="trShow" class="kcd kct" aria-live="polite">{{ trShow }}</div>
-      <div v-if="(dicDraft && !step.ballTr) || dicErr" class="kcd" :class="{ er: dicErr && !(dicDraft && !step.ballTr) }" aria-live="polite"><small v-if="step.ballStt && dicDraft && !step.ballTr" class="kcl">Live слышит</small>{{ (step.ballTr ? '' : dicDraft) || dicErr }}</div>
+      <div v-if="dicDraft || dicErr" class="kcd" :class="{ er: dicErr && !dicDraft }" aria-live="polite"><small v-if="step.ballStt && dicDraft" class="kcl">Live слышит</small>{{ dicDraft || dicErr }}</div>          <!-- 05.12.2026: kpblurtext5 — «Live слышит» вернули (раньше у ballTr скрывали) -->
       <div class="kpr">
         <button type="button" class="kptt" :class="dic" :disabled="idle || p.st.busy" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, Live сразу засчитает блоки' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
           <svg v-if="dic === 'live'" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>

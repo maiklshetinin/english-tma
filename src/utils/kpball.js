@@ -148,7 +148,8 @@ function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5
 // от модели (врут): процент и «не прозвучало» считает фронт — refCover() ниже: какие слова эталона покрыты найденными кусками
 // Текст инструкции и описание функции — из JSON экрана (ballPrompt, ballTool; умолчания — exercises/kp/defaults.ts, BALL), 25.11.2026
 /** Функция шара Live: имена и типы — здесь (их читает приложение), описание — из JSON экрана (ballTool) */
-export const ballTools = (description, fix = false, mute = false) => [          // mute — «· текст» (25.11.2026, шаг 2): вторая функция nothing — честный выход «речи нет», чтобы в тишине модель не подсовывала эталон
+export const ballTools = (description, fix = false, mute = false, heard = false) => heard ? [{ name: 'heard', description, parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }] : [          // heard — kpblurtext5 (05.12.2026): одна функция-стенографист, text — польская запись услышанного
+           // mute — «· текст» (25.11.2026, шаг 2): вторая функция nothing — честный выход «речи нет», чтобы в тишине модель не подсовывала эталон
   ...(mute ? [{ name: 'nothing', description: 'Вызови ВМЕСТО cover, если ученик ничего не сказал: тишина, шум, вздох, неразборчиво. Ничего не засчитывается.' }] : []),          // fix — «· разбор ошибок» (kpballfix, 25.11.2026): ещё и как правильно сказать фразу ученика
   { name: 'cover', description,
     parameters: { type: 'OBJECT', properties: { found: { type: 'ARRAY', items: { type: 'OBJECT', properties: { ref: { type: 'STRING' }, said: { type: 'STRING' }, ...(fix ? { fix: { type: 'STRING' } } : {}) }, required: ['ref'] } } }, required: ['found'] } },
@@ -221,7 +222,8 @@ export function saidCover(ideal, found) {
 /** Live-сессия шара. system, tool — из JSON экрана; onCover([{ ref, said }]) — найденные куски эталона; onTurn() — модель договорила.
  *  → { send(text), stop(), alive, model }. Сообщения до готовности сессии ждут в очереди */
 const liveSessions = {}          // id экрана → api открытой Live-сессии (микрофон диктовки берёт её же)
-export function openBallLive({ id, question, ideal, system, tool, fix = false, stt = false, guard = false, fresh = false, perTurn = false, flow = false, extra = null, onCover, onTurn }) {          // flow — «· поток» (kpblurtext3, 26.11.2026): микрофон включён один раз, Live сам режет речь по паузам; каждый отрезок проверяем фильтрами          // perTurn — «· сессия на реплику» (kpblurtext2, 26.11.2026): нажал микрофон — сессия открылась, ответила — закрылась          // fresh — «· текст» (25.11.2026): после каждого ответа связь рвём и открываем новую — один запрос, один ответ          // guard — «· текст» (25.11.2026): засчитанное без речи отсекаем (см. ниже)          // system, tool — из JSON экрана (ballPrompt с подставленными вопросом и эталоном, ballTool); onCover([{ ref, said }])
+export function openBallLive({ id, question, ideal, system, tool, fix = false, stt = false, guard = false, fresh = false, perTurn = false, flow = false, direct = false, extra = null, onCover, onTurn }) {          // direct — «· прямое совпадение» (kpblurtext6, 05.12.2026): куски (cover / ref) от Live не используем и НИЧЕГО не проверяем; Live лишь расшифровывает речь — её текст копится в n.lh.text, а Transcribe — в n.tr.text; слова эталона ищет и открывает KpBall.vue (kpstt.js directCover)
+            // flow — «· поток» (kpblurtext3, 26.11.2026): микрофон включён один раз, Live сам режет речь по паузам; каждый отрезок проверяем фильтрами          // perTurn — «· сессия на реплику» (kpblurtext2, 26.11.2026): нажал микрофон — сессия открылась, ответила — закрылась          // fresh — «· текст» (25.11.2026): после каждого ответа связь рвём и открываем новую — один запрос, один ответ          // guard — «· текст» (25.11.2026): засчитанное без речи отсекаем (см. ниже)          // system, tool — из JSON экрана (ballPrompt с подставленными вопросом и эталоном, ballTool); onCover([{ ref, said }])
   const n = netOf(id), key = firstKey()
   if (!key) throw new Error('Нужен ключ Gemini в профиле')
   let sess = null, ready = false, closed = false, modelName = '', modelId = '', t0 = Date.now()
@@ -297,6 +299,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
   if (!n.log) n.log = []
   n.log.splice(0); const T0 = Date.now(); n.t0 = T0
   n.tr = stt ? { st: 'off', model: '', text: '', interim: '', err: '', delivered: 0 } : null
+  n.lh = direct ? { text: '', last: '' } : null          // что слышит Live (его расшифровка за весь ответ, растёт по кускам)
   /** в журнал; same — дописать к прошлой строке того же вида (расшифровка идёт кусками) */
   const lg = (k, x, same = false, full = '') => { const t = +((Date.now() - T0) / 1000).toFixed(1), last = n.log.at(-1); if (same && last?.k === k) { last.x += x; return } n.log.push({ t, k, x: String(x), ...(full ? { full: String(full) } : {}) }); if (n.log.length > 120) n.log.splice(0, n.log.length - 120) }          // full — целиком (журнал колонкой, 25.11.2026)
   const L = n.lv          // реактивный — его рисует подвал (строка «слушает / ищет совпадения / засчитано»)
@@ -356,11 +359,11 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
       const m = modelId
       if (closed) return
       let me = null
-      me = sess = startTalk({ key, model: m, system: flow ? system + '\n\nУченик говорит непрерывно, без кнопки. После каждой его паузы вызови cover ТОЛЬКО с новыми кусками, сказанными после прошлого вызова; уже засчитанное не повторяй. Если в этом отрезке речи нет (тишина, шум) — вызови nothing. Никогда не присылай куски эталона, которых ученик не произносил.' : fresh ? system + '\n\nЕсли ученик ничего не сказал (тишина, шум, неразборчиво) — вызови функцию nothing, а не cover. Никогда не присылай в cover куски эталона, которых ученик не произносил.' : system, lang: 'pl-PL', temperature: 0.2, tools: ballTools(tool, fix, fresh), extra, micLater: true, quiet: true, manual: !flow, gated: flow, tap: stt ? (pcm) => tr?.push(pcm) : null, silenceMs: 1300, endSens: 'low', on: {
+      me = sess = startTalk({ key, model: m, system: direct ? system : flow ? system + '\n\nУченик говорит непрерывно, без кнопки. После каждой его паузы вызови cover ТОЛЬКО с новыми кусками, сказанными после прошлого вызова; уже засчитанное не повторяй. Если в этом отрезке речи нет (тишина, шум) — вызови nothing. Никогда не присылай куски эталона, которых ученик не произносил.' : fresh ? system + '\n\nЕсли ученик ничего не сказал (тишина, шум, неразборчиво) — вызови функцию nothing, а не cover. Никогда не присылай в cover куски эталона, которых ученик не произносил.' : system, lang: 'pl-PL', temperature: 0.2, tools: direct ? ballTools(tool, false, false, true) : ballTools(tool, fix, fresh), extra, micLater: true, quiet: true, manual: !flow, gated: flow, tap: stt ? (pcm) => tr?.push(pcm) : null, silenceMs: 1300, endSens: 'low', on: {
         state: (st, info) => { if (me && me !== sess) return; if (st === 'live') { if (info) return; n.cover = { st: 'on', txt: 'Live на связи · ждёт речь' } } else if (st === 'error') fail('Live: ' + (info || 'ошибка')); else if (st === 'ended' && !closed) fail('Live: соединение закрыто') },
         ready: () => { ready = true; readyOk?.(); if (stt && !tr) trOpen(); if (perTurn) n.sess = 'сессия открыта'; lg('send', 'соединение готово · ' + modelId + ' · инструкция (ballPrompt): ' + String(system).replace(/\s+/g, ' ').slice(0, 300) + '…', false, system); flush() },
         turn: () => {
-          if (flow && (talking || Date.now() < finalUntil)) {          // поток: конец отрезка — сколько в нём было голоса; тишина/шум — что прислала модель, отсекаем
+          if (flow && !direct && (talking || Date.now() < finalUntil)) {          // поток: конец отрезка — сколько в нём было голоса; тишина/шум — что прислала модель, отсекаем
             const v = voiceOf(); lastVoice = v.ms; lvs = []; lvMax = 0
             lg('app', `отрезок: голоса ${fmtS(v.ms)} с · шум ${Math.round(v.floor * 100)} % · порог ${Math.round(v.thr * 100)} %`)
             // 02.12.2026: модель после «досверяет» гоняет cover по кругу, и её ходы без речи отсекали заодно и настоящий кусок прошлого отрезка (он лежал в том же списке) — в приложение не доходило ничего
@@ -369,11 +372,20 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
               else { voiceBank = 0; pend = [...(pend ?? []), ...pendIn]; pendIn = [] }          // голос в отрезке был — кусок принят, дальше его судит расшифровка (deliver)
             } else { voiceBank = Math.min(voiceBank + v.ms, 8000); if (!pend) setTimeout(() => { if (!pend) heard = '' }, 700) }
           }
-          if (mute && !talking) mute = false; if ((guard || fresh) && pend && !turnDone) { turnDone = true;          /* 26.11.2026: только первый конец хода — повторные «ход окончен» (модель гоняет по кругу) откладывали засчитывание на секунды */ later(heard ? 600 : 1500) } if (!(fresh && loops)) lg('turn', 'модель закончила ход · ' + ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' с'); hearH?.turn?.(); if (L.ph === 'think') L.ph = talking ? 'rec' : ''; if (wait) endWait(); onTurn?.() },
-        text: (role, t) => { if (role === 'me') { if (guard || fresh) { heard += t; if (pend && turnDone) later(600) } lg('heard', t, true); hearH?.text?.(t) } else lg('said', t, true) },          // said — модель заговорила вместо функции (не должна)
+          if (mute && !talking) mute = false; if (!direct && (guard || fresh) && pend && !turnDone) { turnDone = true;          /* 26.11.2026: только первый конец хода — повторные «ход окончен» (модель гоняет по кругу) откладывали засчитывание на секунды */ later(heard ? 600 : 1500) } if (!(fresh && loops)) lg('turn', 'модель закончила ход · ' + ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' с'); hearH?.turn?.(); if (L.ph === 'think') L.ph = talking ? 'rec' : ''; if (wait) endWait(); onTurn?.() },
+        text: (role, t) => { if (role === 'me') { if (!direct && (guard || fresh)) { heard += t; if (pend && turnDone) later(600) } lg('heard', t, true); hearH?.text?.(t) } else lg('said', t, true) },          // said — модель заговорила вместо функции (не должна)
         level: (v) => { const now = Date.now(); if (talking) { lvs.push([v, Math.min(now - lvAt, 250)]); if (v > lvMax) lvMax = v } lvAt = now; if (talking && v > 0.06 && !heardV) { heardV = true; lg('voice', 'микрофон слышит голос') } hearH?.level?.(v) },          // громкость микрофона (идёт только пока он включён) — по ней видно, что говорят
         tool: (name, args) => {
           const sec = ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' с'
+          if (direct) {          // 05.12.2026: ни фильтров, ни отсечек — модель только пишет услышанное по-польски (heard); принимаем, пока говорят и 6 с после выключения микрофона
+            if (name === 'heard' && (talking || Date.now() < finalUntil)) {
+              const x = String(args?.text ?? '').replace(/\s+/g, ' ').trim(), last = n.lh.last || ''
+              lg('stt', 'Live (польская запись): ' + (x || '—') + ' · ' + sec)
+              if (x && x.toLowerCase() !== last.toLowerCase()) { n.lh.text = (n.lh.text + ' ' + x).trim(); n.lh.last = x }
+              if (L.ph === 'think') L.last = { n: x ? x.split(' ').length : 0, ms: Date.now() - L.at }
+            } else if (!loops++) lg('app', 'прямое совпадение: лишний вызов модели (' + name + ') — не используем')
+            return { $silent: true, ok: true }
+          }
           // одна сессия (26.11.2026): на реплику — ОДИН ответ модели. Повторы без новой реплики (модель гоняет nothing / cover по кругу) —
           // молча гасим: ответ функции с SILENT, в журнал — одна строка
           if (flow && !(talking || Date.now() < finalUntil)) { if (!loops++) lg('app', 'модель прислала, когда микрофон выключен — не засчитываем, дальше молча'); return { $silent: true, ok: true } }          // поток: принимаем только пока говорит (и ответ на последний отрезок)
