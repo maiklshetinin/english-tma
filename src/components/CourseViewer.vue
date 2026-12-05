@@ -400,6 +400,8 @@ function resumeOf(x, u) {
 }
 // 26.11.2026: урок оборвался — кружок и карточка оранжевые (макет «Продолжить с места»), а не цвета типа урока
 const rsSt = (x, u) => (resumeOf(x, u) ? { '--c': '#ff9600', '--d': '#c26a00' } : { '--c': (T[x.type] ?? T.lesson).c, '--d': (T[x.type] ?? T.lesson).d })
+// экран пройден, но «Продолжить» не нажали — следующий экран уже «с места» (для любого типа, не только с оценкой)
+function onPassed(st) { const x = open.value; if (!x || x.virtual || props.of) return; const k = steps.value.findIndex((s) => s.id === st?.id); if (k >= 0) rsMax(x, k + 1) }
 function onStepRes(st) { const x = open.value; if (!x || x.virtual || props.of) return; const k = steps.value.findIndex((s) => s.id === st?.id); if (k >= 0) rsMax(x, k) }
 // ↓ только здесь, после steps: сразу читает simMobile → steps (выше по файлу steps ещё не объявлен — курс не открывался вовсе, если «Графики» были включены)
 watch(simMobile, (on) => document.documentElement.classList.toggle('sim-mobile', on), { immediate: true })
@@ -586,7 +588,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" @answer="onAnswer" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" @answer="onAnswer" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>

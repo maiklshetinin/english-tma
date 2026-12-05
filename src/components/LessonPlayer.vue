@@ -38,7 +38,7 @@ const props = defineProps({
   mini: Boolean,                                          // миниатюра экрана (ExerciseMini): всё по порядку, без случайностей и клавиш — тот же экран, только уменьшенный
   edit: Boolean,                                          // правка на ветке (LessonRail): тот же экран, поля правятся на месте; подвал — от ветки (slot foot)
 })
-const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step'])
+const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step', 'passed'])
 
 const i = ref(props.start), t0 = Date.now(), endT = ref(0)
 const dn = (d) => (d < 10 ? String(Math.round(d * 10) / 10).replace('.', ',') : Math.round(d)) + ' дн'      // память слова (стабильность FSRS) в днях
@@ -261,7 +261,11 @@ function answerText(s) {
 }
 // экран решён (или показан, если без оценки) — ответ в Review: верно / нет, у «Пар» — какие пары перепутали
 watch(() => st.done, (d) => {
-  const s = step.value; if (!d || !s || !['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp', 'answer'].includes(s.kind) && !(s.kind === 'mf' && s.mode !== 'info')) return
+  const s = step.value
+  // «С места» (05.12.2026): экран пройден (появилось «Продолжить») — для любого типа, в том числе без оценки (голосовой «Ответ», «Повтори» без распознавания).
+  // Экраны, которые «пройдены» сами при открытии (intro / tip / talk / stt / mf info), не считаем — ученик ещё ничего не сделал
+  if (d && s && props.track && !(s.kind === 'intro' || s.kind === 'tip' || s.kind === 'talk' || s.kind === 'stt' || (s.kind === 'mf' && s.mode === 'info'))) emit('passed', s)
+  if (!d || !s || !['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp', 'answer'].includes(s.kind) && !(s.kind === 'mf' && s.mode !== 'info')) return
   if (st.took == null && exT0) st.took = Math.round(exMs() / 1000)          // результат пришёл — время выполнения зафиксировано
   if (!props.track) return
   // «Ответь на вопрос» — без оценки, но ответ пишем в журнал заходов и в «с места» (05.12.2026): раньше возвращались тут же — упражнение в историю не попадало,
