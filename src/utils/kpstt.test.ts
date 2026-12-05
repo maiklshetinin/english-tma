@@ -79,3 +79,20 @@ describe('directCover', () => {
     expect(r.missed).toEqual(['Dzieci dostają prezenty.'])
   })
 })
+
+describe('directCover: слабая проверка', () => {
+  const ideal = 'Mikołajki obchodzimy 6 grudnia na cześć świętego Mikołaja, biskupa z Miry.'
+  const on = (r: any) => r.words.filter((_: any, i: number) => r.hit[i]).map((x: any) => x.w)
+  it('«Mikołajki» не открывает заодно «Mikołaja»', () => {
+    const r = directCover(ideal, ['Mikołajki', 'Mikołajki']); expect(on(r)).toEqual(['Mikołajki'])
+  })
+  it('«Mikołaja» открывает «Mikołaja,», а не «Mikołajki»', () => {
+    expect(on(directCover(ideal, ['Mikołaja', ''])).includes('Mikołajki')).toBe(false)
+  })
+  it('окончание: «biskup» = «biskupa»; без диакритики тоже', () => {
+    expect(on(directCover(ideal, ['biskup swietego', ''])).sort()).toEqual(['biskupa', 'świętego'].sort())
+  })
+  it('одно слово речи — одно слово эталона', () => {
+    const r = directCover('Dzieci lubią prezenty. Prezenty są pod poduszką.', ['prezenty', '']); expect(on(r)).toEqual(['prezenty.'])
+  })
+})

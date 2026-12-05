@@ -38,35 +38,45 @@ const NUMP = { 0: ['zer'], 1: ['jed', 'pierw'], 2: ['dwa', 'dwie', 'dwó', 'dwu'
   50: ['pięćdzie'], 60: ['sześćdzie'], 70: ['siedemdzie'], 80: ['osiemdzie'], 90: ['dziewięćdzie'], 100: ['sto', 'set'], 1000: ['tysi'] }
 const numPre = (t) => { const n = +t; if (NUMP[n]) return NUMP[n]; if (n > 20 && n < 100) return [...(NUMP[n - (n % 10)] ?? []), ...(NUMP[n % 10] ?? [])]; return [] }
 
+const foldD = (w) => lowD(w).normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l')          // без диакритики: «Mikołaja» = «Mikolaja» (Live часто их теряет)
+/** Слово речи t подходит слову эталона w: то же слово или одно — начало другого (окончание: «biskup» = «biskupa», разница ≤ 3 буквы).
+ *  Только так: «Mikołajki» и «Mikołaja» — РАЗНЫЕ слова (общее начало «Mikołaj» ещё не совпадение), раньше по первым 5 буквам открывались оба */
+const sameWord = (w, t) => { if (w === t) return true; const [a, b] = w.length <= t.length ? [w, t] : [t, w]; return a.length >= 5 && b.length - a.length <= 3 && b.startsWith(a) }
+
 /** Слова эталона, открытые по совпадению с расшифровками. texts — массив строк (Live, Transcribe, ...).
+ *  Слабая проверка (05.12.2026): сказанное слово открывает ОДНО слово эталона — каждое слово речи «тратится» (в обеих расшифровках сразу, они пишут одну и ту же речь),
+ *  поэтому «Mikołajki» не откроет заодно и «Mikołaja», а одно «Mikołaja» — только первое такое слово эталона, не все.
  *  → { pct, hit: boolean[], words: [{ w, s }], missed: string[], items: [] (для совместимости с saidCover), matched: число открытых слов } */
 export function directCover(ideal, texts) {
   const words = plainD(ideal).split(/\s+/).filter(Boolean).map((w) => ({ w, s: stemD(w) })).filter((x) => x.s)
-  const toks = (Array.isArray(texts) ? texts : [texts]).flatMap((t) => String(t ?? '').split(/\s+/)).map(lowD).filter(Boolean)
-  const set = new Set(toks.map((t) => t.slice(0, 5))), digits = toks.filter((t) => /^\d+$/.test(t))
+  const list = (Array.isArray(texts) ? texts : [texts]).map((t) => String(t ?? '').split(/\s+/).map(foldD).filter(Boolean))
+  const pools = list.map((a) => a.map((t) => ({ t, used: false })))          // у каждой расшифровки свои слова
+  const toks = list.flat(), exact = new Set(toks), digits = toks.filter((t) => /^\d+$/.test(t))
   const digPre = digits.flatMap((d) => numPre(d)), hit = words.map(() => false)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
+  // слово эталона берёт себе слово речи из каждой расшифровки: сначала точное, потом с другим окончанием; взяли — другим словам эталона оно уже не достанется
+  const take = (fw) => { let got = false; for (const pool of pools) { const t = pool.find((x) => !x.used && x.t === fw) || pool.find((x) => !x.used && sameWord(fw, x.t)); if (t) { t.used = true; got = true } } return got }
   // 1) сильные: 5+ букв, числа
   words.forEach((x, i) => {
-    const lw = lowD(x.w)
-    if (/^\d+$/.test(lw)) { if (digits.includes(lw) || numPre(lw).some((p) => toks.some((t) => t.startsWith(p)))) hit[i] = true; return }
-    if (x.s.length >= 5 && set.has(x.s)) hit[i] = true
-    else if (digPre.length && digPre.some((p) => lw.startsWith(p)) && lw.length >= 3) hit[i] = true
+    const lw = lowD(x.w), fw = foldD(x.w)
+    if (/^\d+$/.test(lw)) { if (digits.includes(lw) || numPre(lw).some((p) => toks.some((t) => t.startsWith(foldD(p))))) hit[i] = true; return }
+    if (fw.length >= 5 && take(fw)) hit[i] = true
+    else if (digPre.length && digPre.some((p) => fw.startsWith(foldD(p))) && fw.length >= 3) hit[i] = true
   })
-  // 2) 3–4 буквы: есть в расшифровке и рядом открыто сильное слово (по состоянию после шага 1)
+  // 2) 3–4 буквы: слово есть в расшифровке (целиком) и рядом открыто сильное слово (по состоянию после шага 1)
   const h1 = [...hit]
-  words.forEach((x, i) => { if (!hit[i] && x.s.length >= 3 && x.s.length < 5 && set.has(x.s) && near(i).some((j) => h1[j])) hit[i] = true })
+  words.forEach((x, i) => { const fw = foldD(x.w); if (!hit[i] && fw.length >= 3 && fw.length < 5 && exact.has(fw) && near(i).some((j) => h1[j])) hit[i] = true })
   // 3) 1–2 буквы: рядом открыто слово и оно есть в расшифровке, либо зажато между двумя открытыми
   const h2 = [...hit]
   words.forEach((x, i) => {
-    if (hit[i] || x.s.length >= 3) return
+    const fw = foldD(x.w); if (hit[i] || fw.length >= 3) return
     const nb = near(i), prev = i > 0 && !sentEnd(i - 1) && h2[i - 1], next = !sentEnd(i) && h2[i + 1]
-    if ((set.has(x.s) && nb.some((j) => h2[j])) || (prev && next)) hit[i] = true
+    if ((exact.has(fw) && nb.some((j) => h2[j])) || (prev && next)) hit[i] = true
   })
   // 4) ещё раз 3–4 буквы — теперь и рядом с открытым коротким («z Miry»)
   const h3 = [...hit]
-  words.forEach((x, i) => { if (!hit[i] && x.s.length >= 3 && x.s.length < 5 && set.has(x.s) && near(i).some((j) => h3[j])) hit[i] = true })
+  words.forEach((x, i) => { const fw = foldD(x.w); if (!hit[i] && fw.length >= 3 && fw.length < 5 && exact.has(fw) && near(i).some((j) => h3[j])) hit[i] = true })
   const missed = []; let run = []
   const end = () => { if (run.length >= 3) missed.push(run.join(' ').replace(/[,;:]$/, '')); run = [] }
   words.forEach((x, i) => { if (hit[i]) end(); else { run.push(x.w); if (/[.!?]$/.test(x.w)) end() } }); end()
