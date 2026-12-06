@@ -249,8 +249,8 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
       tr = startTranscribe({ key, model: m, lang: 'pl-PL', ownMic: trVia === 'own', on: {
         level: (v) => { hearH?.level?.(v) },          // свой микрофон: громкость для волны в подвале (у Live её даёт Live)
         state: (st, info) => { if (st === 'live' && !info) { T.st = 'on'; lg('app', 'Transcribe Live подключён · ' + m) } else if (st === 'error') { trDead = true; T.st = 'err'; T.err = info || 'ошибка'; lg('err', 'Transcribe Live: ' + T.err) } else if (st === 'ended') { trDead = true; if (T.st !== 'err') T.st = 'off' } },
-        interim: (t) => { T.interim = String(t || ''); if (T.interim && !trI) { trI = true; lg('stt', '… черновик пошёл: ' + T.interim.slice(0, 80)) } },
-        final: (t) => { const x = String(t || '').trim(); if (!x) return; T.text = (T.text + ' ' + x).trim(); T.interim = ''; trI = false; lg('stt', x) },
+        interim: (t) => { T.interim = String(t || ''); if (trVia === 'own') (hearH || tailH)?.interim?.(T.interim);          /* 06.12.2026: Live выключен — черновик Transcribe идёт в облачко ответа */ if (T.interim && !trI) { trI = true; lg('stt', '… черновик пошёл: ' + T.interim.slice(0, 80)) } },
+        final: (t) => { const x = String(t || '').trim(); if (!x) return; T.text = (T.text + ' ' + x).trim(); T.interim = ''; if (trVia === 'own') (hearH || tailH)?.text?.(x + ' ');          /* 06.12.2026: Live выключен — готовый кусок Transcribe попадает в ответ (p.st.text), иначе «Готово» остаётся неактивной */ trI = false; lg('stt', x) },
       } })
       if (trVia === 'own') { tr.hold(!talking); lg('app', 'Transcribe слушает свой микрофон (Live выключен)') }
     } catch (e) { trDead = true; T.st = 'err'; T.err = e.message || String(e); lg('err', 'Transcribe Live: ' + T.err) }
@@ -278,7 +278,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
   // рация-переключатель (25.11.2026, вернули самый стабильный вариант): нажал — микрофон включён (manual: activityStart), говоришь сколько нужно;
   // нажал ещё раз — выключен (activityEnd): Live ОДИН раз сверяет всё сказанное и присылает cover. Выключен — в Live не уходит ни звука.
   // (Пробовали засчитывать на ходу — по паузам и срезами раз в 5 с — работало нестабильно, убрали.) wait — выключили, ждём ответ
-  let hearH = null, hearUntil = 0, micOn = false, wait = false, waitTm = 0
+  let hearH = null, tailH = null, hearUntil = 0, micOn = false, wait = false, waitTm = 0
   let talking = false, heardV = false
   // «· текст» (25.11.2026, шаг 1): сколько за реплику был голос (громкость выше 0,06 — тот же порог, что «микрофон слышит голос»).
   // Голоса меньше 0,3 с — модель НЕ спрашиваем (в тишине она подсовывала кусок эталона): связь закрываем, открываем новую
@@ -343,7 +343,7 @@ export function openBallLive({ id, question, ideal, system, tool, fix = false, s
       if (!h) {          // отпустили кнопку — конец реплики: модель отвечает сразу; хвост расшифровки и ответ ещё идут прежнему слушателю
         if (!talking) { hearH = null; return }
         if (direct && !sess) {          // Live выключен: слушал только Transcribe — сбросить хвост, звук остановить, ответа модели не ждём (чуть подождать хвост расшифровки)
-          trFlush(); trHold(true); relAt = Date.now(); talking = false; L.ph = ''; hearH = null; wait = true
+          const h0 = hearH; trFlush(); trHold(true); relAt = Date.now(); talking = false; L.ph = ''; hearH = null; tailH = h0; setTimeout(() => { if (tailH === h0) tailH = null }, 3000); wait = true          // хвост Transcribe ещё дойдёт до ответа (tailH)
           lg('mic', 'микрофон выключен — Live выключен, текст только от Transcribe'); n.cover = { st: 'on', txt: 'Live выключен · слушает Transcribe' }
           clearTimeout(waitTm); waitTm = setTimeout(() => endWait('хвост Transcribe'), 1500); return
         }
@@ -490,6 +490,7 @@ export function startBallDictation({ id, on = {} }) {
   lv.hear({
     text: (t) => { buf += t; on.interim?.(buf.trim()); clearTimeout(tm); tm = setTimeout(flush, 1500) },          // кусок расшифровки: ждём ещё 1,5 с, потом в поле
     turn: flush,
+    interim: (t) => { on.interim?.((buf + ' ' + String(t || '')).trim()) },          // черновик Transcribe (Live выключен)
     level: (v) => on.level?.(v),
   }).then(() => { if (!done) on.state?.('live') }, (e) => fin('Микрофон: ' + (e?.message || e)))
   return { stop: () => fin('') }

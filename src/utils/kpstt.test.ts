@@ -170,3 +170,34 @@ describe('directCover: две расшифровки — одна речь (вы
     expect(r.hit[r.words.findIndex((x: any) => x.w === 'biskupa')]).toBe(true)
   })
 })
+
+describe('directCover: эхо — Live повторяет уже сказанное', () => {
+  const ideal = 'Kraszanka jest jajko barwione na jednolity kolor. Pisanki i kraszanki symbolizują życie.'
+  it('повтор куска (3+ слов) не открывает похожее слово дальше по эталону', () => {
+    const live = 'Także jest kraszanka. Jajko barwione na jednolity kolor. Także jest kraszanka. Jajko barwione na jednolity kolor.'
+    const r = directCover(ideal, [live, ''])
+    expect(r.hit[r.words.findIndex((x: any) => x.w === 'kraszanki')]).toBe(false)
+    expect(r.marks[0].some((m: any) => m.echo)).toBe(true)
+  })
+  it('обычная речь без повторов — как раньше', () => {
+    const r = directCover(ideal, ['Jajko barwione na jednolity kolor', ''])
+    expect(r.matched).toBeGreaterThanOrEqual(5)
+  })
+})
+
+describe('directCover: uniq — слово от Live принимается один раз', () => {
+  const ideal = 'Pisanka to malowane na różne kolory jajko. Kraszanka jest jajko barwione na jednolity kolor. Pisanki i kraszanki symbolizują życie.'
+  it('Live повторяет — повторы не открывают другие слова', () => {
+    const live = 'Pisanka jest malowana na różne kolory kolory jajko Pisanka jest malowana na różne kolory jajko'
+    const r = directCover(ideal, [live, ''], [], [], [], { uniq: [true, false] })
+    expect(r.hit[r.words.findIndex((x: any) => x.w === 'kolor')]).toBe(false)
+    expect(r.marks[0].filter((m: any) => m.echo).length).toBeGreaterThan(0)
+  })
+})
+
+describe('directCover: заикание', () => {
+  it('«kolory kolory» подряд — второе не открывает «kolor» дальше', () => {
+    const r = directCover('Pisanka na różne kolory. Jajko na jednolity kolor.', ['', 'Pisanka na różne kolory kolory'])
+    expect(r.hit[r.words.findIndex((x: any) => x.w === 'kolor.')]).toBe(false)
+  })
+})

@@ -47,6 +47,19 @@ const sameWord = (w, t) => { if (w === t) return true; const [a, b] = w.length <
 // слова-пары — это одно сказанное слово. Потрачено слово в одной расшифровке — парное в другой тоже потрачено, и «опоздавшая»/переврaнная версия не откроет похожее слово дальше по эталону
 const lev = (a, b) => { const m = a.length, n = b.length; let p = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c } return p[n] }
 const simW = (a, b) => { if (!a || !b) return 0; if (a === b) return 3; if (a.length < 4 || b.length < 4) return 0; if (sameWord(a, b)) return 2; const d = lev(a, b), L = Math.max(a.length, b.length); return d <= 1 || (L >= 7 && d <= 2) ? 2 : 0 }
+/** 06.12.2026: Live часто «повторяет» уже сказанное (тот же кусок 2–3 раза подряд, хотя человек сказал его один раз). Повтор — это 3+ слова подряд, которые уже встречались раньше в той же расшифровке:
+ *  такие слова — эхо, они не участвуют в банке (иначе лишний «kraszanka» открыл бы «kraszanki» в конце эталона). → boolean[] */
+function echoW(a) {
+  const n = a.length, e = a.map(() => false)
+  for (let j = 1; j < n; j++) {
+    if (e[j] || !a[j]) continue
+    if (a[j] === a[j - 1] && a[j].length >= 3) { e[j] = true; continue }          // заикание: то же слово подряд («kolory kolory») — второе эхо
+    let best = 0
+    for (let i = 0; i < j; i++) { let L = 0; while (j + L < n && a[i + L] && a[i + L] === a[j + L]) L++; if (L > best) best = L }
+    if (best >= 3) { for (let k = 0; k < best; k++) e[j + k] = true; j += best - 1 }
+  }
+  return e
+}
 /** a, b — массивы слов (после foldD). → [пары индексов [i, j]] по возрастанию, максимум суммарного сходства */
 function alignW(a, b) {
   const n = a.length, m = b.length; if (!n || !m) return []
@@ -63,14 +76,17 @@ function alignW(a, b) {
  *  prev — boolean[] открытых ранее слов: они остаются открытыми.
  *  tail[i] — сколько последних букв открытого слова размыто (не совпали); prevTail — то же с прошлого раза.
  *  → { pct, hit: boolean[], words: [{ w, s }], missed: string[], items: [] (для совместимости с saidCover), matched: число открытых слов } */
-export function directCover(ideal, texts, prev = [], prevTail = [], prevSrc = []) {
+export function directCover(ideal, texts, prev = [], prevTail = [], prevSrc = [], opts = {}) {
   const words = plainD(ideal).split(/\s+/).filter(Boolean).map((w) => ({ w, s: stemD(w) })).filter((x) => x.s)
   const raw = (Array.isArray(texts) ? texts : [texts]).map((t) => String(t ?? '').split(/\s+/).filter(Boolean))
   const list = raw.map((a) => a.map(foldD))          // выровнено с raw (пустые после свёртки — как есть)
-  const pools = list.map((a, k) => a.map((t) => ({ t, k, used: false, on: false })))          // у каждой расшифровки свои слова; on — подсветить в чате (зачтено)
+  // opts.uniq[k] — для k-й расшифровки (Live — первая) принимаем каждое слово только ОДИН раз: Live повторяет сказанное по кругу («kolory kolory jajko Pisanka jest…»),
+  // повторы — эхо, в банк не идут (06.12.2026). Повтор слов, которые человек правда сказал дважды, ловит вторая расшифровка
+  const echo = list.map((a, k) => { const e = echoW(a); if (opts?.uniq?.[k]) { const seen = new Set(); a.forEach((t, j) => { if (!t) return; if (seen.has(t)) e[j] = true; else seen.add(t) }) } return e })
+  const pools = list.map((a, k) => a.map((t, j) => ({ t, k, used: echo[k][j], echo: echo[k][j], on: false })))          // эхо сразу «потрачено» — в банке его нет          // у каждой расшифровки свои слова; on — подсветить в чате (зачтено)
   const pair = new Map()          // слово речи → парное слово другой расшифровки
-  if (pools.length === 2) for (const [x, y] of alignW(list[0], list[1])) { pair.set(pools[0][x], pools[1][y]); pair.set(pools[1][y], pools[0][x]) }
-  const toks = list.flat().filter(Boolean), exact = new Set(toks), digits = toks.filter((t) => /^\d+$/.test(t))
+  if (pools.length === 2) for (const [x, y] of alignW(list[0].map((t, j) => (echo[0][j] ? '' : t)), list[1].map((t, j) => (echo[1][j] ? '' : t)))) { pair.set(pools[0][x], pools[1][y]); pair.set(pools[1][y], pools[0][x]) }
+  const toks = list.flatMap((a, k) => a.filter((_, j) => !echo[k][j])).filter(Boolean), exact = new Set(toks), digits = toks.filter((t) => /^\d+$/.test(t))
   const digPre = digits.flatMap((d) => numPre(d)), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0)), src = words.map((_, i) => (prev?.[i] ? prevSrc?.[i] || 0 : 0))          // src[i] — какая расшифровка открыла слово: бит 1 — первая (Live), бит 2 — вторая (Transcribe)          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
@@ -129,7 +145,7 @@ export function directCover(ideal, texts, prev = [], prevTail = [], prevSrc = []
       if (best >= 0) { pool[best].on = true; src[i] |= 1 << pk; const o = pair.get(pool[best]); if (o && !o.on) { o.on = true; src[i] |= 1 << o.k; if (ok(o)) got.add(o.k) } }
     })
   })
-  const marks = raw.map((a, k) => a.map((w, j) => ({ w, on: pools[k][j].on })))
+  const marks = raw.map((a, k) => a.map((w, j) => ({ w, on: pools[k][j].on, echo: pools[k][j].echo })))
   const missed = []; let run = []
   const end = () => { if (run.length >= 3) missed.push(run.join(' ').replace(/[,;:]$/, '')); run = [] }
   words.forEach((x, i) => { if (hit[i]) end(); else { run.push(x.w); if (/[.!?]$/.test(x.w)) end() } }); end()
