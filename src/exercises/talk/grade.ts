@@ -10,7 +10,7 @@ export interface Grade { ok: boolean; fix?: string }
 // двоеточие, после которого идёт пробел и текст; не время «12:30» и не «http:»
 const COLON = /(?<![\d])\s*:\s+/
 // похвала в начале ответа (польский / английский)
-const PRAISE = /^\s*["«„]?\s*(?:świetnie|dobrze|super|bardzo\s+dobrze|doskonale|wspaniale|fantastycznie|rewelacyjnie|tak[,.!\s]|zgadza\s+się|dokładnie|poprawnie|brawo|great|good|nice|well\s+done|perfect|excellent|exactly|that'?s\s+(?:right|correct)|yes[,.!\s]|correct|right[,.!\s]|awesome)/i
+const PRAISE = /^\s*[¡"«„]?\s*(?:muy\s+bien|bien[,.!\s]|perfecto|excelente|genial|estupendo|correcto|exacto|así\s+es|s[ií][,.!\s]|świetnie|dobrze|super|bardzo\s+dobrze|doskonale|wspaniale|fantastycznie|rewelacyjnie|tak[,.!\s]|zgadza\s+się|dokładnie|poprawnie|brawo|great|good|nice|well\s+done|perfect|excellent|exactly|that'?s\s+(?:right|correct)|yes[,.!\s]|correct|right[,.!\s]|awesome)/i
 
 // конец исправления: знак конца предложения (с кавычкой после него), а следом предложение, которое начинается с просьбы повторить
 const REPEAT = /[.!?…]+["»”“']*(?=\s+(?:(?:please|now|can you|could you|will you|would you|you can|you may|you should|let'?s|try to|proszę|teraz|czy możesz|możesz)\s+)*(?:powtórz|repeat|repite))/i

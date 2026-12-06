@@ -10,9 +10,11 @@ describe('«Разговор с Gemini»: JSON экрана', () => {
   it('пустой экран → stepJson со всеми умолчаниями', () => {
     expect(stepJson({ id: 'a', kind: 'talk', text: '' })).toEqual({ kind: 'talk', text: '', ...talkCfg({}) })          it('проверка реплик (4.12.2026): включена только у talk и en_talk', () => {
     expect(gradeOn({ kind: 'talk' })).toBe(true); expect(gradeOn({ kind: 'talk', busuu: true })).toBe(true)
-    expect(gradeOn({ kind: 'talk', ptt: true })).toBe(false); expect(gradeOn({ kind: 'talk', avatar: true })).toBe(false); expect(gradeOn({ kind: 'talk', exam: true, ptt: true })).toBe(false); expect(gradeOn({ kind: 'talk', lang: 'es-ES' })).toBe(false)
+    expect(gradeOn({ kind: 'talk', ptt: true })).toBe(false); expect(gradeOn({ kind: 'talk', avatar: true })).toBe(false); expect(gradeOn({ kind: 'talk', exam: true, ptt: true })).toBe(false); expect(gradeOn({ kind: 'talk', lang: 'es-ES' })).toBe(true); expect(gradeOn({ kind: 'talk', lang: 'es-ES', ptt: true })).toBe(false)          // es-talk — то же упражнение, что en-talk (6.12.2026); es-talkptt — без проверки
   })
   it('вердикт из ответа Gemini (grade.ts): двоеточие → исправление до точки; похвала → верно; иначе неясно', () => {
+    expect(gradeFromReply('¡Muy bien! ¿Y qué hiciste después?')).toEqual({ ok: true })          // испанская похвала (es-talk, 6.12.2026)
+    expect(gradeFromReply('Casi: Ayer fui al mercado con mi madre. Repite, por favor.')).toEqual({ ok: false, fix: 'Ayer fui al mercado con mi madre.' })
     expect(gradeFromReply('Blisko! Lepiej powiedzieć tak: Pierwsza chwilka była, kiedy poszedłem do łazienki, gdzie umyłem zęby i twarz. Powtórz proszę ten poprawny wariant.')).toEqual({ ok: false, fix: 'Pierwsza chwilka była, kiedy poszedłem do łazienki, gdzie umyłem zęby i twarz.' })
     expect(gradeFromReply('Chyba miałeś na myśli: nic nie mówiłem, bo odpoczywałem. Jeśli chcesz, powiedz, co robiłeś później.')).toEqual({ ok: false, fix: 'nic nie mówiłem, bo odpoczywałem. Jeśli chcesz, powiedz, co robiłeś później.' })
     expect(gradeFromReply('Not quite. Better to say: I went to the bathroom. Please repeat.')).toEqual({ ok: false, fix: 'I went to the bathroom.' })
