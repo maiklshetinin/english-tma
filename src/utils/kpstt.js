@@ -47,13 +47,14 @@ const sameWord = (w, t) => { if (w === t) return true; const [a, b] = w.length <
  *  Слабая проверка (05.12.2026): сказанное слово открывает ОДНО слово эталона — каждое слово речи «тратится» (в обеих расшифровках сразу, они пишут одну и ту же речь),
  *  поэтому «Mikołajki» не откроет заодно и «Mikołaja», а одно «Mikołaja» — только первое такое слово эталона, не все.
  *  prev — boolean[] открытых ранее слов: они остаются открытыми.
+ *  tail[i] — сколько последних букв открытого слова размыто (не совпали); prevTail — то же с прошлого раза.
  *  → { pct, hit: boolean[], words: [{ w, s }], missed: string[], items: [] (для совместимости с saidCover), matched: число открытых слов } */
-export function directCover(ideal, texts, prev = []) {
+export function directCover(ideal, texts, prev = [], prevTail = []) {
   const words = plainD(ideal).split(/\s+/).filter(Boolean).map((w) => ({ w, s: stemD(w) })).filter((x) => x.s)
   const list = (Array.isArray(texts) ? texts : [texts]).map((t) => String(t ?? '').split(/\s+/).map(foldD).filter(Boolean))
   const pools = list.map((a) => a.map((t) => ({ t, used: false })))          // у каждой расшифровки свои слова
   const toks = list.flat(), exact = new Set(toks), digits = toks.filter((t) => /^\d+$/.test(t))
-  const digPre = digits.flatMap((d) => numPre(d)), hit = words.map((_, i) => !!prev?.[i])          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
+  const digPre = digits.flatMap((d) => numPre(d)), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0))          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
   // слово эталона берёт себе слово речи из каждой расшифровки: сначала точное, потом с другим окончанием; взяли — другим словам эталона оно уже не достанется
@@ -62,8 +63,18 @@ export function directCover(ideal, texts, prev = []) {
   words.forEach((x, i) => {
     const lw = lowD(x.w), fw = foldD(x.w)
     if (/^\d+$/.test(lw)) { if (digits.includes(lw) || numPre(lw).some((p) => toks.some((t) => t.startsWith(foldD(p))))) hit[i] = true; return }
-    if (fw.length >= 5 && take(fw)) hit[i] = true
+    if (fw.length >= 5 && take(fw)) { hit[i] = true; tail[i] = 0 }          // сказано целиком — размытие снимается
     else if (digPre.length && digPre.some((p) => fw.startsWith(foldD(p))) && fw.length >= 3) hit[i] = true
+  })
+  // 1б) 06.12.2026: «почти слово» — не совпали 1–2 ПОСЛЕДНИЕ буквы (5+ букв, общее начало ≥ 3 и ≥ длина−2): слово открывается, а несовпавшие последние буквы остаются размытыми (tail[i] — сколько)
+  words.forEach((x, i) => {
+    if (hit[i]) return
+    const fw = foldD(x.w); if (fw.length < 5) return
+    for (const pool of pools) for (const t of pool) {
+      if (t.used) continue
+      let cp = 0; while (cp < fw.length && cp < t.t.length && fw[cp] === t.t[cp]) cp++
+      if (cp >= 3 && fw.length - cp >= 1 && fw.length - cp <= 2 && t.t.length - cp <= 3) { hit[i] = true; tail[i] = fw.length - cp; t.used = true; for (const q of pools) { const o = q.find((y) => !y.used && y.t === t.t); if (o) o.used = true } return }
+    }
   })
   // 2) 3–4 буквы: слово есть в расшифровке (целиком) и рядом открыто сильное слово (по состоянию после шага 1)
   const h1 = [...hit]
@@ -82,5 +93,5 @@ export function directCover(ideal, texts, prev = []) {
   const end = () => { if (run.length >= 3) missed.push(run.join(' ').replace(/[,;:]$/, '')); run = [] }
   words.forEach((x, i) => { if (hit[i]) end(); else { run.push(x.w); if (/[.!?]$/.test(x.w)) end() } }); end()
   const matched = hit.filter(Boolean).length
-  return { pct: words.length ? Math.round((matched / words.length) * 100) : 0, hit, words, missed, items: [], matched }
+  return { pct: words.length ? Math.round((matched / words.length) * 100) : 0, hit, tail, words, missed, items: [], matched }
 }

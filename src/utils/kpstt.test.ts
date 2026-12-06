@@ -111,3 +111,18 @@ describe('directCover: открытое не закрывается', () => {
     expect(b.matched).toBe(a.matched + 1)
   })
 })
+
+describe('directCover: не совпали 1–2 последние буквы', () => {
+  const ideal = 'Mikołajki obchodzimy 6 grudnia na cześć świętego Mikołaja, biskupa z Miry.'
+  it('«świętej» открывает «świętego», размыты последние 2 буквы', () => {
+    const r = directCover(ideal, ['swietej', ''] ); const i = r.words.findIndex((x: any) => x.w === 'świętego')
+    expect(r.hit[i]).toBe(true); expect(r.tail[i]).toBe(2)
+  })
+  it('потом сказано целиком — размытие снимается', () => {
+    const a = directCover(ideal, ['swietej', '']); const b = directCover(ideal, ['swietego', ''], a.hit, a.tail)
+    expect(b.tail[b.words.findIndex((x: any) => x.w === 'świętego')]).toBe(0)
+  })
+  it('«Mikołajki» по-прежнему не открывает «Mikołaja»', () => {
+    const r = directCover(ideal, ['Mikołajki', '']); expect(r.hit[r.words.findIndex((x: any) => x.w === 'Mikołaja,')]).toBe(false)
+  })
+})

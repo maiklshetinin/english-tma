@@ -68,8 +68,10 @@ const lhTxt = computed(() => (direct.value && ballEn.live ? String(ballNet[props
 const trTxt = computed(() => { const t = direct.value && ballEn.tr ? ballNet[props.step.id]?.tr : null; return t ? ((t.text || '') + ' ' + (t.interim || '')).trim() : '' })
 const tail = (t, n = 260) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? '… ' + x.slice(-n) : x }
 const lhTail = computed(() => tail(lhTxt.value)), trTail = computed(() => tail(trTxt.value))
-let dKeep = []          // 06.12.2026: открытое слово назад не закрывается — запоминаем открытые (сбрасывается в resetSay)
-const cov = computed(() => direct.value ? (() => { const r = directCover(props.step.ideal || '', [lhTxt.value, trTxt.value], dKeep); dKeep = r.hit.slice(); return r })() : tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
+/** слово → [начало, размытые последние n букв, хвост со знаками препинания] */
+function wSplit(w, n) { const L = [...w].map((c, i) => (/[\p{L}\p{N}]/u.test(c) ? i : -1)).filter((i) => i >= 0); if (!L.length) return [w, '', '']; const a = L[Math.max(0, L.length - n)], z = L.at(-1) + 1; const ch = [...w]; return [ch.slice(0, a).join(''), ch.slice(a, z).join(''), ch.slice(z).join('')] }
+let dKeep = [], dKeepT = []          // 06.12.2026: открытое слово назад не закрывается — запоминаем открытые (сбрасывается в resetSay)
+const cov = computed(() => direct.value ? (() => { const r = directCover(props.step.ideal || '', [lhTxt.value, trTxt.value], dKeep, dKeepT); dKeep = r.hit.slice(); dKeepT = r.tail.slice(); return r })() : tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
 // текст: слова эталона — открыто (сказано) / новое (последний засчитанный кусок) / размыто; лента — новое сверху, у куска несказанное размыто
 const txNew = computed(() => { if (direct.value) return dNew.value; const f = fnd.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })
 // сообщения (25.11.2026, v3): каждое нажатие микрофона — что услышала Live (расшифровка) и что из этого засчитано / отброшено
@@ -227,7 +229,7 @@ async function cover() {
 const liveChecked = ref(false)
 const passN = computed(() => (Number.isFinite(props.step.pass) ? props.step.pass : 60))          // порог экрана — для подписи под процентом
 let lv = null
-function resetSay() { dKeep = []; dPrev = new Set(); dNew.value = new Set(); trLogged.clear(); liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
+function resetSay() { dKeep = []; dKeepT = []; dPrev = new Set(); dNew.value = new Set(); trLogged.clear(); liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
 function startLive() {
   lv?.stop(); resetSay()
   const id = props.step.id, q = props.step.text || '', ideal = props.step.ideal || ''
@@ -275,7 +277,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); cancelAnimationFrame(raf); clearTimeo
          размытое слово — нажать, покажется на 3 с (в процент не идёт) -->
     <!-- процент — спидометром у вопроса (Kp.vue, как у «Ответа по смыслу»); здесь только текст эталона по кнопке «Эталон» -->
     <section v-if="tx && (txOpen || idle || edit)" class="kbtx">
-      <p class="kbtxq"><template v-for="(x, j) in cov.words" :key="j"><span :class="cov.hit[j] ? (txNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd'" @click="!cov.hit[j] && !done && look('t' + j)">{{ x.w }}</span>{{ ' ' }}</template></p>
+      <p class="kbtxq"><template v-for="(x, j) in cov.words" :key="j"><span :class="cov.hit[j] ? (txNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd'" @click="!cov.hit[j] && !done && look('t' + j)"><template v-if="cov.hit[j] && cov.tail?.[j]">{{ wSplit(x.w, cov.tail[j])[0] }}<i class="bt">{{ wSplit(x.w, cov.tail[j])[1] }}</i>{{ wSplit(x.w, cov.tail[j])[2] }}</template><template v-else>{{ x.w }}</template></span>{{ ' ' }}</template></p>
     </section>
     <!-- kpblurtext5 (ballTr): что слышит Live и что расслышал Transcribe — две расшифровки, по ним открывается текст выше -->
     <section v-if="direct && !edit && !idle" class="kbhr" aria-live="polite">
@@ -468,7 +470,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); cancelAnimationFrame(raf); clearTimeo
 .kbtxb small { font-size: 12.5px; font-weight: 700; color: #9a6f4a }
 .kbtxt { flex: none; border: 0; border-radius: 11px; padding: 7px 13px; background: #f6e2c4; color: #7b4224; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer } .kbtxt:hover { background: #f0d3a8 }
 .kbtxq { margin: 0; font-family: 'PT Serif', Georgia, serif; font-size: 19px; line-height: 1.75; color: #351a05 }
-.kbtxq .hd { color: #c9a77c; filter: blur(5px); user-select: none } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
+.kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); user-select: none } .kbtxq .hd { color: #c9a77c; filter: blur(5px); user-select: none } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
 .kbtxq .ms { color: #b3261e; opacity: .8; text-decoration: underline dashed rgba(179, 38, 30, .45); text-underline-offset: 4px }
 .kbmsg li { display: flex; flex-direction: column; gap: 6px }
 /* «· текст», плотно (25.11.2026): процент строкой, строки — кусок эталона, под ним — как сказали, справа — сколько слов куска сказано */
