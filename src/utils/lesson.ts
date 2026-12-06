@@ -552,7 +552,7 @@ export function kpFromHtml(h: string) {
 
 // JSON «только данные» (24.11.2026, tools/make-json.py): { "type": "talkvn", "text": вопрос, "ideal": эталон } — тип упражнения по ID шаблона
 // (TEMPLATES); kind и флаги (ptt, vn, exam, dic, engine, ball…) приложение берёт из шаблона. Промпты — тоже из шаблона, не из JSON
-const TPL_FLAGS = ['kind', 'ptt', 'avatar', 'busuu', 'vn', 'exam', 'dic', 'engine', 'ball', 'ballLive', 'ballV2', 'ballFix', 'ballText', 'ballSess', 'ballFlow', 'ballStt', 'ballTr', 'bk', 'bs', 'lang'] as const
+const TPL_FLAGS = ['kind', 'ptt', 'avatar', 'busuu', 'vn', 'exam', 'dic', 'engine', 'ball', 'ballLive', 'ballV2', 'ballFix', 'ballText', 'ballSess', 'ballFlow', 'ballStt', 'bk', 'bs', 'lang'] as const
 function fromType(o: any): any {
   if (!o || typeof o !== 'object' || o.kind || typeof o.type !== 'string') return o
   const m = /^(.+?)-([1-9]\d?)$/.exec(o.type)          // «pl-talkexam-2» — тип talkexam, пресет 2 (24.11.2026); язык впереди — по желанию (старое «talkexam»)

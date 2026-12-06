@@ -260,7 +260,7 @@ const trTag = computed(() => { const t = props.step.ballStt && ballNet[props.ste
 const trMark = ref(0)
 const trSt = computed(() => (props.step.ballStt ? ballNet[props.step.id]?.tr ?? null : null))
 watch(dic, (v) => { if (props.step.ballStt && v === 'live') trMark.value = (trSt.value?.text || '').length })          // 05.12.2026: окно прячется сразу, как микрофон выключили (раньше висело ещё 5 с)
-const trShow = computed(() => { const t = trSt.value; if (!t || dic.value !== 'live') return ''; const x = ((t.text || '').slice(trMark.value) + ' ' + (t.interim || '')).trim() || '…'; return x.length > 140 ? '…' + x.slice(-140) : x })
+const trShow = computed(() => { const t = trSt.value; if (!t || dic.value !== 'live') return ''; const x = ((t.text || '').slice(trMark.value) + ' ' + (t.interim || '')).trim(); if (!x) return ''; return x.length > 140 ? '…' + x.slice(-140) : x })
 const liveLine = computed(() => { const r = liveLine0(); const ss = props.step.ballSess && ballNet[props.step.id]?.sess; const x = r && ss && r.st !== 'error' ? { ...r, t: r.t + ' · ' + ss } : r; return x && x.st !== 'error' && trTag.value ? { ...x, t: x.t + ' · ' + trTag.value } : x })
 function liveLine0() { const n = props.step.ballLive && ballNet[props.step.id]; if (!n) return null
   const name = String(n.model || 'Gemini Live').replace(/ · Live$/, ''), bad = n.split.st === 'err' ? n.split : n.cover.st === 'err' ? n.cover : null

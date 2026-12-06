@@ -46,13 +46,14 @@ const sameWord = (w, t) => { if (w === t) return true; const [a, b] = w.length <
 /** Слова эталона, открытые по совпадению с расшифровками. texts — массив строк (Live, Transcribe, ...).
  *  Слабая проверка (05.12.2026): сказанное слово открывает ОДНО слово эталона — каждое слово речи «тратится» (в обеих расшифровках сразу, они пишут одну и ту же речь),
  *  поэтому «Mikołajki» не откроет заодно и «Mikołaja», а одно «Mikołaja» — только первое такое слово эталона, не все.
+ *  prev — boolean[] открытых ранее слов: они остаются открытыми.
  *  → { pct, hit: boolean[], words: [{ w, s }], missed: string[], items: [] (для совместимости с saidCover), matched: число открытых слов } */
-export function directCover(ideal, texts) {
+export function directCover(ideal, texts, prev = []) {
   const words = plainD(ideal).split(/\s+/).filter(Boolean).map((w) => ({ w, s: stemD(w) })).filter((x) => x.s)
   const list = (Array.isArray(texts) ? texts : [texts]).map((t) => String(t ?? '').split(/\s+/).map(foldD).filter(Boolean))
   const pools = list.map((a) => a.map((t) => ({ t, used: false })))          // у каждой расшифровки свои слова
   const toks = list.flat(), exact = new Set(toks), digits = toks.filter((t) => /^\d+$/.test(t))
-  const digPre = digits.flatMap((d) => numPre(d)), hit = words.map(() => false)
+  const digPre = digits.flatMap((d) => numPre(d)), hit = words.map((_, i) => !!prev?.[i])          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
   // слово эталона берёт себе слово речи из каждой расшифровки: сначала точное, потом с другим окончанием; взяли — другим словам эталона оно уже не достанется

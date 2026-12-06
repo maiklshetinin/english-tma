@@ -68,7 +68,8 @@ const lhTxt = computed(() => (direct.value && ballEn.live ? String(ballNet[props
 const trTxt = computed(() => { const t = direct.value && ballEn.tr ? ballNet[props.step.id]?.tr : null; return t ? ((t.text || '') + ' ' + (t.interim || '')).trim() : '' })
 const tail = (t, n = 260) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? '… ' + x.slice(-n) : x }
 const lhTail = computed(() => tail(lhTxt.value)), trTail = computed(() => tail(trTxt.value))
-const cov = computed(() => direct.value ? directCover(props.step.ideal || '', [lhTxt.value, trTxt.value]) : tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
+let dKeep = []          // 06.12.2026: открытое слово назад не закрывается — запоминаем открытые (сбрасывается в resetSay)
+const cov = computed(() => direct.value ? (() => { const r = directCover(props.step.ideal || '', [lhTxt.value, trTxt.value], dKeep); dKeep = r.hit.slice(); return r })() : tx.value ? saidCover(props.step.ideal || '', fnd.value) : refCover(props.step.ideal || '', found.value.map((x) => x.ref)))
 // текст: слова эталона — открыто (сказано) / новое (последний засчитанный кусок) / размыто; лента — новое сверху, у куска несказанное размыто
 const txNew = computed(() => { if (direct.value) return dNew.value; const f = fnd.value; if (!f.length || props.done) return new Set(); let k = 0; f.forEach((x, i) => { if (x.at > f[k].at) k = i }); return new Set(cov.value.items?.[k]?.idx ?? []) })
 // сообщения (25.11.2026, v3): каждое нажатие микрофона — что услышала Live (расшифровка) и что из этого засчитано / отброшено
@@ -226,7 +227,7 @@ async function cover() {
 const liveChecked = ref(false)
 const passN = computed(() => (Number.isFinite(props.step.pass) ? props.step.pass : 60))          // порог экрана — для подписи под процентом
 let lv = null
-function resetSay() { dPrev = new Set(); dNew.value = new Set(); trLogged.clear(); liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
+function resetSay() { dKeep = []; dPrev = new Set(); dNew.value = new Set(); trLogged.clear(); liveChecked.value = false; found.value = []; msgs.value = []; ok.value = new Set(); byAi.value = new Set(); info.value = {}; sc.value = {}; sentWords = sentN.value = 0 }
 function startLive() {
   lv?.stop(); resetSay()
   const id = props.step.id, q = props.step.text || '', ideal = props.step.ideal || ''

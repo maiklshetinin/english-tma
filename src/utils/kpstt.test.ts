@@ -96,3 +96,18 @@ describe('directCover: слабая проверка', () => {
     const r = directCover('Dzieci lubią prezenty. Prezenty są pod poduszką.', ['prezenty', '']); expect(on(r)).toEqual(['prezenty.'])
   })
 })
+
+describe('directCover: открытое не закрывается', () => {
+  const ideal = 'Mikołajki obchodzimy 6 grudnia na cześć świętego Mikołaja, biskupa z Miry.'
+  it('prev держит открытые слова, даже когда расшифровка очистилась', () => {
+    const a = directCover(ideal, ['Mikołajki obchodzimy grudnia', ''])
+    expect(a.matched).toBeGreaterThan(0)
+    const b = directCover(ideal, ['', ''], a.hit)
+    expect(b.hit).toEqual(a.hit); expect(b.pct).toBe(a.pct)
+  })
+  it('новые слова добавляются к открытым', () => {
+    const a = directCover(ideal, ['Mikołajki', ''])
+    const b = directCover(ideal, ['biskupa', ''], a.hit)
+    expect(b.matched).toBe(a.matched + 1)
+  })
+})
