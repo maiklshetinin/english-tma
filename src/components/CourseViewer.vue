@@ -819,5 +819,5 @@ html.sim-mobile nav.nav { display: none }
 .vrow.rs .pv .rsp { color: #fff !important; opacity: 1 } .vrow.rs .pv .rsb { background: rgba(255, 255, 255, .35) } .vrow.rs .pv .rsb i { background: #fff }          /* на оранжевой карточке — белым */
 .vrow.rs .pv .rsg .rso { background: var(--card); box-shadow: 0 3px 0 rgba(0, 0, 0, .12) }
 .rsb { height: 8px; margin: 6px 0 2px; border-radius: 5px; background: #eee; overflow: hidden } .rsb i { display: block; height: 100%; border-radius: 5px; background: #ff9600 }
-.rsp { color: #b25e00 !important; font-weight: 700 } .rsg { display: flex; gap: 8px } .rsg .pgo { margin: 0 } .rsg .rso { flex: 1; background: #ff9600; box-shadow: 0 4px 0 #d97f00 }
+.rsp { color: #b25e00 !important; font-weight: 700 } .rsg { display: flex; gap: 8px } .rsg .pgo { margin: 0; flex: 1 1 0; width: auto; min-width: 0; padding: 14px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .rsg .rso { background: #ff9600; box-shadow: 0 4px 0 #d97f00 }          /* 06.12.2026: обе кнопки одной ширины и в одну строку */
 </style>
