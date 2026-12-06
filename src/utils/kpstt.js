@@ -49,22 +49,22 @@ const sameWord = (w, t) => { if (w === t) return true; const [a, b] = w.length <
  *  prev — boolean[] открытых ранее слов: они остаются открытыми.
  *  tail[i] — сколько последних букв открытого слова размыто (не совпали); prevTail — то же с прошлого раза.
  *  → { pct, hit: boolean[], words: [{ w, s }], missed: string[], items: [] (для совместимости с saidCover), matched: число открытых слов } */
-export function directCover(ideal, texts, prev = [], prevTail = []) {
+export function directCover(ideal, texts, prev = [], prevTail = [], prevSrc = []) {
   const words = plainD(ideal).split(/\s+/).filter(Boolean).map((w) => ({ w, s: stemD(w) })).filter((x) => x.s)
   const raw = (Array.isArray(texts) ? texts : [texts]).map((t) => String(t ?? '').split(/\s+/).filter(Boolean))
   const list = raw.map((a) => a.map(foldD))          // выровнено с raw (пустые после свёртки — как есть)
   const pools = list.map((a) => a.map((t) => ({ t, used: false, on: false })))          // у каждой расшифровки свои слова; on — подсветить в чате (зачтено)
   const toks = list.flat().filter(Boolean), exact = new Set(toks), digits = toks.filter((t) => /^\d+$/.test(t))
-  const digPre = digits.flatMap((d) => numPre(d)), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0))          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
+  const digPre = digits.flatMap((d) => numPre(d)), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0)), src = words.map((_, i) => (prev?.[i] ? prevSrc?.[i] || 0 : 0))          // src[i] — какая расшифровка открыла слово: бит 1 — первая (Live), бит 2 — вторая (Transcribe)          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
   // слово эталона берёт себе слово речи из каждой расшифровки: сначала точное, потом с другим окончанием; взяли — другим словам эталона оно уже не достанется
-  const take = (fw) => { let got = false; for (const pool of pools) { const t = pool.find((x) => !x.used && x.t === fw) || pool.find((x) => !x.used && sameWord(fw, x.t)); if (t) { t.used = t.on = true; got = true } } return got }
+  const take = (fw, i) => { let got = false; pools.forEach((pool, k) => { const t = pool.find((x) => !x.used && x.t === fw) || pool.find((x) => !x.used && sameWord(fw, x.t)); if (t) { t.used = t.on = true; got = true; src[i] |= 1 << k } }); return got }
   // 1) сильные: 5+ букв, числа
   words.forEach((x, i) => {
     const lw = lowD(x.w), fw = foldD(x.w)
     if (/^\d+$/.test(lw)) { if (digits.includes(lw) || numPre(lw).some((p) => toks.some((t) => t.startsWith(foldD(p))))) hit[i] = true; return }
-    if (fw.length >= 5 && take(fw)) { hit[i] = true; tail[i] = 0 }          // сказано целиком — размытие снимается
+    if (fw.length >= 5 && take(fw, i)) { hit[i] = true; tail[i] = 0 }          // сказано целиком — размытие снимается
     else if (digPre.length && digPre.some((p) => fw.startsWith(foldD(p))) && fw.length >= 3) hit[i] = true
   })
   // 1б) 06.12.2026: «почти слово» — не совпали 1–2 ПОСЛЕДНИЕ буквы (5+ букв, общее начало ≥ 3 и ≥ длина−2): слово открывается, а несовпавшие последние буквы остаются размытыми (tail[i] — сколько).
@@ -72,12 +72,12 @@ export function directCover(ideal, texts, prev = [], prevTail = []) {
   words.forEach((x, i) => {
     if (hit[i] && !tail[i]) return
     const fw = foldD(x.w); if (fw.length < 5) return
-    for (const pool of pools) for (const t of pool) {
+    for (const [pk, pool] of pools.entries()) for (const t of pool) {
       if (t.used) continue
       let cp = 0; while (cp < fw.length && cp < t.t.length && fw[cp] === t.t[cp]) cp++
       if (cp >= 3 && fw.length - cp >= 1 && fw.length - cp <= 2 && t.t.length - cp <= 3) {
-        const nt = fw.length - cp; tail[i] = hit[i] ? Math.min(tail[i], nt) : nt; hit[i] = true; t.used = t.on = true
-        for (const q of pools) { const o = q.find((y) => !y.used && y.t === t.t); if (o) o.used = o.on = true }
+        const nt = fw.length - cp; tail[i] = hit[i] ? Math.min(tail[i], nt) : nt; hit[i] = true; t.used = t.on = true; src[i] |= 1 << pk
+        pools.forEach((q, qk) => { const o = q.find((y) => !y.used && y.t === t.t); if (o) { o.used = o.on = true; src[i] |= 1 << qk } })
         return
       }
     }
@@ -95,17 +95,23 @@ export function directCover(ideal, texts, prev = [], prevTail = []) {
   // 4) ещё раз 3–4 буквы — теперь и рядом с открытым коротким («z Miry»)
   const h3 = [...hit]
   words.forEach((x, i) => { const fw = foldD(x.w); if (!hit[i] && fw.length >= 3 && fw.length < 5 && exact.has(fw) && near(i).some((j) => h3[j])) hit[i] = true })
-  // подсветка в чате: слова речи, по которым открыто слово эталона (короткие слова и числа токены не «тратят» — отмечаем все такие)
+  // подсветка в чате: слова речи, по которым открыто слово эталона. Короткие слова и числа токены не «тратят», поэтому на каждое открытое слово эталона подсвечиваем РОВНО ОДНО слово речи —
+  // то, у которого больше подсвеченных соседей (иначе «na», сказанное два раза, подсветилось бы оба раза при одном открытом «na»)
   words.forEach((x, i) => {
     if (!hit[i]) return
     const lw = lowD(x.w), fw = foldD(x.w), pre = /^\d+$/.test(lw) ? [lw, ...numPre(lw).map(foldD)] : null
     if (!pre && fw.length >= 5) return
-    pools.forEach((pool) => pool.forEach((t) => { if (!t.t) return; if (pre ? (t.t === lw || pre.slice(1).some((p) => t.t.startsWith(p))) : t.t === fw) t.on = true }))
+    const ok = (t) => !!t.t && (pre ? t.t === lw || pre.slice(1).some((p) => t.t.startsWith(p)) : t.t === fw)
+    pools.forEach((pool, pk) => {
+      let best = -1, bs = -1
+      pool.forEach((t, k) => { if (t.on || !ok(t)) return; const sc = (pool[k - 1]?.on ? 1 : 0) + (pool[k + 1]?.on ? 1 : 0); if (sc > bs) { bs = sc; best = k } })
+      if (best >= 0) { pool[best].on = true; src[i] |= 1 << pk }
+    })
   })
   const marks = raw.map((a, k) => a.map((w, j) => ({ w, on: pools[k][j].on })))
   const missed = []; let run = []
   const end = () => { if (run.length >= 3) missed.push(run.join(' ').replace(/[,;:]$/, '')); run = [] }
   words.forEach((x, i) => { if (hit[i]) end(); else { run.push(x.w); if (/[.!?]$/.test(x.w)) end() } }); end()
   const matched = hit.filter(Boolean).length
-  return { pct: words.length ? Math.round((matched / words.length) * 100) : 0, hit, tail, words, missed, items: [], matched, marks }
+  return { pct: words.length ? Math.round((matched / words.length) * 100) : 0, hit, tail, src, words, missed, items: [], matched, marks }
 }

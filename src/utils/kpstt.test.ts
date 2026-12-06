@@ -139,3 +139,21 @@ describe('directCover: одно слово речи — одно слово эт
     expect(r.marks[1].filter((m: any) => m.on).map((m: any) => m.w)).toEqual(['pisanka'])
   })
 })
+
+describe('directCover: подсветка короткого слова — одно на одно', () => {
+  it('«na» сказано дважды, открыто одно — подсвечено одно, у открытого соседа', () => {
+    const r = directCover('Pisanka to malowane na różne kolory jajka.', ['', 'Pisanka jest malowane na różne wzory jajka. na różne kolory'])
+    expect(r.marks[1].filter((m: any) => m.on && m.w === 'na').length).toBe(1)
+    expect(r.marks[1][3].on).toBe(true)
+  })
+})
+
+describe('directCover: src — какая расшифровка открыла слово', () => {
+  it('1 — Live, 2 — Transcribe, 3 — обе; с прошлого раза сохраняется', () => {
+    const ideal = 'Pisanka to malowane na różne kolory jajka.'
+    const r = directCover(ideal, ['Pisanka jajka', 'Pisanka kolory'])
+    const at = (w: string) => r.words.findIndex((x: any) => x.w === w)
+    expect(r.src[at('Pisanka')]).toBe(3); expect(r.src[at('kolory')]).toBe(2); expect(r.src[at('jajka.')]).toBe(1)
+    expect(directCover(ideal, ['', ''], r.hit, r.tail, r.src).src).toEqual(r.src)
+  })
+})
