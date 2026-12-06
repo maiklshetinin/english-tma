@@ -18,6 +18,7 @@ import { VOICES } from '../../utils/tts'
 import SpeechReport from '../../components/SpeechReport.vue'
 import VoiceNote from '../../components/VoiceNote.vue'
 import { bars } from '../../utils/sttfile'
+import { liveImage } from '../../utils/shrink'
 import TalkAvatar from './TalkAvatar.vue'
 import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speech'
 import J from './talk.json'
@@ -155,6 +156,29 @@ const vn = computed(() => ptt.value && !!props.step.vn)
 let vnPcm = null, vnLv = null, vnT0 = 0
 const urls = []
 function dropNotes() { urls.splice(0).forEach((u) => URL.revokeObjectURL(u)) }
+// Картинка в разговор (5.12.2026): кнопка 🖼 в шапке — выбрали файл, он сжимается до JPEG (до 1024 px), уходит в Live кадром (realtimeInput.video),
+// следом — короткая подсказка текстом (image в LANGS), чтобы Gemini отреагировала сразу; в чате — пузырь с картинкой справа. Работает, пока идёт разговор
+const fileEl = ref(null), imgBusy = ref(false), MAX_IMG = 15 * 1024 * 1024
+function pickImage() { if (st.value === 'live' && !imgBusy.value) fileEl.value?.click() }
+async function onImage(e) {
+  const f = e.target.files?.[0]; e.target.value = ''          // тот же файл можно выбрать ещё раз
+  if (!f || st.value !== 'live' || !sess) return
+  if (f.size > MAX_IMG) { showToast('Картинка больше 15 МБ — возьмите поменьше', null, 'bad'); return }
+  imgBusy.value = true
+  try {
+    const im = await liveImage(f)
+    if (st.value !== 'live' || !sess) return          // пока сжимали, разговор закончился
+    if (!sess.sendImage(im.data, im.mime)) { showToast('Соединение с Gemini закрыто — картинка не ушла', null, 'bad'); return }
+    const url = URL.createObjectURL(im.blob); urls.push(url)
+    const cur = lines.value.at(-1); if (cur && cur.role === 'me' && !cur.closed && !cur.draft) cur.closed = true          // недосказанная реплика не сливается с картинкой
+    lines.value.push({ role: 'me', t: '', img: url, closed: true })
+    lg('send', `картинка ушла в Live · ${f.name || 'без имени'} · ${Math.round(im.blob.size / 1024)} КБ`)
+    sess.send(L.value.image)          // подсказка: Gemini смотрит и отвечает голосом
+    lg('send', L.value.image)
+    atEnd.value = true; nextTick(() => toEnd(false))
+  } catch (err) { showToast(err?.message || 'Не удалось отправить картинку', null, 'bad') }
+  finally { imgBusy.value = false }
+}
 /** звук с микрофона Live (только пока нажато): в голосовое и в «Оценивать речь» */
 function onPcm(pcm, rms) {
   if (vnPcm) { vnPcm.push(pcm); vnLv.push(Math.min(1, rms * 4)) }
@@ -413,6 +437,8 @@ watchEffect(() => {
           <template v-else>
             <span class="orb" :style="{ '--l': level }"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
             <div class="ts"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : muted ? 'Микрофон выключен' : 'Говорите — Gemini слушает' }}</b><small v-if="st === 'live'">{{ sec }} · {{ liveName(used) }} · {{ usedV }}<template v-if="note"> · {{ note }}</template></small></div>
+            <button v-if="st === 'live'" type="button" class="sm im" :disabled="imgBusy" aria-label="Отправить картинку Gemini" title="Отправить картинку Gemini — она увидит её и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-5-5-8.5 8.5" /></svg></button>
+            <input ref="fileEl" type="file" accept="image/*" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
             <button v-if="st === 'live'" type="button" class="sm" :class="{ on: muted }" @click="mute">{{ muted ? 'Включить микрофон' : 'Пауза' }}</button>
             <button type="button" class="sm red" @click="stop">Завершить</button>
           </template>
@@ -428,7 +454,7 @@ watchEffect(() => {
       <p v-if="err" class="er">{{ err }}</p>
       <div v-if="lines.length" class="txw">
         <div ref="box" class="tx" :class="{ sc: scrolling }" @scroll.passive="onScroll">
-          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
+          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, pic: l.img, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
@@ -535,6 +561,10 @@ watchEffect(() => {
 .txw { position: relative; display: flex; flex-direction: column }
 .thd { position: sticky; top: 0; z-index: 3; display: grid; gap: 10px; background: var(--card); box-shadow: 0 -12px 0 var(--card) }          /* персонаж и микрофон остаются сверху, пока чат листается под ними */
 .thd.live :deep(.ava) { width: 104px; height: 104px }          /* в разговоре персонаж меньше — чату больше места */          /* микрофон остаётся сверху, пока чат листается под ним */
+/* картинка в разговор (5.12.2026): кнопка в шапке и пузырь с картинкой */
+.sm.im { display: grid; place-items: center; width: 34px; padding: 0 } .sm.im:disabled { opacity: .5; cursor: default } .sm.im svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.fi { display: none }
+.b.pic { padding: 4px } .bimg { display: block; max-width: min(260px, 100%); max-height: 240px; border-radius: 11px; object-fit: contain }
 /* рация (21.11.2026) */
 /* рация: большой микрофон под персонажем — как было (76 px) */
 .tc:has(.pt) { padding: 12px 10px } .pt { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px 10px }

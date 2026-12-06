@@ -43,10 +43,10 @@ export const ES_OPENER = '¡Hola! Empieza la conversación, por favor.'
 /** Языки разговора: код на замке, как сказать по-русски, просьба к Gemini вернуться к языку, умолчания роли / замка / первой реплики,
  *  «чужой язык» в ответе Gemini (2+ таких слова — просим вернуться) */
 export const LANGS = {
-  'pl-PL': { code: 'PL', ru: 'польский', how: 'по-польски', guard: 'Odpowiadaj wyłącznie po polsku.', prompt: '', lock: '', opener: '', alien: /\b(the|and|you|your|what|is|are|this|that|with)\b/gi },
-  'en-US': { code: 'EN', ru: 'английский', how: 'по-английски', guard: 'Please reply only in English.', prompt: EN_PROMPT, lock: EN_LOCK, opener: EN_OPENER, alien: /[ąćęłńśźż]|\b(jest|nie|się|tak|czy|dzień|proszę|dobrze)\b/gi },
-  'en-GB': { code: 'EN', ru: 'английский (британский)', how: 'по-английски', guard: 'Please reply only in English.', prompt: EN_PROMPT, lock: EN_LOCK, opener: EN_OPENER, alien: /[ąćęłńśźż]|\b(jest|nie|się|tak|czy|dzień|proszę|dobrze)\b/gi },
-  'es-ES': { code: 'ES', ru: 'испанский', how: 'по-испански', guard: 'Responde solo en español.', prompt: ES_PROMPT, lock: ES_LOCK, opener: ES_OPENER, alien: /[ąćęłńśźż]|\b(the|and|you|your|what|are|this|that|with|jest|nie|się|tak)\b/gi },
+  'pl-PL': { code: 'PL', ru: 'польский', how: 'по-польски', guard: 'Odpowiadaj wyłącznie po polsku.', image: 'Właśnie wysłałem zdjęcie. Obejrzyj je i zareaguj zgodnie ze swoją rolą.', prompt: '', lock: '', opener: '', alien: /\b(the|and|you|your|what|is|are|this|that|with)\b/gi },
+  'en-US': { code: 'EN', ru: 'английский', how: 'по-английски', guard: 'Please reply only in English.', image: 'I just sent a picture. Take a look at it and react in your role.', prompt: EN_PROMPT, lock: EN_LOCK, opener: EN_OPENER, alien: /[ąćęłńśźż]|\b(jest|nie|się|tak|czy|dzień|proszę|dobrze)\b/gi },
+  'en-GB': { code: 'EN', ru: 'английский (британский)', how: 'по-английски', guard: 'Please reply only in English.', image: 'I just sent a picture. Take a look at it and react in your role.', prompt: EN_PROMPT, lock: EN_LOCK, opener: EN_OPENER, alien: /[ąćęłńśźż]|\b(jest|nie|się|tak|czy|dzień|proszę|dobrze)\b/gi },
+  'es-ES': { code: 'ES', ru: 'испанский', how: 'по-испански', guard: 'Responde solo en español.', image: 'Acabo de enviar una imagen. Mírala y reacciona según tu papel.', prompt: ES_PROMPT, lock: ES_LOCK, opener: ES_OPENER, alien: /[ąćęłńśźż]|\b(the|and|you|your|what|are|this|that|with|jest|nie|się|tak)\b/gi },
 }
 export type Lang = keyof typeof LANGS
 export const langOf = (v: unknown): Lang => (typeof v === 'string' && v in LANGS ? v as Lang : LANG)

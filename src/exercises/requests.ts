@@ -3,8 +3,8 @@
 // с подставленными промптами и своими полями из request — показ не расходится с отправкой.
 // Вместо ответа ученика, звука и т. п. — метки ‹…›; ключ API не показываем.
 import { kpCfg, kpReady, kpApi, kpFile, fill, DIC_AUTO } from './kp/defaults'
-import { talkCfg, talkRole } from './talk/defaults'
-import { liveSetup, sttSetup, micOpts, audioMsg, LIVE_URL, STENO, dicKind } from '../utils/live'
+import { talkCfg, talkRole, LANGS } from './talk/defaults'
+import { liveSetup, sttSetup, micOpts, audioMsg, imageMsg, LIVE_URL, STENO, dicKind } from '../utils/live'
 import { checkBody, checkText } from '../utils/kpcheck'
 import { bridgeBody, bridgeChat, kpPlain } from '../utils/ai'
 import { liveCheckText, gradeTool } from '../utils/kplive'
@@ -66,6 +66,7 @@ export function requests(raw: any): Req[] {
       note: 'Модель не приняла язык и паузы — переподключаемся без них' })
     if (c.opener) out.push({ to: 'Первая реплика (чтобы Gemini начала)', via: 'WebSocket, второе сообщение', body: { realtimeInput: { text: c.opener } } })
     out.push({ to: 'Голос ученика', via: 'WebSocket, каждые 100 мс' + (ptt ? ' — пока зажата кнопка' : ''), body: ptt ? [{ realtimeInput: { activityStart: {} } }, audioMsg(PCM), { realtimeInput: { activityEnd: {} } }] : audioMsg(PCM) })
+    if (!ptt) out.push({ to: 'Картинка в разговор (кнопка 🖼 в шапке)', via: 'WebSocket, при выборе файла: кадр, следом — подсказка текстом', body: [imageMsg('‹JPEG до 1024 px, base64›'), { realtimeInput: { text: LANGS[c.lang as keyof typeof LANGS].image } }] })
     out.push({ to: 'Микрофон браузера', via: 'navigator.mediaDevices.getUserMedia — не API, но решает, что услышит модель', body: micOpts(c.noiseSuppression) })
     if (ptt) {
       out.push({ to: 'Рация · расшифровка своей речи', via: ws, body: sttSetup('‹свежая …transcribe-live ключа›', c.lang, reqOf(c, 'transcribe')), own: 'transcribe' })

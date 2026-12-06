@@ -27,6 +27,8 @@ export function liveSetup({ model, system, voice, lang, temperature = null, sile
 export const sttSetup = (/** @type {string} */ model, /** @type {string} */ lang, /** @type {object | null} */ extra = null) => ({ setup: overlay({ model: 'models/' + model, generationConfig: { responseModalities: ['TEXT'] }, inputAudioTranscription: { languageCodes: lang ? [lang] : [] } }, extra) })
 /** Микрофон браузера (getUserMedia) — не API, но решает, что услышит модель */
 export const micOpts = (noiseSuppression = false) => ({ audio: { echoCancellation: true, noiseSuppression: !!noiseSuppression, autoGainControl: true, channelCount: 1 } })
+/** Картинка в Live (5.12.2026) — кадром: realtimeInput.video; модель видит её и может отвечать на неё голосом */
+export const imageMsg = (data, mimeType = 'image/jpeg') => ({ realtimeInput: { video: { data, mimeType } } })
 /** Кусок звука в Live — так идёт речь ученика, по 100 мс */
 export const audioMsg = (data) => ({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } })
 const LK = 'tma.live.models'
@@ -165,6 +167,8 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
   function gate(v) { v = !!v; if (!gated || v === gateOn) return; gateOn = v; if (!v && ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) }
   return { stop: () => stop(''), mute: (v) => { muted = !!v }, quiet: (v) => { hushed = !!v; if (hushed) hush() }, outLevel, talkStart, talkEnd, talkCut, gate,
     send: (text) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { text } })) },
+    /** картинка в разговор (5.12.2026): Live принимает её кадром — realtimeInput.video (JPEG / PNG, base64); true — ушла */
+    sendImage: (data, mimeType = 'image/jpeg') => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(imageMsg(data, mimeType))); return true },
     listen: async () => { if (mic || done) return; try { await startMic() } catch (err) { stop(err?.name === 'NotAllowedError' ? 'Нет доступа к микрофону — разрешите его в браузере' : 'Микрофон не запустился: ' + (err?.message || err)) } } }
 }
 /** Расшифровка речи (20.11.2026, эксперимент): Gemini 3.5 Transcribe Live — только распознавание, без собеседника.

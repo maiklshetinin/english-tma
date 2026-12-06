@@ -18,7 +18,7 @@ export function outSize(sw: number, sh: number, tw: number, th: number): [number
   const k = Math.min(1, tw / sw, th / sh); return [Math.max(1, Math.round(sw * k)), Math.max(1, Math.round(sh * k))]
 }
 
-const blob = (c: HTMLCanvasElement, type: string, q: number) => new Promise<Blob | null>((ok) => c.toBlob(ok, type, q))
+const blob_ = (c: HTMLCanvasElement, type: string, q: number) => new Promise<Blob | null>((ok) => c.toBlob(ok, type, q))
 
 /** Обрезать и сжать фото. Возвращает новый файл и исходный размер (чтобы предупредить о маленьком фото). GIF и SVG не трогаем. */
 export async function shrinkPhoto(f: File, kind: PhotoKind): Promise<{ file: File; w: number; h: number; small: boolean }> {
@@ -29,9 +29,26 @@ export async function shrinkPhoto(f: File, kind: PhotoKind): Promise<{ file: Fil
   const c = document.createElement('canvas'); c.width = ow; c.height = oh
   const g = c.getContext('2d'); if (!g) return { file: f, w: bmp.width, h: bmp.height, small: false }
   g.imageSmoothingQuality = 'high'; g.drawImage(bmp, sx, sy, sw, sh, 0, 0, ow, oh); bmp.close?.()
-  const b = (await blob(c, 'image/webp', 0.82)) ?? (await blob(c, 'image/jpeg', 0.85))
+  const b = (await blob_(c, 'image/webp', 0.82)) ?? (await blob_(c, 'image/jpeg', 0.85))
   const small = kind === 'free' ? sw < P.min[0] : sw < P.min[0] || sh < P.min[1]
   if (!b || (b.size >= f.size && sw === bmp.width && sh === bmp.height)) return { file: f, w: sw, h: sh, small }   // уже меньше и в пропорциях
   const ext = b.type === 'image/webp' ? 'webp' : 'jpg'
   return { file: new File([b], f.name.replace(/\.\w+$/, '') + '.' + ext, { type: b.type }), w: sw, h: sh, small }
+}
+
+/** Картинка для Live-разговора (5.12.2026): не больше max по длинной стороне, JPEG — кадром уходит в модель, base64 без префикса data:. Не читается (HEIC в Chrome и т. п.) — ошибка */
+export async function liveImage(f: File, max = 1024): Promise<{ data: string; mime: string; blob: Blob }> {
+  if (!/^image\//i.test(f.type) || typeof createImageBitmap !== 'function') throw new Error('Это не картинка')
+  let bmp: ImageBitmap
+  try { bmp = await createImageBitmap(f) } catch { throw new Error('Не удалось прочитать картинку — подойдут JPG, PNG, WebP') }
+  const [w, h] = outSize(bmp.width, bmp.height, max, max)
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  const g = c.getContext('2d'); if (!g) { bmp.close?.(); throw new Error('Не удалось обработать картинку') }
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h)          // прозрачный PNG в JPEG — на белом, а не на чёрном
+  g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close?.()
+  const blob = await blob_(c, 'image/jpeg', 0.85)
+  if (!blob) throw new Error('Не удалось сжать картинку')
+  const u = new Uint8Array(await blob.arrayBuffer()); let s = ''
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000)))
+  return { data: btoa(s), mime: 'image/jpeg', blob }
 }
