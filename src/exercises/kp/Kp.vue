@@ -233,6 +233,9 @@ watch(() => liveLog.value?.length, () => nextTick(() => { const el = logEl.value
 // фильтры, «Копировать», запись целиком по нажатию (инструкция, сырой JSON ответа). Экран ответа сдвигается влево и работает
 const jcol = computed(() => !!props.step.ballText)
 const txToggle = () => { txShow.value = !txShow.value }
+// 06.12.2026: «Эталон» — настройка общая для всех экранов (txShow в utils/kpball.js, помнится в localStorage), поэтому открытый на прошлом упражнении
+// оставался открытым на следующем — и подсказывал ответ. Теперь каждое упражнение «· текст» начинается с закрытым эталоном; открыл внутри — остаётся, пока не ушёл.
+watch(idle, (v) => { if (!v && props.part === 'body' && props.step.ballText && !p.edit) txShow.value = false }, { immediate: true })
 // «· текст» на телефоне (25.11.2026): «Эталон» и спидометр — в шапку урока, рядом с полосой прогресса (полоса короче, места под засчитанное больше)
 const kqEl = ref(null), topEl = ref(null)
 onMounted(() => nextTick(() => { topEl.value = kqEl.value?.closest('.lp')?.querySelector(':scope > .top') || null }))          // кнопка «Эталон» у «· текст»
