@@ -396,6 +396,57 @@ watchEffect(() => {
   c.net = n
 })
 // подвал рации: строка ввода — пока идёт разговор; растёт по тексту, Enter — отправить, Shift+Enter — новая строка
+
+// Новый вид разговора (6.12.2026, как голосовой режим Claude) — у вариантов без рации (talk, en_talk, es_talk, talkava):
+// управление внизу одной панелью, эквалайзер голоса, все настройки — в попапе (шестерёнка). Рация живёт по-старому: шапка и подвал.
+const newUi = computed(() => !ptt.value)
+const pop = ref(false), dockEl = ref(null), dockAnchor = ref(null), dockHost = ref(null)
+// «Продолжить» (прежняя синяя кнопка футера) видна только когда разговор закончен (st === 'ended', ошибка тоже сюда): до начала и пока идёт — скрыта.
+// Футер помечается data-talk-hide, остальное — в CSS. Атрибут, а не класс: класс футера Vue перезаписывает при смене результата
+const footEl = computed(() => dockHost.value?.closest('.foot') || null)
+watch([st, footEl], ([v, f], [, o]) => { if (o && o !== f) delete o.dataset.talkHide; if (!f) return; if (v === 'ended') delete f.dataset.talkHide; else f.dataset.talkHide = '1' }, { flush: 'post' })
+onBeforeUnmount(() => { if (props.part === 'body') delete footEl.value?.dataset.talkHide })          // футер живёт дольше экрана — следующему упражнению кнопка нужна
+// панель управления — в футере урока (.foot .fb, слева от «Продолжить»); в футере своего плеера (.lp), а не любого на странице — в редакторе их несколько.
+// Футера нет (правка, особый показ) — панель остаётся в самом экране, прилипает к низу
+onMounted(() => { if (props.part !== 'body') return; nextTick(() => { dockHost.value = dockAnchor.value?.closest('.lp')?.querySelector('.foot .fb') || null }) })
+function popAway(e) { if (dockEl.value && !dockEl.value.contains(e.target)) pop.value = false }
+function popKey(e) { if (e.key === 'Escape') pop.value = false }
+const popOff = () => { document.removeEventListener('pointerdown', popAway, true); document.removeEventListener('keydown', popKey) }
+watch(pop, (v) => { if (v) { document.addEventListener('pointerdown', popAway, true); document.addEventListener('keydown', popKey) } else { popOff(); info.value = false } })
+onBeforeUnmount(popOff)
+// Эквалайзер: полоски двигаем прямо в DOM (без реактивности — 30 кадров в секунду не перерисовывают весь экран).
+// Громче говорит ученик — тёмные полоски, громче Gemini — акцентные; пауза — еле заметная «дорожка»; микрофон выключен — ровная серая; подключение — бегущая волна
+const EQ_N = 41
+const eqEl = ref(null), eqWho = ref('')
+const eqV = new Array(EQ_N).fill(0.08)
+let eqRaf = 0, eqPh = 0, eqLast = 0, eqAmp = 0
+const eqRM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+function eqPaint() { const k = eqEl.value?.children; if (!k) return; for (let i = 0; i < EQ_N && i < k.length; i++) k[i].style.transform = `scaleY(${eqV[i].toFixed(3)})` }
+function eqTick(ts) {
+  eqRaf = requestAnimationFrame(eqTick)
+  if (ts - eqLast < 32 || !eqEl.value) return
+  const dt = Math.min(0.1, (ts - eqLast) / 1000); eqLast = ts
+  const live = st.value === 'live', conn = st.value === 'connecting'
+  const mine = live && !muted.value ? Math.min(1, level.value * 1.8) : 0, theirs = live ? Math.min(1, outLevel() * 1.3) : 0
+  const who = theirs > mine && theirs > 0.05 ? 'ai' : mine > 0.05 ? 'me' : ''
+  if (who !== eqWho.value) eqWho.value = who
+  eqAmp += (Math.max(mine, theirs) - eqAmp) * 0.4
+  eqPh += dt * (conn ? 6 : 7.5)
+  for (let i = 0; i < EQ_N; i++) {
+    const env = Math.pow(Math.sin(Math.PI * (i + 0.5) / EQ_N), 0.7)          // к краям ниже, в середине выше
+    const wob = eqRM ? 0.7 : 0.55 + 0.45 * Math.sin(eqPh + i * 0.8) * Math.cos(eqPh * 0.63 - i * 0.43)
+    const rest = conn ? 0.16 + 0.34 * Math.max(0, Math.sin(eqPh * 0.9 - i * 0.42)) : muted.value ? 0.05 : 0.07
+    const target = Math.min(1, Math.max(rest, rest + eqAmp * env * (0.5 + wob)))
+    eqV[i] += (target - eqV[i]) * 0.45
+  }
+  eqPaint()
+}
+onMounted(() => {
+  if (props.part !== 'body') return
+  if (p?.mini) { for (let i = 0; i < EQ_N; i++) eqV[i] = 0.12 + 0.55 * Math.pow(Math.sin(Math.PI * (i + 0.5) / EQ_N), 0.7) * (0.5 + 0.5 * Math.abs(Math.sin(i * 1.7))); nextTick(eqPaint); return }          // миниатюра в меню: одна «застывшая» волна
+  eqRaf = requestAnimationFrame(eqTick)
+})
+onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 </script>
 
 <template>
@@ -418,8 +469,9 @@ watchEffect(() => {
       <p class="tn">Речь уходит в модель сырым звуком (без распознавания браузером), язык закреплён. Разговор идёт ключами Gemini из профиля того, кто открыл урок (Live API, без лимита запросов). Лучше в наушниках. Все настройки модели (замок языка, первая реплика, пауза, температура, шумодав) — в JSON экрана, кнопка «{ }».</p>
     </template>
 
-    <div v-else class="tv" :class="st" @pointerdown.stop>
-      <div class="thd" :class="{ live: st === 'live' || st === 'connecting' }">          <!-- 1.12.2026: персонаж и микрофон — одна шапка, чат листается под ней -->
+    <div v-else class="tv" :class="[st, { nu: newUi, mn: !!p?.mini }]" @pointerdown.stop>
+      <div v-if="newUi && step.avatar" class="thd" :class="{ live: st === 'live' || st === 'connecting' }"><TalkAvatar :state="st" :out="outLevel" :inp="muted ? 0 : level" :idle="!!p?.mini || (!!p?.idle && st !== 'live' && st !== 'connecting')" /></div>
+      <div v-if="!newUi" class="thd" :class="{ live: st === 'live' || st === 'connecting' }">          <!-- 1.12.2026: персонаж и микрофон — одна шапка, чат листается под ней -->
         <TalkAvatar v-if="step.avatar" :state="st" :out="outLevel" :inp="muted ? 0 : level" :idle="!!p?.mini || (!!p?.idle && st !== 'live' && st !== 'connecting')" />
         <div class="tc">
           <button v-if="st !== 'live' && st !== 'connecting'" type="button" class="go" :disabled="!hasKeys" @click="start"><img v-if="icon" :src="icon" alt="" />{{ st === 'ended' ? 'Поговорить ещё раз' : 'Начать разговор' }}</button>
@@ -434,14 +486,6 @@ watchEffect(() => {
               <small>{{ st === 'connecting' ? '' : C?.pt === 'talk' ? 'нажмите ещё раз — реплика уйдёт в Gemini' : C?.pt === 'wait' ? 'нажмите — перебить и сказать своё' : 'нажмите ещё раз — Gemini ответит' }}<template v-if="note"> · {{ note }}</template></small>
               <small v-if="C?.err" class="fme">{{ C.err }}</small></p>
           </div>
-          <template v-else>
-            <span class="orb" :style="{ '--l': level }"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
-            <div class="ts"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : muted ? 'Микрофон выключен' : 'Говорите — Gemini слушает' }}</b><small v-if="st === 'live'">{{ sec }} · {{ liveName(used) }} · {{ usedV }}<template v-if="note"> · {{ note }}</template></small></div>
-            <button v-if="st === 'live'" type="button" class="sm im" :disabled="imgBusy" aria-label="Отправить картинку Gemini" title="Отправить картинку Gemini — она увидит её и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-5-5-8.5 8.5" /></svg></button>
-            <input ref="fileEl" type="file" accept="image/*" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
-            <button v-if="st === 'live'" type="button" class="sm" :class="{ on: muted }" @click="mute">{{ muted ? 'Включить микрофон' : 'Пауза' }}</button>
-            <button type="button" class="sm red" @click="stop">Завершить</button>
-          </template>
         </div>
       </div>
       <div v-if="evalOn && (st === 'live' || segs.length)" class="evb">
@@ -454,18 +498,76 @@ watchEffect(() => {
       <p v-if="err" class="er">{{ err }}</p>
       <div v-if="lines.length" class="txw">
         <div ref="box" class="tx" :class="{ sc: scrolling }" @scroll.passive="onScroll">
-          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, pic: l.img, bigpic: l.img && gradeEnabled, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
+          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, pic: l.img, bigpic: l.img && newUi, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
       <Teleport to="body">          <!-- выделили слово в чате — рядом кнопка: добавить в «Задание» (2.12.2026) -->
         <button v-if="sel" type="button" class="nta" :class="{ has: sel.has }" :style="{ left: sel.x + 'px', top: sel.y + 'px' }" :disabled="sel.has" @mousedown.prevent @pointerdown.stop @click="noteAdd">{{ sel.has ? '✓ Уже в notes' : '＋ В notes' }}</button>
       </Teleport>
+      <!-- 6.12.2026, редизайн «как голосовой режим Claude» (варианты без рации): всё управление — внизу одной панелью:
+           фото · микрофон · эквалайзер голоса · настройки (попап) · завершить. Настройки (модель, голос, проверка, оценка) — в попапе -->
+      <span v-if="newUi" ref="dockAnchor" class="dka" aria-hidden="true" />
+      <Teleport v-if="newUi" :to="dockHost || 'body'" :disabled="!dockHost">
+      <div ref="dockEl" class="dockw" :class="{ inf: !!dockHost }">
+        <div class="dock" :class="[st, { mu: muted }]">
+          <template v-if="st === 'live' || st === 'connecting'">
+            <button type="button" class="dk" :disabled="st !== 'live' || imgBusy" aria-label="Отправить картинку Gemini" title="Отправить картинку Gemini — она увидит её и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-5-5-8.5 8.5" /></svg></button>
+            <input ref="fileEl" type="file" accept="image/*" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
+            <button type="button" class="dk" :class="{ on: muted }" :disabled="st !== 'live'" :aria-label="muted ? 'Включить микрофон' : 'Выключить микрофон'" :title="muted ? 'Включить микрофон' : 'Выключить микрофон'" @click="mute"><template v-if="!muted"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></template><template v-else><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M4 4l16 16" /></svg></template></button>
+            <div ref="eqEl" class="eq" :class="[eqWho, { cn: st === 'connecting' }]" role="img" :aria-label="st === 'connecting' ? 'Подключаюсь к Gemini' : muted ? 'Микрофон выключен' : 'Эквалайзер голоса'"><i v-for="k in EQ_N" :key="k" /></div>
+            <span class="dt">{{ st === 'live' ? sec : '' }}</span>
+            <button type="button" class="dk" :class="{ on: pop }" aria-label="Настройки" :aria-expanded="pop" title="Настройки" @click="pop = !pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></svg></button>
+            <button type="button" class="dk end" aria-label="Завершить разговор" title="Завершить разговор" @click="stop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+          </template>
+          <template v-else>
+            <button type="button" class="dk" :class="{ on: pop }" aria-label="Настройки" :aria-expanded="pop" title="Настройки" @click="pop = !pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></svg></button>
+            <span class="dph">{{ st === 'ended' ? 'Разговор завершён' : 'Поговорите с Gemini голосом' }}</span>
+            <button type="button" class="dgo" :disabled="!hasKeys" @click="start"><img v-if="icon" :src="icon" alt="" />{{ st === 'ended' ? 'Поговорить ещё раз' : 'Начать разговор' }}</button>
+          </template>
+          <div v-if="pop" class="pop" role="dialog" aria-label="Настройки разговора" @wheel.stop>
+            <button v-if="noteItems.length" type="button" class="po btn" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen; pop = false"><span><b>Notes</b><small>{{ notesDone.size ? notesDone.size + ' из ' + noteItems.length + ' отмечено' : 'список для перевода' }}</small></span><em class="cnt">{{ noteItems.length }}</em></button>
+            <label v-if="gradeEnabled" class="po"><span><b>Подсвечивать ошибки</b><small>реплики краснеют или зеленеют, под красной — верный вариант</small></span><input type="checkbox" class="swt" :checked="tp.grade" @change="setGrade($event.target.checked)" /></label>
+            <label class="po" :class="{ off: anyBusy }"><span><b>Оценивать речь</b><small>уровень A1–C2 и разбор ошибок<button type="button" class="evi" :class="{ on: info }" aria-label="Как это работает" title="Как это работает" @click.prevent.stop="info = !info">i</button></small></span><input type="checkbox" class="swt" :checked="evalOn" :disabled="anyBusy" @change="setEval($event.target.checked)" /></label>
+            <div v-if="info" class="pinf">
+              <b>Здесь работают две нейросети</b>
+              <span class="evr"><i>🗣</i><span><b>Собеседник — Gemini Live</b> · {{ pickName }}<br />Слышит ваш голос сырым звуком (с произношением) и отвечает голосом. Текст вашей речи в чате пишет тоже она.</span></span>
+              <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />Каждые {{ STEP }} с вашей речи переслушивает запись (последние 3 мин) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Меньше 20 с речи — не оценивает.</span></span>
+              <small>Как оценивать — промпт evalPrompt в JSON экрана («{ }»)</small>
+            </div>
+            <label v-if="models.length" class="po" :class="{ off: tp.busy[step.id] }" :title="editor ? 'Модель разговора — пишется в экран (model в JSON)' : 'Модель разговора — из урока; выбор здесь — только на этот раз'"><span><b>Модель</b></span>
+              <select :value="pick || lessonModel" :disabled="tp.busy[step.id]" aria-label="Модель" @change="onModel($event.target.value)"><option value="">авто · {{ liveName(models[0]) }}{{ !editor && !lessonModel ? ' · из урока' : '' }}</option><option v-if="lessonModel && !models.includes(lessonModel)" :value="lessonModel">{{ liveName(lessonModel) }} · из урока</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ !editor && m === lessonModel ? ' · из урока' : '' }}{{ think(m) ? ' — думает дольше, отвечает с паузой' : '' }}</option></select></label>
+            <label class="po" :class="{ off: anyBusy }" :title="editor ? 'Голос Gemini — пишется в экран (voice в JSON)' : 'Голос Gemini — из урока; выбор здесь — только на этот раз'"><span><b>Голос</b></span>
+              <select :value="vSel" :disabled="anyBusy" aria-label="Голос" @change="onVoice($event.target.value)">
+                <option v-if="!VOICES.some((x) => x[0] === voice)" :value="voice">{{ voice }} · из урока</option>
+                <optgroup label="Женские"><option v-for="v in VOICES.filter((x) => x[1] === 'женский')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup>
+                <optgroup label="Мужские"><option v-for="v in VOICES.filter((x) => x[1] === 'мужской')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label>
+            <div v-if="C?.net?.length" class="net pnet" aria-live="polite"><span v-for="x in C.net" :key="x.k" class="nt" :class="x.st" :title="x.name + ' — ' + x.txt"><i class="nd" /><b>{{ x.name }}</b> {{ x.txt }}<em v-if="x.st === 'busy'" class="dd"><i>.</i><i>.</i><i>.</i></em></span>
+              <button v-if="C?.log?.length" type="button" class="jb" :class="{ on: logOpen }" title="Журнал Live: что ушло в модель и что она ответила" @click="logOpen = !logOpen">Журнал · {{ C.log.length }}</button></div>
+          </div>
+        </div>
+      </div>
+      </Teleport>
+      <template v-if="newUi">
+        <Teleport v-if="noteItems.length" to="body">          <!-- справа поверх страницы, как журнал: экран не двигается (1.12.2026) -->
+          <aside v-if="notesOpen" class="ntp" @pointerdown.stop @wheel.stop>
+          <div class="nth"><b>Notes</b><small>{{ notesDone.size }} из {{ noteItems.length }}</small><button v-if="notesDone.size" type="button" class="ntr" title="Снять все отметки" @click="notesDone = new Set()">Сбросить</button><button type="button" aria-label="Закрыть" @click="notesOpen = false">✕</button></div>
+          <ol class="ntl"><li v-for="(x, i) in noteItems" :key="i" role="checkbox" tabindex="0" :aria-checked="notesDone.has(i)" :class="{ done: notesDone.has(i) }" @click="noteToggle(i)" @keydown.enter.prevent="noteToggle(i)" @keydown.space.prevent="noteToggle(i)"><b>{{ x.n }}</b><span>{{ x.t }}</span><button v-if="canNotes" type="button" class="ntx" :aria-label="'Убрать из notes: ' + x.t" title="Убрать из notes" @click.stop="noteDel(i)" @keydown.stop>✕</button></li></ol>
+          </aside>
+        </Teleport>
+    <Teleport to="body">
+      <aside v-if="logOpen && C?.log" class="jl" @pointerdown.stop @wheel.stop>
+        <div class="jlh"><b>Журнал Live</b><small>{{ liveName(used || 'Live') }}</small><button type="button" class="jc" @click="jCopy">{{ jCopied ? 'Скопировано' : 'Копировать' }}</button><button type="button" class="jx" aria-label="Закрыть" @click="logOpen = false">✕</button></div>
+        <div class="jlf"><button v-for="f in JF" :key="f.k" type="button" :class="{ on: jf === f.k }" @click="jf = f.k">{{ f.t }}</button></div>
+        <ol ref="logEl" class="jll"><li v-if="!jList.length" class="j0">пока пусто</li><li v-for="(x, i) in jList" :key="i" :class="'j-' + x.k"><span class="jt">{{ x.t.toFixed(1).replace('.', ',') }} с</span><b>{{ LOGK[x.k] || x.k }}</b><span class="jx2">{{ x.x }}</span></li></ol>
+      </aside>
+    </Teleport>
+      </template>
     </div>
   </template>
   <!-- подвал (21.11.2026): модель — «таблеткой» слева от «Продолжить»; пока идёт разговор — не меняется (голос — вверху) -->
   <!-- подвал (24.11.2026): модель и статусы нейросетей (соединение открыто / закрыто, запрос ушёл) — слева от «Продолжить» -->
-  <div v-else-if="part === 'fb' && !p.edit" class="tf" @pointerdown.stop>
+  <div v-else-if="part === 'fb' && !p.edit && !newUi" class="tf" @pointerdown.stop>
     <div class="tfl">
       <div class="tpl">          <!-- голос, PL, «Оценивать речь» (были вверху экрана); пока идёт разговор — не меняются -->
         <label v-if="models.length" class="pill" :class="{ off: tp.busy[step.id] }" :title="editor ? 'Модель разговора — пишется в экран (model в JSON)' : 'Модель разговора — из урока; выбор здесь — только на этот раз'">
@@ -624,4 +726,49 @@ watchEffect(() => {
 .jll li { display: grid; grid-template-columns: 52px 1fr; gap: 2px 10px; padding: 8px 0; border-top: 1px solid #232831 } .jll li b { color: #9fb4d6; font-size: 11px } .jll .jt { grid-row: span 2; color: #6f7888; font-size: 11px }
 .jll .jx2 { grid-column: 2; white-space: pre-wrap; overflow-wrap: anywhere; color: #e6eaf0 }
 .jll .j-said b { color: #7fd99a } .jll .j-send b, .jll .j-mic b { color: #f0c36a } .jll .j-err b, .jll .j-err .jx2 { color: #ff7b72 } .jll .j-app b { color: #8d96a6 } .jll .j0 { display: block; color: #6f7888; border: 0 }
+
+/* ───────── новый вид разговора (6.12.2026): как голосовой режим Claude — минимализм, всё управление внизу ───────── */
+.tv.nu { flex: 1 0 auto; display: flex; flex-direction: column; gap: 10px }
+@media (min-width: 700px) { :global(.lp:not(.embedded) .body.x-talk:has(.tv.nu)) { max-width: none; margin: 0; padding-left: max(24px, calc(50% - 400px)); padding-right: max(24px, calc(50% - 400px)) } }          /* компьютер: колонка чата ≈ 800 px по центру, как у Claude (6.12.2026) */
+.tv.nu .txw { flex: 1 }
+.tv.nu .tx { gap: 22px; padding: 8px 2px 14px }
+.tv.nu .b { max-width: 100%; font-size: 15px; line-height: 1.5 }
+.tv.nu .b.ai { padding: 0 2px; border-radius: 0; background: transparent; font-family: ui-serif, 'Iowan Old Style', Georgia, 'Times New Roman', serif; font-size: 17px; line-height: 1.65 }          /* ответ Gemini — просто текст, как у Claude */
+.tv.nu .b.me { max-width: 80%; padding: 10px 16px; border-radius: 20px; background: var(--surface); font-size: 15.5px; line-height: 1.55 }
+.tv.nu .b.me.pic { padding: 4px } .tv.nu .bimg { border-radius: 14px }
+.dockw { position: sticky; bottom: 8px; z-index: 4; margin-top: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; --acc: #d97757 }
+.dka { display: none }
+.dockw.inf { position: static; margin: 0 auto; width: 100%; max-width: 800px }          /* панель в футере урока — по центру страницы */
+:global(.foot:has(.dockw)) { flex-wrap: wrap; justify-content: center }
+:global(.foot .fb:has(.dockw)) { flex: 1 1 100%; min-width: 0; font-size: 14px }
+:global(.foot:has(.dockw) .go:not(.ghost)) { flex: 0 0 auto; margin: 0 auto }          /* «Продолжить» — как была, синяя; под строкой ввода, по центру */
+:global(.foot[data-talk-hide] .go:not(.ghost)) { display: none }          /* до разговора и пока он идёт — кнопки нет */
+.dock { position: relative; align-self: stretch; display: flex; align-items: center; gap: 4px; min-height: 62px; padding: 9px; border: 1px solid var(--border); border-radius: 26px; background: var(--card); box-shadow: 0 6px 24px rgba(20, 20, 19, .09), 0 1px 2px rgba(20, 20, 19, .06) }
+.dk { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; transition: background .15s, color .15s; touch-action: manipulation }
+.dk svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.dk:hover:not(:disabled), .dk.on { background: var(--surface) } .dk:disabled { opacity: .4; cursor: default }
+.dk.on:not(.end) { color: var(--acc) }
+.dk.end { background: var(--text); color: var(--card) } .dk.end:hover:not(:disabled) { background: var(--text); opacity: .85 }
+.dgo { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 9px; height: 42px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--acc); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; touch-action: manipulation }
+.dgo:hover:not(:disabled) { background: #c6613f } .dph { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15.5px; color: var(--hint) }
+.dgo img { width: 20px; height: 20px; padding: 2px; border-radius: 6px; background: #fff } .dgo:disabled { opacity: .4; cursor: not-allowed }
+.eq { flex: 1; min-width: 56px; height: 42px; display: flex; align-items: center; justify-content: center; gap: 3px; transition: opacity .2s }
+.eq i { flex: none; width: 3px; height: 30px; border-radius: 2px; background: var(--hint); transform: scaleY(.08); transform-origin: 50% 50%; will-change: transform; transition: background .25s }
+.eq.me i { background: var(--text) } .eq.ai i, .eq.cn i { background: var(--acc) }
+.dock.mu .eq { opacity: .45 }
+.dt { flex: none; min-width: 34px; text-align: center; font-size: 12px; font-weight: 600; color: var(--hint); font-variant-numeric: tabular-nums }
+.pop { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 6; display: grid; gap: 2px; width: min(350px, calc(100vw - 28px)); max-height: min(60vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--border); border-radius: 22px; background: var(--card); box-shadow: 0 14px 40px rgba(20, 20, 19, .18); animation: popin .14s ease-out }
+@keyframes popin { from { opacity: 0; transform: translateY(6px) scale(.98) } } @media (prefers-reduced-motion: reduce) { .pop { animation: none } }
+.po { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px; border-radius: 15px; color: var(--text); cursor: pointer }
+.po.btn { width: 100%; border: 0; background: transparent; font: inherit; text-align: left } .cnt { flex: none; min-width: 24px; padding: 2px 8px; border-radius: 12px; background: var(--surface); font-style: normal; font-size: 12.5px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; color: var(--hint) }
+.po:hover { background: var(--surface) } .po.btn:hover .cnt { background: var(--card) } .po.off { opacity: .5; cursor: default }
+.po > span { min-width: 0; display: grid; gap: 1px } .po b { font-size: 14.5px; font-weight: 600 } .po small { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--hint) }
+.po select { flex: none; max-width: 150px; height: 34px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-overflow: ellipsis } .po.off select { cursor: default }
+.swt { flex: none; position: relative; appearance: none; -webkit-appearance: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: var(--border); cursor: pointer; transition: background .18s }
+.swt::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .18s }
+.swt:checked { background: var(--acc) } .swt:checked::after { transform: translateX(16px) } .swt:disabled { cursor: default } .swt:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px }
+.pinf { display: grid; gap: 8px; margin: 0 6px 4px; padding: 10px 12px; border-radius: 14px; background: var(--surface); font-size: 12.5px; line-height: 1.45; color: var(--text) } .pinf > b { font-size: 13px } .pinf small { color: var(--hint) }
+.pnet { margin: 4px 6px 4px; padding: 10px 6px 4px; border-top: 1px solid var(--border) }
+@media (max-width: 520px) { .dph { display: none } .dgo { flex: 1 } }
+@media (max-width: 420px) { .dt { display: none } .dk { width: 40px; height: 40px } .dock { gap: 2px; padding: 6px } }
 </style>
