@@ -157,3 +157,16 @@ describe('directCover: src — какая расшифровка открыла 
     expect(directCover(ideal, ['', ''], r.hit, r.tail, r.src).src).toEqual(r.src)
   })
 })
+
+describe('directCover: две расшифровки — одна речь (выравнивание)', () => {
+  const ideal = 'Mikołajki obchodzimy w grudniu. Święto Mikołaja biskupa z Miry jest piękne.'
+  it('переврaнное слово от опоздавшей расшифровки не открывает похожее слово дальше', () => {
+    const a = directCover(ideal, ['Mikołajki obchodzimy', ''])
+    const b = directCover(ideal, ['Mikołajki obchodzimy', 'Mikołaja obchodzimy'], a.hit, a.tail, a.src)
+    expect(b.hit[b.words.findIndex((x: any) => x.w === 'Mikołaja')]).toBe(false)
+  })
+  it('слово, услышанное только одной расшифровкой, по-прежнему открывается', () => {
+    const r = directCover(ideal, ['Mikołajki', 'Mikołajki biskupa'])
+    expect(r.hit[r.words.findIndex((x: any) => x.w === 'biskupa')]).toBe(true)
+  })
+})
