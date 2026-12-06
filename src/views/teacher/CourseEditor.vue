@@ -1052,7 +1052,7 @@ const boxOf = () => {                              // всё, что можно 
   const out = []
   order.value.forEach((x, i) => { const p = pos(i); out.push(x.type === 'unit' ? { id: x.id, k: 'item', x0: p.x - 46, y0: p.y - 40, x1: p.x + 324, y1: p.y + 20 } : { id: x.id, k: 'item', x0: p.x - 34, y0: p.y - 34, x1: p.x + 34, y1: p.y + 34 }) })   // юнит — заголовок с полоской справа
   for (const x of doc.loose) {
-    if (x.type !== 'screen') { out.push({ id: x.id, k: 'item', x0: x.x - 34, y0: x.y - 34, x1: x.x + 34, y1: x.y + 34 }); continue }
+    if (x.type !== 'screen') { const hw = x.type === 'photo' ? SCR_W / 2 : 34, hh = x.type === 'photo' ? (RAIL_H - 60) / 2 : 34; out.push({ id: x.id, k: 'item', x0: x.x - hw, y0: x.y - hh, x1: x.x + hw, y1: x.y + hh }); continue }
     const st = x.steps?.[0]; if (st) out.push({ id: 'st:' + doc.id + ':' + st.id, k: 'step', course: doc.id, lesson: x.id, s: st, x0: x.x, y0: x.y, x1: x.x + SCR_W, y1: x.y + Math.min(700, railHs[x.id] ?? RAIL_H), ...cardBox(st.id) })
   }
   for (const n of doc.notes ?? []) out.push({ id: n.id, k: 'note', x0: n.x, y0: n.y, x1: n.x + 240, y1: n.y + (noteH[n.id] ?? 240) })
@@ -1738,6 +1738,7 @@ async function attach(item, file) {
     if (item.ck && (item.file || item.media)) dropRefs([item.file, item.media && 'idb:' + item.media]), delete item.file, delete item.media
     item.ck = kind
   }
+  if (kind === 'photo' && !cover) file = (await shrinkPhoto(file, 'free')).file          // фото с телефона — 4000×3000 и по 5–10 МБ: сжимаем до 1600 px (на доске оно 245×490), иначе доска тормозит
   if (!kind || (!cover && kind !== item.type)) return say(item.type === 'photo' ? 'Это не фото' : 'Это не видео', { text: item.type === 'photo' ? 'Нужна картинка: JPG, PNG или WebP.' : 'Перетащите кружок из Telegram (видеофайл).' })
   if (file.size > MAX_MB * 1024 * 1024) return say('Файл слишком большой', { text: `Можно до ${MAX_MB} МБ.` })
   const id = 'm' + item.id
@@ -1768,6 +1769,7 @@ function fileOver(e) {
     sel.value = null; Object.assign(drag, { on: true, item: newItem(t.startsWith('image/') ? 'photo' : 'video'), ox: 0, oy: 0, from: 'file' })
   }
   drag.x = e.clientX; drag.y = e.clientY
+  if (drag.item?.type === 'photo') { drag.over = false; drag.lz = null; return }          // фото — размером с упражнение, на рельс курса не встаёт: ложится на доску; aim() не зовём — он на каждое движение пересчитывает раскладку всего курса (тормоза)
   aim(e)
 }
 function fileLeave(e) { if (!e.relatedTarget && drag.on && drag.from === 'file') Object.assign(drag, { on: false, item: null }) }
@@ -1795,14 +1797,14 @@ async function fileDrop(e) {
   }
   if (!hasFiles(e)) return
   e.preventDefault()
-  const files = [...e.dataTransfer.files].filter(kindOf), first = drag.item, w = toWorld(e.clientX, e.clientY), onRail = drag.over
+  const files = [...e.dataTransfer.files].filter(kindOf), first = drag.item, w = toWorld(e.clientX, e.clientY), onRail = drag.over && kindOf(files[0]) !== 'photo'
   if (!files.length || !first) { Object.assign(drag, { on: false, item: null }); return say('Это не кружок и не фото', { text: 'Перетащите кружок из Telegram (видео) или фото.' }) }
   first.type = kindOf(files[0]); if (first.title === T.video.t || first.title === T.photo.t) first.title = T[first.type].t
   const extra = files.slice(1).map(f => newItem(kindOf(f)))
   if (onRail) {
     const list = order.value.slice(), at = list.findIndex(v => v.id === first.id)
     list.splice(at + 1, 0, ...extra); doc.items.splice(0, doc.items.length, ...list)
-  } else [first, ...extra].forEach((x, k) => { x.x = Math.round(w.x + k * 90); x.y = Math.round(w.y); doc.loose.push(x) })
+  } else [first, ...extra].forEach((x, k) => { x.x = Math.round(w.x + k * (x.type === 'photo' ? SCR_STEP : 90)); x.y = Math.round(w.y); doc.loose.push(x) })
   Object.assign(drag, { on: false, item: null, over: false })
   const targets = [first, ...extra]
   for (let k = 0; k < files.length; k++) await attach(findAny(targets[k].id), files[k])
@@ -1930,7 +1932,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 </script>
 
 <template>
-  <div class="ce" :class="{ dragging: drag.on || maskDrag }" :style="{ '--mw': MINI_W + 'px', '--mh': MINI_H + 'px' }" @dragover="fileOver" @dragleave="fileLeave" @drop="fileDrop">
+  <div class="ce" :class="{ dragging: drag.on || maskDrag }" :style="{ '--mw': MINI_W + 'px', '--mh': MINI_H + 'px', '--pw': SCR_W + 'px', '--ph': RAIL_H - 60 + 'px' }" @dragover="fileOver" @dragleave="fileLeave" @drop="fileDrop">
     <input ref="fileInput" type="file" :accept="pickKind === 'photo' ? 'image/*' : 'video/*'" multiple hidden @change="onPicked" />
     <div ref="board" class="board" :class="{ settling, panning, wheeling, moving: sd.on, dragging: drag.on && drag.from === 'loose', placing: noteTool, hand: handOn, pen: tool === 'pen' && !handOn && !noteTool }" :style="[dots, tool === 'pen' && !handOn && !noteTool ? { cursor: penCursor } : null]" @pointerdown="boardDown" @pointermove="boardMove" @pointerup="boardUp" @pointercancel="boardUp" @pointerleave="ghost = null" @wheel="onWheel" @contextmenu.prevent="onCtx">
       <div v-if="settling" class="opening"><i />Открываю курс…</div>
@@ -2342,6 +2344,9 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .vid.img { border-radius: 18px } .vid.img.round { border-radius: 50% } .bead.photo:has(.img) { background: transparent; box-shadow: none }
 .bead.photo.todo .img { filter: grayscale(1); opacity: .6; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #d6d6d6 }
 .bead.photo .upl { inset: -6px } .fly.photo { border-radius: 20px }
+/* 06.12.2026: фото на доске — размером с экран упражнения (SCR_W × SCR_MIN_H × SCR_SCALE), просто картинка */
+.bead.photo.loose, .fly.photo { width: var(--pw); height: var(--ph); margin: calc(var(--ph) / -2) 0 0 calc(var(--pw) / -2); border-radius: 18px }
+.bead.photo.loose .vid.img, .fly.photo .vid.img { border-radius: 18px }
 .pbig { display: block; width: 100%; max-height: 220px; object-fit: contain; border-radius: 12px; background: var(--surface) }
 .vbig { justify-self: center; width: min(100%, 200px); aspect-ratio: 1; border-radius: 50%; object-fit: cover; background: #000 }
 .btn-v { border: 0; border-radius: 9px; padding: 8px; background: #e3f4fd; color: #1a8bc9; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
