@@ -126,3 +126,16 @@ describe('directCover: не совпали 1–2 последние буквы',
     const r = directCover(ideal, ['Mikołajki', '']); expect(r.hit[r.words.findIndex((x: any) => x.w === 'Mikołaja,')]).toBe(false)
   })
 })
+
+describe('directCover: одно слово речи — одно слово эталона (в т.ч. с прошлого раза)', () => {
+  const ideal = 'Pisanka to malowane jajko wielkanocne. Jajko jest symbolem życia.'
+  it('слово «jajka» один раз не открывает оба «jajko»', () => {
+    const a = directCover(ideal, ['', 'A pisanka jajke'])
+    const b = directCover(ideal, ['', 'A pisanka jest malowana na różne wzory jajka.'], a.hit, a.tail)
+    expect(b.hit[b.words.findIndex((x: any) => x.w === 'Jajko')]).toBe(false)
+  })
+  it('marks: подсвечены слова речи, по которым открыто слово', () => {
+    const r = directCover(ideal, ['', 'a pisanka xyz'])
+    expect(r.marks[1].filter((m: any) => m.on).map((m: any) => m.w)).toEqual(['pisanka'])
+  })
+})
