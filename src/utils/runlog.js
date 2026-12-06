@@ -115,13 +115,27 @@ export function exList(runs) {
   }
   return out.sort((a, b) => b.at - a.at)
 }
-const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+export const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 /** Упражнения по дням (новые сверху): { day, ex, sec, ok — зачтено, all — с оценкой } */
 export function exDays(list) {
   const m = new Map()
   for (const e of list) {
     const day = dayOf(e.at), g = m.get(day) ?? { day, ex: [], sec: 0, ok: 0, all: 0 }
     g.ex.push(e); g.sec += e.sec || 0; if (e.ok !== null) { g.all++; if (e.ok) g.ok++ }
+    m.set(day, g)
+  }
+  return [...m.values()].sort((a, b) => (a.day < b.day ? 1 : -1))
+}
+/** Сводка по дням (06.12.2026; на сервере то же — GET /progress/log/days): { day, n, sec, ok — зачтено, bad — не зачтено, ss — сумма баллов, sn — сколько с баллом }, новые сверху.
+ *  Балл упражнения: ИИ, а где его нет — зачтено 100 / не зачтено 0, без оценки — не считается. Нужна графикам и шапкам дней; строк упражнений в ней нет. */
+export function daySums(list) {
+  const m = new Map()
+  for (const e of list) {
+    const day = dayOf(e.at), g = m.get(day) ?? { day, n: 0, sec: 0, ok: 0, bad: 0, ss: 0, sn: 0 }
+    g.n++; g.sec += e.sec || 0
+    if (e.ok === true) g.ok++; else if (e.ok === false) g.bad++
+    const sc = e.sc != null ? e.sc : e.ok === true ? 100 : e.ok === false ? 0 : null
+    if (sc != null) { g.ss += sc; g.sn++ }
     m.set(day, g)
   }
   return [...m.values()].sort((a, b) => (a.day < b.day ? 1 : -1))

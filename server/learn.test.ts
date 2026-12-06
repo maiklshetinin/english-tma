@@ -109,6 +109,17 @@ await L.assign('k1', { studentId: 's1', on: true })
     ok('журнал: время ответа у экрана; неверное — без него', store.get('lessonLogs/s1_run0004').steps.s1.at === 965
       && (await L.log(masha, 'k1', { run: 'run0005', itemId: 'a', at: 960, sec: 1, n: 2, steps: { s1: { ok: true, sec: 1, t: 1, at: 5 } } }), !('at' in store.get('lessonLogs/s1_run0005').steps.s1))) }
   await L.removeLogs(teacher, { studentId: 's1', runs: ['run0004', 'run0005'] })
+  { // 06.12.2026: сводка по дням и раскрытие одного дня (журнал не тянет всё сразу)
+    const days = (await L.runDays(masha)).days, all = (await L.runLogs(masha)).runs
+    const n0 = all.reduce((a, r) => a + r.steps.filter((x) => x.ok !== undefined || x.sc != null || (x.t ?? 0) > 0 || x.x).length, 0)
+    ok('журнал по дням: сводка без строк упражнений, число сходится с полным журналом', days.length > 0 && days.reduce((a, d) => a + d.n, 0) === n0 && days.every((d) => d.ok + d.bad <= d.n && !('ex' in d)))
+    ok('журнал по дням: новые дни сверху', days.every((d, i) => i === 0 || days[i - 1].day > d.day))
+    const d0 = days[0].day, one = (await L.runLogs(masha, undefined, { days: [d0], tz: 0 })).runs
+    ok('журнал по дням: день раскрыт — только его упражнения, без текста ответа', one.length > 0 && one.reduce((a, r) => a + r.steps.length, 0) === days[0].n && one.every((r) => r.steps.every((x) => !('x' in x))))
+    ok('журнал по дням: другой день — пусто', (await L.runLogs(masha, undefined, { days: ['1999-01-01'], tz: 0 })).runs.length === 0)
+    ok('журнал по дням: пояс клиента сдвигает границу дня', (await L.runDays(masha, undefined, { tz: -24 * 60 + 1 })).days.length > 0)
+    ok('журнал по дням: чужого ученика ученик не видит — 403', (await code(L.runDays(petya, 's1'))) === 403)
+  }
   ok('журнал: преподаватель видит ученика, ученик чужой — 403', (await L.runLogs(teacher, 's1')).runs.length === 2 && (await code(L.runLogs(petya, 's1'))) === 403)
   await L.log(masha, 'k1', { ...base, run: 'run0003' })
   await L.removeLogs(teacher, { studentId: 's1', runs: ['run0003'] })

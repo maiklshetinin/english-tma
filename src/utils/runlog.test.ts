@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { makeRunLog, newRun, byDay, dur, seen, saveLocal, readLocal, removeLocal, DELAY, exList, exDays, exWord } from './runlog'
+import { makeRunLog, newRun, byDay, dur, seen, saveLocal, readLocal, removeLocal, DELAY, exList, exDays, exWord, daySums } from './runlog'
 
 function clock() {
   let t = 1_000_000, fn: (() => void) | null = null
@@ -90,6 +90,18 @@ describe('Журнал по упражнениям (24.11.2026)', () => {
     const d = exDays(l)
     expect(d.reduce((a, g) => a + g.ex.length, 0)).toBe(3); expect(d[0].all + (d[1]?.all ?? 0)).toBe(2)
     expect(exWord(1) + exWord(3) + exWord(11)).toBe('упражнениеупражненияупражнений')
+  })
+  it('daySums: сводка по дням — как exDays, но без строк (графики и шапки дней, 06.12.2026)', () => {
+    const l: any[] = [
+      { at: new Date(2026, 11, 3, 12).getTime(), ok: true, sc: 80, sec: 30 }, { at: new Date(2026, 11, 3, 13).getTime(), ok: false, sc: null, sec: 10 },
+      { at: new Date(2026, 11, 3, 14).getTime(), ok: null, sc: null, sec: 5 }, { at: new Date(2026, 11, 2, 9).getTime(), ok: true, sc: null, sec: 20 },
+    ]
+    const s = daySums(l), d = exDays(l)
+    expect(s.map((x) => x.day)).toEqual(['2026-12-03', '2026-12-02'])
+    expect(s[0]).toEqual({ day: '2026-12-03', n: 3, sec: 45, ok: 1, bad: 1, ss: 80, sn: 2 })          // балл: 80 (ИИ) и 0 (не зачтено); без оценки — не в среднем
+    expect(s[1]).toMatchObject({ n: 1, ok: 1, bad: 0, ss: 100, sn: 1 })
+    expect(s.map((x) => [x.n, x.ok, x.ok + x.bad])).toEqual(d.map((g) => [g.ex.length, g.ok, g.all]))
+    expect(s.every((x) => !('ex' in x))).toBe(true)
   })
   it('makeRunLog: при ответе — время ответа', () => {
     let now = 100; const sent: any[] = []

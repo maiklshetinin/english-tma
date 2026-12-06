@@ -3,10 +3,12 @@
 // Упражнение попадает сюда, как только на него ответил, даже если урок не закончен; просто открытое — нет. Текст ответа не показываем.
 // Строка: когда ответил, упражнение и вопрос, курс и урок, результат (балл ИИ, ✓ / ✗ или «без оценки»), сколько пробыл.
 // Преподаватель (и разработчик) может очистить журнал — прогресс курса и словарь при этом не меняются.
-// Данные — GET /progress/log (server/learn.ts → lessonLogs); пишет просмотр курса по ходу урока (utils/runlog.js). Без сервера — этот браузер.
-import { ref, computed, watch } from 'vue'
+// 06.12.2026: журнал грузится по дням. Сразу приходит лёгкая сводка по дням (GET /progress/log/days: число, время, зачтено) — из неё шапки дней,
+// «За 7 дней» и графики. Строки упражнений дня (GET /progress/log?days=…) подгружаются, когда день появляется на экране; несколько дней сразу — одним запросом.
+// Данные — server/learn.ts (runDays, runLogs); пишет просмотр курса по ходу урока (utils/runlog.js). Без сервера — этот браузер: всё сразу, из памяти.
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { apiRequest, isDemo, API, fb } from '../firebase'
-import { readLocal, removeLocal, saveLocal, isDone, dur, durExact, exList, exDays, exWord } from '../utils/runlog'
+import { readLocal, removeLocal, saveLocal, isDone, durExact, exList, exWord, daySums, dayOf } from '../utils/runlog'
 import { useAuthStore } from '../stores/auth'
 import { ask } from '../composables/useDialog'
 import { showToast } from '../composables/useToast'
@@ -15,21 +17,76 @@ import ExerciseCharts from './ExerciseCharts.vue'
 
 const props = defineProps({ studentId: { type: [String, Number], default: null } })   // карточка ученика у преподавателя; нет — свой журнал
 const online = !isDemo && !!API && !!fb
-const runs = ref([]), err = ref(''), loading = ref(false)
-let reqN = 0
+const sums = ref([]), rows = ref({}), failed = ref({}), err = ref(''), loading = ref(false)          // sums — сводка по дням; rows[day] — упражнения дня, когда подгружены
+let gen = 0                                                                                       // поколение: ответ от прошлого ученика / до очистки не принимаем
+const DAYS_MAX = 31                                                                               // дней в одном запросе (как на сервере)
+const url = (path, o = {}) => {
+  const p = new URLSearchParams({ tz: String(new Date().getTimezoneOffset()), ...o })
+  if (props.studentId != null) p.set('studentId', String(props.studentId))
+  return `${path}?${p}`
+}
+const byDay = (list) => { const m = {}; for (const e of list) (m[dayOf(e.at)] ??= []).push(e); return m }
+
+/** строки упражнений этих дней (одним запросом, до 31 дня) */
+async function fetchDays(ds, g) {
+  for (let i = 0; i < ds.length; i += DAYS_MAX) {
+    const part = ds.slice(i, i + DAYS_MAX)
+    try {
+      const r = await apiRequest(url('/progress/log', { days: part.join(',') }))
+      if (!r.ok) throw new Error(`(${r.status})`)
+      const d = await r.json(); if (g !== gen) return
+      const m = byDay(exList(d.runs ?? []))
+      const next = { ...rows.value }; for (const day of part) next[day] = m[day] ?? []
+      rows.value = next
+      const f = { ...failed.value }; for (const day of part) delete f[day]; failed.value = f
+    } catch { if (g === gen) { const f = { ...failed.value }; for (const day of part) f[day] = true; failed.value = f } }
+  }
+}
 async function load(quiet = false) {
-  if (!online) { runs.value = readLocal(); return }
-  const n = ++reqN; if (!quiet) loading.value = true
+  if (!online) { const l = exList(readLocal()); sums.value = daySums(l); rows.value = { ...Object.fromEntries(sums.value.map((x) => [x.day, []])), ...byDay(l) }; return }
+  const g = ++gen; if (!quiet) { loading.value = true; rows.value = {}; failed.value = {} }
+  const have = Object.keys(rows.value)
   try {
-    const r = await apiRequest('/progress/log' + (props.studentId != null ? `?studentId=${encodeURIComponent(props.studentId)}` : ''))
+    const r = await apiRequest(url('/progress/log/days'))
     if (!r.ok) throw new Error(`(${r.status})`)
-    const d = await r.json(); if (n !== reqN) return
-    runs.value = d.runs ?? []; err.value = ''
-  } catch (e) { if (n === reqN && !quiet) err.value = e.message } finally { if (n === reqN) loading.value = false }
+    const d = await r.json(); if (g !== gen) return
+    sums.value = d.days ?? []; err.value = ''
+    const live = new Set(sums.value.map((x) => x.day))
+    rows.value = Object.fromEntries(Object.entries(rows.value).filter(([day]) => live.has(day)))
+    const again = have.filter((day) => live.has(day)); if (again.length) await fetchDays(again, g)          // уже открытые дни обновляем (после удаления записи)
+  } catch (e) { if (g === gen && !quiet) err.value = e.message } finally { if (g === gen) loading.value = false }
 }
 watch(() => props.studentId, () => load(), { immediate: true })
 // 28.11.2026: журнал читается один раз — при открытии. Раньше подтягивался раз в 10 с (запрос /progress/log и чтение журнала на сервере круглые сутки);
 // свежее — открыть журнал заново.
+
+// ---- день появился на экране → подгрузить его строки ----
+const asking = new Set(), pending = new Set()
+let timer = null
+function ensure(day) {
+  if (rows.value[day] || asking.has(day) || failed.value[day]) return
+  asking.add(day); pending.add(day)
+  if (!timer) timer = setTimeout(flush, 30)                          // несколько дней, вошедших в экран разом, — одним запросом
+}
+function flush() {
+  timer = null
+  const ds = [...pending]; pending.clear()
+  if (ds.length) fetchDays(ds, gen).finally(() => ds.forEach((x) => asking.delete(x)))
+}
+function retry(day) { const f = { ...failed.value }; delete f[day]; failed.value = f; ensure(day) }
+const els = new Map()
+let io = null
+function setEl(day, el) {
+  const old = els.get(day); if (old && old !== el) io?.unobserve(old)
+  if (!el) { els.delete(day); return }
+  els.set(day, el); el.dataset.day = day; io?.observe(el)
+}
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') { watch(sums, (v) => v.forEach((x) => ensure(x.day)), { immediate: true }); return }          // без наблюдателя — все дни сразу, как раньше
+  io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) ensure(e.target.dataset.day) }), { rootMargin: '400px 0px' })
+  els.forEach((el) => io.observe(el))
+})
+onUnmounted(() => { io?.disconnect(); clearTimeout(timer); gen++ })
 
 const auth = useAuthStore()
 const canDel = computed(() => auth.role === 'teacher')
@@ -39,7 +96,7 @@ async function drop() {
   if (!online) { removeLocal(); return load() }
   const r = await apiRequest('/progress/log/remove', { method: 'POST', body: JSON.stringify(props.studentId != null ? { studentId: String(props.studentId) } : {}) }).catch(() => null)
   if (!r?.ok) return showToast('Не удалось очистить — попробуйте ещё раз', null, 'bad')
-  runs.value = []; showToast('Журнал очищен')
+  gen++; sums.value = []; rows.value = {}; failed.value = {}; showToast('Журнал очищен')
 }
 // удалить одну запись (одно упражнение из захода) — с подтверждением, как «Очистить журнал»; прогресс курса не меняется
 async function dropOne(e) {
@@ -51,11 +108,10 @@ async function dropOne(e) {
   }
   const r = await apiRequest('/progress/log/remove', { method: 'POST', body: JSON.stringify({ run: e.run, step: e.id, ...(props.studentId != null ? { studentId: String(props.studentId) } : {}) }) }).catch(() => null)
   if (!r?.ok) return showToast('Не удалось удалить — попробуйте ещё раз', null, 'bad')
-  showToast('Запись удалена'); load(true)
+  showToast('Запись удалена'); load(true)          // сводка и уже загруженные дни — заново
 }
-const list = computed(() => exList(runs.value))
-const days = computed(() => exDays(list.value))
-const week = computed(() => { const from = Date.now() - 7 * 864e5, e = list.value.filter(x => x.at >= from), g = e.filter(x => x.ok !== null); return { n: e.length, sec: e.reduce((a, x) => a + (x.sec || 0), 0), ok: g.filter(x => x.ok).length, all: g.length } })
+// «За 7 дней» — из сводки: сегодня и 6 дней назад
+const week = computed(() => { const from = dayOf(Date.now() - 6 * 864e5), d = sums.value.filter((x) => x.day >= from); return { n: d.reduce((a, x) => a + x.n, 0), sec: d.reduce((a, x) => a + x.sec, 0), ok: d.reduce((a, x) => a + x.ok, 0), all: d.reduce((a, x) => a + x.ok + x.bad, 0) } })
 const dayName = (d) => {
   const t = new Date(d + 'T12:00:00'), today = new Date(), y = new Date(Date.now() - 864e5)
   const same = (a, b) => a.toDateString() === b.toDateString()
@@ -73,18 +129,20 @@ const kindName = (e) => (e.kind ? exName(e) : 'Экран')
 <template>
   <div class="lg">
     <p v-if="err" class="empty">Не удалось загрузить журнал {{ err }}</p>
-    <p v-else-if="loading && !runs.length" class="empty">Загрузка…</p>
-    <p v-else-if="!list.length" class="empty">Журнал пуст. Каждое упражнение, на которое ответили, появится здесь сразу — даже если урок не закончен: результат и сколько времени.</p>
+    <p v-else-if="loading && !sums.length" class="empty">Загрузка…</p>
+    <p v-else-if="!sums.length" class="empty">Журнал пуст. Каждое упражнение, на которое ответили, появится здесь сразу — даже если урок не закончен: результат и сколько времени.</p>
     <template v-else>
-      <ExerciseCharts :list="list" />
+      <ExerciseCharts :sums="sums" />
       <div class="wk"><span>За 7 дней</span><b>{{ week.n }}</b> {{ exWord(week.n) }}<i>·</i><b>{{ durExact(week.sec) }}</b><template v-if="week.all"><i>·</i><b>{{ week.ok }}/{{ week.all }}</b> зачтено</template><button v-if="canDel" class="clr" @click="drop()">Очистить журнал</button></div>
-      <section v-for="d in days" :key="d.day" class="day">
+      <section v-for="d in sums" :key="d.day" :ref="(el) => setEl(d.day, el)" class="day">
         <header class="dh">
           <h3>{{ dayName(d.day) }}</h3>
-          <span class="ds"><b>{{ d.ex.length }}</b> {{ exWord(d.ex.length) }}<i>·</i><b>{{ durExact(d.sec) }}</b><template v-if="d.all"><i>·</i><b>{{ d.ok }}/{{ d.all }}</b> зачтено</template></span>
+          <span class="ds"><b>{{ d.n }}</b> {{ exWord(d.n) }}<i>·</i><b>{{ durExact(d.sec) }}</b><template v-if="d.ok + d.bad"><i>·</i><b>{{ d.ok }}/{{ d.ok + d.bad }}</b> зачтено</template></span>
         </header>
-        <div class="runs">
-          <div v-for="e in d.ex" :key="e.key" class="run rh">
+        <div class="runs" :style="rows[d.day] ? null : { minHeight: Math.min(d.n, 30) * 34 + 'px' }">
+          <p v-if="failed[d.day]" class="dload">Не удалось загрузить день · <button type="button" @click="retry(d.day)">Повторить</button></p>
+          <p v-else-if="!rows[d.day]" class="dload">Загрузка…</p>
+          <div v-for="e in rows[d.day]" :key="e.key" class="run rh">
             <span class="tm">{{ hm(e.at) }}</span>
             <span class="tt"><b>{{ kindName(e) }}<template v-if="e.w"> · {{ e.w }}</template></b><small>{{ [e.courseTitle, e.title].filter(Boolean).join(' · ') }}</small></span>
             <span class="rs"><b :class="tone(e)">{{ res(e) }}</b><small>{{ resT(e) }}</small></span>
@@ -103,6 +161,7 @@ const kindName = (e) => (e.kind ? exName(e) : 'Экран')
 .wk { font-size: 13px; font-weight: 700; color: var(--hint); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; padding-top: 6px }
 .wk span { margin-right: 4px } .wk b, .ds b { color: var(--text); font-weight: 900 } .wk i, .ds i { font-style: normal; opacity: .5; margin: 0 2px }
 .clr { margin-left: auto; border: 0; border-radius: 12px; padding: 6px 12px; background: #f0f1f3; font: inherit; font-size: 12.5px; font-weight: 900; color: #555; cursor: pointer } .clr:hover { background: #fdecea; color: #d92d20 }
+.dload { margin: 0; padding: 10px 16px; color: var(--hint); font-size: 13px; font-weight: 600 } .dload button { border: 0; background: none; padding: 0; font: inherit; font-weight: 800; color: #1278b0; cursor: pointer }
 .rdel { padding: 0 16px 12px 70px }
 .del { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; padding: 6px 11px; background: none; font: inherit; font-size: 12.5px; font-weight: 800; color: #d92d20; cursor: pointer } .del:hover { background: #fdecea }
 .del svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }

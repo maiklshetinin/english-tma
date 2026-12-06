@@ -73,6 +73,20 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
   const logKey = (who: string) => 'logs:' + who
   const logsOf = async (who: string): Promise<RunLog[]> => (await cached(db, logKey(who), async () => (await logs().where('who', '==', who).get()).docs.map((d) => d.data() as RunLog))).map((r) => ({ ...r }))
   const logsDrop = (who: string) => dropCache(db, logKey(who))
+  /** день в поясе клиента: tz — Date.getTimezoneOffset() (минуты, к западу от UTC положительные) */
+  const dayKey = (t: number, tz: number) => new Date(t - tz * 60000).toISOString().slice(0, 10)
+  /** курс, глава и урок захода (курса или урока уже нет — null); курсы берутся один раз на запрос */
+  const locate = async (r: RunLog, cs: Map<string, Course | null>) => {
+    if (!cs.has(r.course)) cs.set(r.course, await get(r.course).catch(() => null))
+    const c = cs.get(r.course); if (!c) return null
+    let unit = '', item: (CourseItem & { steps?: Record<string, unknown>[]; sub?: string }) | undefined
+    for (const it of c.items as (CourseItem & { steps?: Record<string, unknown>[]; sub?: string })[]) {
+      if (it.type === 'unit') unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim()
+      else if (it.id === r.item) { item = it; break }
+    }
+    if (!item && virtualItem(r.item)) item = virtualItem(r.item) as typeof item
+    return item ? { c, item, unit } : null
+  }
   /** чей прогресс смотрим: свой; преподаватель с studentId — ученика, без — своё прохождение (teacher_<uid>) */
   const whoOf = async (user: TokenUser, studentId?: unknown) => studentId != null && studentId !== ''
     ? (user.role === 'teacher' ? cleanId(studentId, 'student id') : (() => { throw fail(403, 'forbidden') })())
@@ -254,31 +268,50 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       try { await batch.commit() } finally { logsDrop(who) }
       return { ok: true }
     },
-    /** «Журнал» (Review): заходы в уроки — новые сверху, до 300; свой, преподаватель с studentId — ученика */
-    async runLogs(user: TokenUser, studentId?: unknown) {
+    /** «Журнал» (Review): заходы в уроки — новые сверху, до 300; свой, преподаватель с studentId — ученика.
+     *  06.12.2026: opts.days — только эти дни (YYYY-MM-DD в поясе клиента, opts.tz = Date.getTimezoneOffset()): в заходах остаются
+     *  пройденные экраны этих дней и без текста ответа — раскрытие дня в «Журнале» не тянет весь журнал. Без opts — как раньше. */
+    async runLogs(user: TokenUser, studentId?: unknown, opts: { days?: string[]; tz?: number } = {}) {
       const who = await whoOf(user, studentId)
       const all = await logsOf(who)
       const tries: Record<string, number> = {}
       for (const r of [...all].sort((a, b) => a.at - b.at)) (r as RunLog & { try?: number }).try = tries[`${r.course}/${r.item}`] = (tries[`${r.course}/${r.item}`] ?? 0) + 1
-      const recent = all.sort((a, b) => b.at - a.at).slice(0, 300), cs = new Map<string, Course | null>()
+      const want = opts.days ? new Set(opts.days) : null, tz = opts.tz ?? 0
+      const dayOf = (r: RunLog, s: StepLog) => dayKey(s.at ?? r.at, tz)
+      let recent = all.sort((a, b) => b.at - a.at).slice(0, 300)
+      if (want) recent = recent.filter((r) => Object.values(r.steps).some((s) => answered(s) && want.has(dayOf(r, s))))      // чужие дни — без разбора курса
+      const cs = new Map<string, Course | null>()
       const out: RunView[] = []
       for (const r of recent) {
-        if (!cs.has(r.course)) cs.set(r.course, await get(r.course).catch(() => null))
-        const c = cs.get(r.course); if (!c) continue                                      // курс удалили — его заходов нет
-        let unit = '', item: (CourseItem & { steps?: Record<string, unknown>[]; sub?: string }) | undefined
-        for (const it of c.items as (CourseItem & { steps?: Record<string, unknown>[]; sub?: string })[]) {
-          if (it.type === 'unit') unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim()
-          else if (it.id === r.item) { item = it; break }
-        }
-        if (!item && virtualItem(r.item)) item = virtualItem(r.item) as typeof item
-        if (!item) continue
+        const found = await locate(r, cs); if (!found) continue                      // курс или урок удалили — его заходов нет
+        const { c, item, unit } = found
         const byId = new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const)))
-        const ids = item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
-        const steps = ids.map((id) => { const s = byId.get(id) ?? {}; return { id, kind: String(s.kind ?? ''), w: stepLabel(s), ...(r.steps[id] ?? {}) } })
+        let ids = item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
+        if (want) ids = ids.filter((id) => r.steps[id] && answered(r.steps[id]) && want.has(dayOf(r, r.steps[id])))
+        const steps = ids.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; return { id, kind: String(s.kind ?? ''), w: stepLabel(s), ...(want ? st : r.steps[id] ?? {}) } })
         const { who: _w, steps: _s, ...rest } = r
         out.push({ ...rest, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item.title ?? '', type: item.type, unit, steps })
       }
       return { runs: out }
+    },
+    /** Сводка «Журнала» по дням (06.12.2026): по каждому дню — упражнений n, время sec, зачтено ok, не зачтено bad, сумма баллов ss по sn оценённым.
+     *  Строк упражнений нет — они приходят отдельно (runLogs с days). Новые дни сверху. Графики и «За 7 дней» считаются по ней. */
+    async runDays(user: TokenUser, studentId?: unknown, opts: { tz?: number } = {}) {
+      const who = await whoOf(user, studentId), tz = opts.tz ?? 0
+      const recent = (await logsOf(who)).sort((a, b) => b.at - a.at).slice(0, 300), cs = new Map<string, Course | null>()
+      const m = new Map<string, { day: string; n: number; sec: number; ok: number; bad: number; ss: number; sn: number }>()
+      for (const r of recent) {
+        if (!(await locate(r, cs))) continue
+        for (const s of Object.values(r.steps)) {
+          if (!answered(s)) continue
+          const day = dayKey(s.at ?? r.at, tz), g = m.get(day) ?? m.set(day, { day, n: 0, sec: 0, ok: 0, bad: 0, ss: 0, sn: 0 }).get(day)!
+          g.n++; g.sec += s.sec || 0
+          if (s.ok === true) g.ok++; else if (s.ok === false) g.bad++
+          const sc = s.sc != null ? s.sc : s.ok === true ? 100 : s.ok === false ? 0 : null
+          if (sc != null) { g.ss += sc; g.sn++ }
+        }
+      }
+      return { days: [...m.values()].sort((a, b) => (a.day < b.day ? 1 : -1)) }
     },
 
     /** Ученик: может ли он смотреть эти файлы (только файлы своих курсов) */

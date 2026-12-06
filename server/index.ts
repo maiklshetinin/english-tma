@@ -306,7 +306,14 @@ app.post('/my/courses/:id/done', requireUser, wrap(async (req, res) => res.json(
 app.get('/my/courses/:id/resume', requireUser, wrap(async (req, res) => res.json(await learn.resume(req.user, req.params.id))))          // «С места» — где оборвались уроки курса
 app.post('/my/courses/:id/log', requireUser, wrap(async (req, res) => res.json(await learn.log(req.user, req.params.id, req.body))))
 app.post('/courses/:id/run/log', requireUser, requireTeacher, wrap(async (req, res) => res.json(await learn.teacherLog(req.user, req.params.id, req.body))))
-app.get('/progress/log', requireUser, wrap(async (req, res) => res.json(await learn.runLogs(req.user, req.query.studentId))))      // ?studentId= — преподаватель смотрит ученика
+// ?studentId= — преподаватель смотрит ученика; ?days=2026-12-03,2026-12-02&tz=-60 — только эти дни (до 31), без текста ответов (tz — Date.getTimezoneOffset())
+const tzOf = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) && Math.abs(n) <= 840 ? Math.round(n) : 0 }
+app.get('/progress/log', requireUser, wrap(async (req, res) => {
+  const raw = typeof req.query.days === 'string' ? req.query.days.split(',') : null
+  if (raw && (raw.length > 31 || !raw.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))) return res.status(400).json({ error: 'bad days' })
+  res.json(await learn.runLogs(req.user, req.query.studentId, raw ? { days: raw, tz: tzOf(req.query.tz) } : {}))
+}))
+app.get('/progress/log/days', requireUser, wrap(async (req, res) => res.json(await learn.runDays(req.user, req.query.studentId, { tz: tzOf(req.query.tz) }))))      // сводка по дням для графиков и шапок
 app.post('/progress/log/remove', requireUser, requireTeacher, wrap(async (req, res) => res.json(await learn.removeLogs(req.user, req.body))))      // { studentId?, runs? } — весь журнал или выбранные заходы
 app.get('/courses', requireUser, requireTeacher, wrap(async (req, res) => res.json({ courses: await courses.list(), storage: storage.ready })))
 // Архив курсов (26.11.2026): у каждого преподавателя свой — id курсов в users/{uid}.courseArch. Курс только прячется из ряда «Курсы»; ученикам он остаётся

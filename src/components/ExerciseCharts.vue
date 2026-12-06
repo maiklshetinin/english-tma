@@ -8,7 +8,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { exWord, dur } from '../utils/runlog'
 
-const props = defineProps({ list: { type: Array, required: true } })          // пройденные упражнения (exList)
+const props = defineProps({ sums: { type: Array, required: true } })          // сводка по дням (utils/runlog.js daySums; с сервера — GET /progress/log/days): строк упражнений графикам не нужно (06.12.2026)
 
 const span = ref((() => { try { return Number(localStorage.getItem('tma.exChart.span')) || 28 } catch { return 28 } })())
 const metric = ref((() => { try { return localStorage.getItem('tma.exChart.m') || 'time' } catch { return 'time' } })())
@@ -19,17 +19,14 @@ const pad = (n) => String(n).padStart(2, '0')
 // время в подсказке: точное, с секундами — совпадает с итогом дня в списке ниже (12:20 → «12 мин 20 с»)
 const durSec = (sec) => { const t = Math.max(0, Math.round(sec || 0)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), c = t % 60; return h ? `${h} ч ${pad(m)} мин ${pad(c)} с` : m ? `${m} мин ${pad(c)} с` : `${c} с` }
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const score = (e) => (e.sc != null ? e.sc : e.ok === true ? 100 : e.ok === false ? 0 : null)          // результат упражнения 0–100
 /** дни отрезка [конец − n + 1 … конец], конец — сегодня минус back дней */
 function daysOf(n, back = 0) {
-  const by = new Map()
-  for (const e of props.list) { const k = ymd(new Date(e.at)); (by.get(k) ?? by.set(k, []).get(k)).push(e) }
+  const by = new Map(props.sums.map((x) => [x.day, x]))
   const out = [], t = new Date(); t.setHours(12, 0, 0, 0)
   for (let i = n - 1 + back; i >= back; i--) {
     const d = new Date(t); d.setDate(t.getDate() - i)
-    const ex = by.get(ymd(d)) ?? [], sc = ex.map(score).filter((x) => x != null)
-    out.push({ d, n: ex.length, min: ex.reduce((a, e) => a + (e.sec || 0), 0) / 60, avg: sc.length ? sc.reduce((a, x) => a + x, 0) / sc.length : null, ss: sc.reduce((a, x) => a + x, 0), sn: sc.length,
-      ok: ex.filter((e) => e.ok === true).length, bad: ex.filter((e) => e.ok === false).length })
+    const g = by.get(ymd(d))
+    out.push({ d, n: g?.n ?? 0, min: (g?.sec ?? 0) / 60, avg: g?.sn ? g.ss / g.sn : null, ss: g?.ss ?? 0, sn: g?.sn ?? 0, ok: g?.ok ?? 0, bad: g?.bad ?? 0 })
   }
   return out
 }
