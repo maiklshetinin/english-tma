@@ -33,10 +33,11 @@ const props = defineProps({
   free: Boolean,                                          // экран сам по себе на доске (не на ветке урока): x, y — левый верх карточки
   hot: { type: Boolean, default: false },
   up: { type: Boolean, default: false },
+  ckOpen: { type: Boolean, default: false },              // чекпоинт развёрнут (нажали на его кружок в рельсе главы; состояние держит редактор курса)
   glow: { type: Boolean, default: false },                 // тянут Exercise — ветки уроков подсвечены (куда можно положить); та, над которой держим (hot), — ярче                   // ветка вверх (чекпоинт в конце главы): экраны над линией, низом к ней                  // тянут Exercise к этому пустому уроку — плашка «Exercise» оживает
   moving: { type: Object, default: null },                 // экраны, которые сейчас тащат (редактор курса): { ids, dx, dy } — едут за курсором в полный размер                                      // соседний курс («Все курсы»): только смотреть, проходить и копировать                                      // есть скопированный экран — показать «Вставить»
 })
-const emit = defineEmits(['change', 'select', 'play', 'add', 'height', 'focus', 'copy', 'json', 'paste', 'grab', 'weak', 'unauto'])
+const emit = defineEmits(['change', 'select', 'play', 'add', 'height', 'focus', 'copy', 'json', 'paste', 'grab', 'weak', 'unauto', 'ck'])
 const decks = useDecksStore()
 const changed = () => emit('change')
 const steps = computed(() => props.item.steps ?? [])
@@ -63,7 +64,7 @@ const endX = computed(() => cx(finI.value) + CW / 2)
 function down(e, s, tile = false) { if (e.button === 0) emit('grab', { e, s, tile }) }      // tile — тянут за плитку на ветке: едет только плитка, по линии
 // плитку тянут по ветке (17.11.2026): экран стоит на месте (бледнее), плитка едет за курсором вдоль линии того же размера
 const tileMov = (s) => !!props.moving?.tile && props.moving.ids.includes(s.id)
-const tileStyle = (s) => (tileMov(s) ? { translate: `calc(-50% + ${props.moving.dx}px) -100%`, transition: 'none', pointerEvents: 'none' } : null)
+const tileStyle = (s) => (tileMov(s) ? { transition: 'none', pointerEvents: 'none' } : null)
 // как в Figma: выбранный экран тянут за любое место карточки — кроме кнопок, полей и плееров (их можно нажимать как обычно)
 const LIVE = 'button, input, textarea, select, a, video, audio, label, [contenteditable], [role="button"], .aw, .wave'
 function cardDown(e, s) { if (!props.readonly && !isEdit(s) && !e.target.closest?.(LIVE)) down(e, s) }
@@ -72,7 +73,7 @@ const cardStyle = (s, i) => {
   const left = lift ? cx(steps.value.findIndex(v => v.id === s.id)) + mv.dx : cx(i)
   const mov = props.moving?.ids.includes(s.id)
   if (mov && props.moving.tile) return { left: left + 'px', top: (props.up ? props.y + TOP : props.y - TOP) + 'px', width: CW + 'px', '--c': KINDS[s.kind].c, zIndex: 10000 }
-  if (mov) return { left: left + 'px', top: (props.free ? props.y : props.up ? props.y + TOP : props.y - TOP) + 'px', width: CW + 'px', '--c': KINDS[s.kind].c, zIndex: 10000, transition: 'none', transform: `translate(${props.moving.dx}px, ${props.moving.dy}px)${props.up && !props.free ? ' translateY(-100%)' : ''}`, pointerEvents: 'none' }
+  if (mov) return { left: left + 'px', top: (props.free ? props.y : props.up ? props.y + TOP : props.y - TOP) + 'px', width: CW + 'px', '--c': KINDS[s.kind].c, zIndex: 10000, transition: 'none', pointerEvents: 'none' }          // смещение за курсором ставит редактор курса прямо в style карточки (sdPos)
   return { left: left + 'px', top: (props.free ? props.y : props.up ? props.y + TOP : props.y - TOP) + 'px', width: CW + 'px', '--c': KINDS[s.kind].c, zIndex: lift ? 7 : 3, transition: lift ? 'none' : undefined }
 }
 
@@ -150,9 +151,17 @@ provideEdit({
 const full = computed(() => steps.value.length >= STEPS_MAX)
 // Экраны без прокрутки — во весь рост; редактору курса сообщаем высоту самого высокого, чтобы он раздвинул рельс
 const frames = new Set(); let hT = 0
-const ro = new ResizeObserver(() => { cancelAnimationFrame(hT); hT = requestAnimationFrame(() => emit('height', Math.max(0, ...[...frames].map(el => el.offsetHeight)))) })
+const report = () => emit('height', cut.value ? 0 : Math.max(0, ...[...frames].filter(el => el.isConnected).map(el => el.offsetHeight)))
+const ro = new ResizeObserver(() => { cancelAnimationFrame(hT); hT = requestAnimationFrame(report) })
 // у чекпоинта в конце — итог всей Chapter, а не урока
 const isCk = computed(() => props.item?.type === 'checkpoint')
+// Чекпоинт свёрнут, пока не нажать на значок (экраны, «Как собирается», итог — скрыты); итог (белая плашка) у любой ветки — только кружком, плашка по нажатию
+const finOpen = ref(false)
+const cut = computed(() => isCk.value && !props.free && !props.ckOpen)
+watch(cut, () => nextTick(report), { immediate: true, flush: 'post' })
+watch(() => steps.value.length, (n, o) => { if (n > o && isCk.value && !props.ckOpen) emit('ck', true) })          // положили экран в чекпоинт — раскрылся
+watch(() => props.sel, (v) => { if (v && isCk.value && !props.ckOpen) emit('ck', true); if (v === 'final') finOpen.value = true })
+const toggleFin = () => { finOpen.value = !finOpen.value; if (finOpen.value) emit('select', 'final') }
 const algShut = ref(false)               // стикер «Как собирается чекпоинт» свёрнут
 const finName = computed(() => (isCk.value ? 'Итог Chapter' : 'Итог урока'))
 const frameH = reactive({})                     // высота каждого экрана — для пунктирного места при перетаскивании
@@ -270,8 +279,9 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
   <div class="lr" :style="{ '--pw': PHONE_W + 'px', '--sc': SCR_SCALE, '--mh': SCR_MIN_H + 'px' }" @pointerdown.stop>
     <input ref="fileIn" type="file" :accept="accept" hidden @change="onFile" />
     <!-- Рельс урока: от урока вправо, через все экраны к итогу -->
-    <svg v-if="!free" class="line" :class="{ glow, hot }" :style="{ left: x + 'px', top: y + 'px' }" :width="endX - x" height="1"><line x1="34" y1="0" :x2="endX - x" y2="0" /><line v-if="steps.length && doneX > x + 34" class="done" x1="34" y1="0" :x2="doneX - x" y2="0" /></svg>
+    <svg v-if="!free" class="line" :class="{ glow, hot }" :style="{ left: x + 'px', top: y + 'px' }" :width="cut ? 60 : endX - x" height="1"><line x1="34" y1="0" :x2="cut ? 60 : endX - x" y2="0" /><line v-if="!cut && steps.length && doneX > x + 34" class="done" x1="34" y1="0" :x2="doneX - x" y2="0" /></svg>
 
+    <template v-if="!cut">
     <!-- Пока тянем экран — пунктирное место, куда он встанет -->
     <div v-if="mv.on" class="slot" :style="{ left: cx(mv.to) + 'px', top: (up ? y + TOP - (frameH[mv.id] ?? 380) + 48 : y - TOP + 48) + 'px', width: CW + 'px', height: (frameH[mv.id] ?? 380) - 48 + 'px' }" />
 
@@ -379,14 +389,18 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
       </div>
     </div>
 
+    </template>
+
     <!-- Итог урока -->
-    <div v-if="!free" :ref="watchFrame" class="frame" :class="{ upb: up }" :data-id="'fin-' + item.id" :style="{ left: cx(finI) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px', '--c': FINAL.c }">
-     <span class="stem" /><span class="node fin-n" :class="{ done: total && run.at >= total }" :title="finName + ' — всегда в конце ветки'"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span>
+    <div v-if="!free && !cut" :ref="watchFrame" class="frame" :class="{ upb: up }" :data-id="'fin-' + item.id" :style="{ left: cx(finI) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px', '--c': FINAL.c }">
+     <span class="stem" /><span class="node fin-n" :class="{ done: total && run.at >= total, open: finOpen }" :title="finName + (finOpen ? ' — нажмите, чтобы скрыть' : ' — нажмите, чтобы показать')" @pointerdown.stop @click.stop="toggleFin"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span>
+    <template v-if="finOpen">
     <div class="flab fix finl"><svg class="grip ph" viewBox="0 0 24 24" /><span class="tm ph">≈ 2 мин</span><div class="fbtn ph"><button v-for="n in (readonly ? 3 : 6)" :key="n" class="ib" tabindex="-1" /></div><span class="flt"><span class="kc"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }} · всегда в конце</b></span></div>
     <div :ref="fitCard" class="card fin" :class="{ on: sel === 'final', now: total && run.at >= total }" @pointerdown.stop="emit('select', 'final')" @wheel="ownWheel">
       <div v-if="!total" class="fin0"><span class="fi"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }}</b><span>{{ isCk ? 'Здесь ученик увидит итог всей Chapter: что усвоено, что повторить. Появится, когда в чекпоинте будут экраны.' : 'Здесь ученик увидит результат: сколько верных ответов и за сколько времени. Появится, когда в уроке будут экраны.' }}</span></div>
       <LessonPlayer v-else :key="'fin:' + run.key" :inert="sel !== 'final' && !(total && run.at >= total)" :idle="sel !== 'final' && !(total && run.at >= total)" embedded :steps="steps" :start="steps.length" :pct="pctAt(steps.length)" :stats="stats" :resolve="resolve" @restart="restart" @full="emit('play')" />
     </div>
+    </template>
     </div>
   </div>
 </template>
@@ -402,7 +416,6 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .frame { position: absolute; z-index: 3 }
 .frame.upb { transform: translateY(-100%) } .frame.upb .stem { top: auto; bottom: -24px; height: 24px } .frame.upb .node { top: auto; bottom: -57px } .frame.upb .node.fin-n { bottom: -60px }          /* ветка чекпоинта — вверх: экраны над линией */
 /* ветка едет вместе с кружком урока (у кружка на рельсе та же анимация), а не отстаёт от него */
-.line, .plus, .paste, .frame { transition: left .22s ease, top .22s ease }
 .frame.free .flab { margin-top: 0 }
 .card.on:not(.editing) { cursor: grab } .card.on:not(.editing):active { cursor: grabbing }
 .fin0 { display: grid; justify-items: center; gap: 8px; padding: 34px 26px; text-align: center; color: var(--hint); font-size: 13px; font-weight: 600 }
@@ -411,7 +424,8 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .frame.auto .card { outline: calc(2px / var(--sc)) dashed #9747ff; outline-offset: calc(3px / var(--sc)); animation: autoin 1.6s ease-out } .frame.auto .flab b { color: #9747ff } .frame.auto .node:not(.done) { background: #f3ecff; color: #9747ff; border-color: #9747ff; font-weight: 900 }
 @keyframes autoin { 0% { box-shadow: 0 0 0 0 rgba(151, 71, 255, .7) } 40% { box-shadow: 0 0 0 18px rgba(151, 71, 255, .25) } 100% { box-shadow: 0 0 0 0 rgba(151, 71, 255, 0) } }
 .frame.again .card { outline: calc(2px / var(--sc)) dashed #ff9600; outline-offset: calc(3px / var(--sc)) } .frame.again .flab b { color: #ff9600 } .frame.again .node:not(.done) { background: #fff3e0; color: #ff9600; border-color: #ff9600 }          /* повтор после ошибки */
-.frame.lift { z-index: 7 } .frame.lift .card { box-shadow: 0 calc(16px / var(--sc)) calc(34px / var(--sc)) rgba(0, 0, 0, .2) }
+.frame.lift { z-index: 7 } .frame.lift .card { box-shadow: 0 calc(8px / var(--sc)) calc(16px / var(--sc)) rgba(0, 0, 0, .18); background: color-mix(in srgb, var(--c) 12%, #fff) }
+.frame.lift .card > * { visibility: hidden }          /* пока тянут — вместо живой карточки лёгкая заглушка (тот же размер, шапка с названием остаётся): блюр, живой экран и тени не рисуются на каждом движении; после отпускания — настоящая */
 /* подпись над экраном — как имя фрейма в Figma */
 .line line.done { stroke: #1fbe78 }
 .line.glow line { stroke: #cfe8ff } .line.glow.hot line { stroke: #7cc4ff; filter: drop-shadow(0 0 6px rgba(13, 153, 255, .55)) } .line.glow line.done { stroke: #1fbe78 }
@@ -442,8 +456,8 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .rchip.L { background: #1cb0f6 } .rchip.R { background: #a560e8 } .rchip.W { background: #ff9600 } .rchip.S { background: #58cc02 }
 .rnum { position: absolute; top: -8px; left: -8px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; font-style: normal; font-weight: 900; box-shadow: 0 0 0 3px #f5f5f5 }
 .rmi.done { border-color: #1fbe78; box-shadow: 0 0 0 1px #1fbe78 } .rmi.done .rnum { background: #1fbe78 } .rmi.now { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent) }
-.node.fin-n { width: 40px; height: 40px; margin-left: -20px; top: -57px; cursor: default } .node.fin-n svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round }
-.slot { position: absolute; z-index: 2; box-sizing: border-box; border: 3px dashed #0d99ff; border-radius: 22px; background: rgba(13, 153, 255, .06); transition: left .15s ease }
+.node.fin-n { width: 40px; height: 40px; margin-left: -20px; top: -57px; cursor: pointer } .node.fin-n.open { box-shadow: 0 0 0 4px #f5f5f5, 0 0 0 7px var(--c) } .node.fin-n svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round }
+.slot { position: absolute; z-index: 2; box-sizing: border-box; border: 3px dashed #0d99ff; border-radius: 22px; background: rgba(13, 153, 255, .06) }
 .grip { flex: none; width: 16px; height: 16px; fill: #a5a5a5 }
 .ib.mv { font-size: 22px; font-weight: 900; color: var(--hint) } .ib.mv:hover:not(:disabled) { background: var(--blue-l); color: var(--blue-d) } .ib.mv:disabled { opacity: .25; cursor: default }
 .flab { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 6px; min-height: 34px; margin-top: 14px; padding: 0 2px; cursor: grab; user-select: none; touch-action: none }

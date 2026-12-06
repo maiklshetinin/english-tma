@@ -20,7 +20,7 @@ import { presetJson, presetFromJson, presetKeys, PRESET_FORM } from '../../exerc
 import { assemble } from '../../exercises/assemble'
 import { requests } from '../../exercises/requests'
 import { useAuthStore } from '../../stores/auth'
-import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick, toRaw, onUpdated } from 'vue'
 import BackButton from '../../components/BackButton.vue'
 import { useRouter, useRoute } from 'vue-router'
 import { API, apiRequest, fb, isDemo } from '../../firebase'
@@ -59,7 +59,7 @@ const CHECK = '<path d="M6 12.5l4 4 8-9"/>'
 const PALETTE = ['unit', 'video', 'photo', 'lesson', 'checkpoint', 'words', 'hw', 'test', 'tutor', 'reward']
 const MEDIA = ['video', 'photo']                         // задания с файлом (кружок, фото) — файл в S3, ключ в поле file
 // На панели — только «Урок» и «Чекпоинт» (как в Busuu). Старые типы (слова, домашка, тест, кружок, фото…) в курсах остаются и показываются.
-const TASKS = ['lesson', 'checkpoint']
+const TASKS = ['lesson']          // чекпоинт отдельно не ставят: он приходит вместе с Chapter
 const TASK_D = { lesson: 'Ветка экранов, в конце — итог', checkpoint: 'Конец Chapter, в конце — итог' }
 const BRANCH = ['lesson', 'checkpoint']            // у них ветка экранов видна всегда, даже пустая
 const autoCk = reactive({})                      // id чекпоинта → [{ k, s, from }]
@@ -731,12 +731,50 @@ async function removeStepKey() {
 const freeOf = (st, x, y) => ({ id: freshId('f'), type: 'screen', title: '', x: Math.round(x), y: Math.round(y), steps: [st] })
 const sd = reactive({ on: false, rail: null, tileOff: null, asTile: false, cx: 0, cy: 0, list: [], tray: null, preview: [], extra: null, ox: 0, oy: 0, s0: { x: 0, y: 0 }, w: { x: 0, y: 0 }, to: null })
 let sdP = null
+// 06.12.2026: плитка из меню едет за курсором прямо через style.transform (как sdPos у экранов), а не через реактивные sd.cx / sd.cy —
+// иначе на каждое движение мыши перерисовывался весь редактор вместе со всеми ветками уроков (живые экраны) — «ужас» при протаскивании через курс
+let curX = 0, curY = 0, migEl = null
+// Замер (06.12.2026): в консоли браузера  localStorage.dragPerf = 1  и перезагрузить страницу — после каждого перетаскивания из меню / с ветки
+// в консоль уходит сводка: сколько мс тратит обработчик, как идут кадры, сколько раз перерисовались редактор и ветки уроков. Выключить: localStorage.dragPerf = 0
+const PERF = (() => { try { return localStorage.dragPerf === '1' } catch { return false } })()
+let pf = null
+onUpdated(() => { if (pf) pf.ed++ })
+function perfStart() {
+  if (!PERF || pf) return
+  pf = { t0: performance.now(), moves: 0, js: 0, jsMax: 0, ed: 0, lr: 0, frames: [], last: performance.now(), raf: 0 }
+  window.__dragPerf = pf
+  const tick = (t) => { if (!pf) return; pf.frames.push(t - pf.last); pf.last = t; pf.raf = requestAnimationFrame(tick) }
+  pf.raf = requestAnimationFrame(tick)
+}
+function perfEnd() {
+  if (!pf) return
+  cancelAnimationFrame(pf.raf)
+  const f = pf.frames.slice(1).sort((a, b) => a - b), q = (k) => +(f[Math.min(f.length - 1, Math.floor(f.length * k))] ?? 0).toFixed(1)
+  console.log('[dragPerf]', { 'мс всего': Math.round(performance.now() - pf.t0), 'движений мыши': pf.moves, 'обработчик, мс (среднее)': +(pf.js / Math.max(1, pf.moves)).toFixed(2), 'обработчик, мс (макс)': +pf.jsMax.toFixed(1), 'кадров': f.length, 'кадр, мс (медиана)': q(.5), 'кадр, мс (p95)': q(.95), 'кадр, мс (макс)': q(1), 'перерисовок редактора': pf.ed, 'перерисовок веток': pf.lr })
+  window.__dragPerf = null; pf = null
+}
+function migPlace() { if (!migEl) return; const o = toRaw(sd).tileOff; migEl.style.transform = `translate(${curX - (o?.dx ?? MINI_W / 2 + 4)}px, ${curY - (o?.dy ?? MINI_H / 2)}px)` }
+const migRef = (el) => { migEl = el; if (el) migPlace() }
+// цель на ветке / кружке — новый объект на каждое движение: пишем в sd.to, только когда цель правда сменилась (место, ветка), иначе зря будится вся доска
+const sameTo = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && a.L?.id === b.L?.id && a.i === b.i && !!a.bead === !!b.bead)
 // тащим сами окна, в полный размер (как в FigJam): сдвиг для экранов на ветках и на доске
 // 24.11.2026: «что тащим» — только той ветке / экрану, где эти экраны: остальные ветки не перерисовываются на каждое движение мыши
 // (раньше перерисовывались все — экран отставал от курсора и «подъезжал»)
 const movFor = (x) => { const m = sdMoving.value; return m && (x.steps ?? []).some(v => m.ids.includes(v.id)) ? m : null }
-const sdMoving = computed(() => (sd.on && !sd.tray ? (sd.rail ? { ids: sd.list.map(o => o.s.id), dx: tileDx(), dy: 0, tile: true } : { ids: sd.list.map(o => o.s.id), dx: sd.w.x - sd.s0.x, dy: sd.w.y - sd.s0.y }) : null))
-// тянут плитку экрана с ветки (17.11.2026): плитка едет только по линии своей ветки, от первого до последнего места; увели далеко вверх/вниз — дальше тянется сам экран, как раньше
+// Тянутые экраны (и плитка) жёстко за курсором: смещение (dx, dy) НЕ идёт через Vue и CSS-переменные (перерисовка веток / пересчёт стилей всего холста давали отставание и рывки),
+// а пишется прямо в style самих карточек в обработчике движения мыши (sdPos) и снимается, когда перетаскивание кончилось.
+const sdMoving = computed(() => (sd.on && !sd.tray ? { ids: sd.list.map(o => o.s.id), tile: !!sd.rail } : null))
+let sdEls = null
+function sdPos() {
+  if (!sdEls) sdEls = sd.list.map(o => { const f = document.querySelector(`.frame[data-id="${o.s.id}"]`); return f ? { f, r: f.querySelector('.rmi'), up: f.classList.contains('upb') } : null }).filter(Boolean)
+  const dx = sd.w.x - sd.s0.x, dy = sd.w.y - sd.s0.y
+  for (const o of sdEls) {
+    if (sd.rail) { o.f.style.transform = ''; if (o.r) o.r.style.translate = `calc(-50% + ${dx}px) calc(-100% + ${dy}px)` }          // плитка с ветки — за курсором по обеим осям
+    else { if (o.r) o.r.style.translate = ''; o.f.style.transform = `translate(${dx}px, ${dy}px)${o.up ? ' translateY(-100%)' : ''}` }          // экран целиком
+  }
+}
+watch(() => sd.on, (v) => { if (v || !sdEls) return; for (const o of sdEls) { o.f.style.transform = ''; if (o.r) o.r.style.translate = '' } sdEls = null }, { flush: 'sync' })
+// тянут плитку экрана с ветки: плитка жёстко за курсором (и по x, и по y, без ограничений); место на ветке — по x курсора (tileDx — только для выбора места, зажат между первым и последним); увели далеко вверх/вниз — дальше тянется сам экран, как раньше
 const TILE_OFF = 220
 function tileDx() { const R = sd.rail; return Math.max(R.x0 - R.ax - 40, Math.min(R.x0 + (R.n - 1) * SCR_STEP - R.ax + 40, sd.w.x - sd.s0.x)) }
 function tileTarget() {
@@ -790,7 +828,12 @@ function grabStep({ e, s: st, tile }) {
 function trayDown(e, id) { if (e.button !== 0) return; const b = e.currentTarget.getBoundingClientRect(); sdStart(e, null, id, null, null, { dx: e.clientX - b.left, dy: e.clientY - b.top }) }
 const tileItem = computed(() => (sd.tray ? XGROUPS.value.flatMap(g => g.items).find(t => t.id === sd.tray) : null))
 // под курсором не свободное место: экран, стикер, панель — или вообще не доска
-function blockedAt(x, y) { const el = document.elementFromPoint(x, y); return !el || !board.value?.contains(el) || !!el.closest('.frame, .note, .fl, .och') }
+function blockedAt(x, y) {
+  const el = document.elementFromPoint(x, y); if (!el || !board.value?.contains(el) || el.closest('.note, .fl, .och')) return true
+  // экраны — по их рамкам: пока тянут, у веток выключены pointer-events (.board.moving), и под курсором они «прозрачны»
+  for (const f of board.value.querySelectorAll('.frame')) { const r = f.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true }
+  return false
+}
 const tileNow = () => true          // 17.11.2026: из меню тянется всегда плиткой — окном экран становится только после отпускания (над рельсом не дёргается)
 // Выделено рамкой — тянуть можно с любого места выделения (как в FigJam): экраны, стикеры, рисунки и черновики-кружки едут вместе
 // выделен один урок (глава, задание) на рельсе — вместе с его экранами: за выделение тянется сам урок, как с рельса
@@ -819,18 +862,26 @@ function moveExtra(x, dx, dy) {
   for (const v of x.inks) v.o.p = v.p.map((c, i) => Math.round(c + (i % 2 ? dy : dx)))
 }
 function sdMove(e) {
+  if (!PERF) return sdMoveRaw(e)
+  const t = performance.now(); sdMoveRaw(e)
+  if (pf) { const d = performance.now() - t; pf.moves++; pf.js += d; if (d > pf.jsMax) pf.jsMax = d }
+}
+function sdMoveRaw(e) {
   if (!sdP && !placing) return
   if (!sd.on) {
     if (Math.hypot(e.clientX - sdP.sx, e.clientY - sdP.sy) < 6) return
     const first = sdP.list?.find(o => o.at.x || o.at.y)?.at
     const preview = sdP.tray ? makeTpl(sdP.tray, sdP.tileOff?.pvn || 0) : []
+    perfStart()
     Object.assign(sd, { on: true, rail: sdP.rail ?? null, tileOff: sdP.tileOff ?? null, asTile: !!sdP.tray, tray: sdP.tray, preview, list: sdP.list ?? [], extra: sdP.extra, s0: sdP.w, ox: first ? sdP.w.x - first.x : SCR_W / 2, oy: first ? sdP.w.y - first.y : 24 })
   }
-  sd.w = toWorld(e.clientX, e.clientY); sd.cx = e.clientX; sd.cy = e.clientY
+  sd.w = toWorld(e.clientX, e.clientY); curX = e.clientX; curY = e.clientY; migPlace(); sendCursor(e)
+  sdPos()
   moveExtra(sd.extra, sd.w.x - sd.s0.x, sd.w.y - sd.s0.y)
   if (sd.rail && Math.abs(sd.w.y - sd.rail.y) > TILE_OFF) sd.rail = null      // ушли с ветки — тянем сам экран
-  if (sd.rail) { sd.to = tileTarget(); return }
-  sd.to = overToolbar(e.clientY) || overMenu(e) ? 'cancel' : sd.tray || sd.list.length ? screenTarget(sd.w) : null
+  if (sd.rail) { const t = tileTarget(); if (!sameTo(t, sd.to)) sd.to = t; return }
+  const to = overToolbar(e.clientY) || overMenu(e) ? 'cancel' : sd.tray || sd.list.length ? screenTarget(sd.w) : null
+  if (!sameTo(to, sd.to)) sd.to = to
   sd.asTile = !!sd.tray && tileNow(e, sd.to)
 }
 async function sdUp(e) {
@@ -843,19 +894,20 @@ async function sdUp(e) {
 // Нажали мини-окошко (не тянули) — как стикер в FigJam: экран едет за курсором, нажатие ставит его (на ветку, кружок урока или доску)
 let placing = false
 function placeStart(id, e, n = 0) {
-  const w = toWorld(e.clientX, e.clientY)
+  const w = toWorld(e.clientX, e.clientY); curX = e.clientX; curY = e.clientY; perfStart()
   Object.assign(sd, { on: true, rail: null, tileOff: { dx: MINI_W / 2 + 4, dy: MINI_H / 2 }, asTile: true, cx: e.clientX, cy: e.clientY, tray: id, preview: makeTpl(id, n), list: [], extra: null, s0: w, w, ox: SCR_W / 2, oy: 24, to: null })
   placing = true          // меню не закрываем: над ним плитка остаётся плиткой, закроется, когда экран поставят
   addEventListener('pointermove', sdMove); addEventListener('pointerdown', placeDown, true)
 }
 function placeEnd() { placing = false; removeEventListener('pointermove', sdMove); removeEventListener('pointerdown', placeDown, true) }
-function placeCancel() { placeEnd(); Object.assign(sd, { on: false, asTile: false, tray: null, preview: [], to: null }) }
+function placeCancel() { perfEnd(); placeEnd(); Object.assign(sd, { on: false, asTile: false, tray: null, preview: [], to: null }) }
 function placeDown(e) {
   e.stopPropagation(); e.preventDefault(); placeEnd()
   if (e.button !== 0) return placeCancel()
   sdDrop(e)
 }
 function sdDrop(e) {
+  perfEnd()
   const to = sd.rail ? tileTarget() : overToolbar(e.clientY) || overMenu(e) ? 'cancel' : screenTarget(toWorld(e.clientX, e.clientY)), w = toWorld(e.clientX, e.clientY)
   const tr = sd.tray, list = sd.list, preview = sd.preview, extra = sd.extra, s0 = sd.s0
   const blocked = !!tr && !to && blockedAt(e.clientX, e.clientY)          // отпустили над экраном, стикером, панелью — никуда не ставим (на свободное место доски — встаёт экраном)
@@ -1032,7 +1084,8 @@ const oneBox = computed(() => {
   let w
   if (sd.on) {          // тянем за маску (24.11.2026): маска едет вместе с экраном (рамка — с начала перетаскивания, без замеров на каждое движение); по ветке едет плитка — маску не показываем
     const m = sdMoving.value, b = maskBox; if (!m || m.tile || !b) return null
-    w = { x0: b.x0 + m.dx, y0: b.y0 + m.dy, x1: b.x1 + m.dx, y1: b.y1 + m.dy }
+    const dx = sd.w.x - sd.s0.x, dy = sd.w.y - sd.s0.y
+    w = { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy }
   } else { w = cardBox(pick.step); if (!w) return null }
   const a = toScreen({ x: w.x0, y: w.y0 }), b = toScreen({ x: w.x1, y: w.y1 })
   return { left: Math.round(a.x - 6) + 'px', top: Math.round(a.y - 6) + 'px', width: Math.round(b.x - a.x + 12) + 'px', height: Math.round(b.y - a.y + 12) + 'px' }
@@ -1128,12 +1181,7 @@ function fit(anim = true) {
   const z = Math.min(1.1, (W.value - 24) / (x1 - x0), (H.value - top - bottom) / (y1 - y0))
   animView({ z, x: W.value / 2 - (x0 + x1) / 2 * z, y: top - y0 * z }, anim)
 }
-function animView(to, anim) {
-  if (!anim) return Object.assign(view, to)
-  const from = { ...view }, t0 = performance.now()
-  const step = (t) => { const k = Math.min(1, (t - t0) / 220), e = 1 - (1 - k) ** 3; view.x = from.x + (to.x - from.x) * e; view.y = from.y + (to.y - from.y) * e; view.z = from.z + (to.z - from.z) * e; if (k < 1) requestAnimationFrame(step) }
-  requestAnimationFrame(step)
-}
+function animView(to) { Object.assign(view, to) }          // без плавного «подъезда»: камера перескакивает сразу, как в Figma
 const onResize = () => { W.value = innerWidth; H.value = innerHeight }
 onMounted(() => {
   addEventListener('resize', onResize)
@@ -1187,6 +1235,9 @@ const flyBox = computed(() => {
 const joints = computed(() => (drag.on && drag.item?.type === 'unit' && drag.from !== 'file' ? chapterJoints().map(j => ({ ...j, y: j.y + (!unitGapH.value ? 0 : j.b === drag.to ? unitGapH.value / 2 : j.b > drag.to ? unitGapH.value : 0), hot: drag.over && drag.to === j.b })) : []))
 const chapterKids = () => [newItem('lesson'), newItem('checkpoint')].map(v => ({ ...v, steps: [] }))
 const drag = reactive({ on: false, item: null, extra: null, ox: 0, oy: 0, from: null, over: false, to: 0, x: 0, y: 0, lz: null, ax: null, ay: null })          // lz — урок целится в главу на доске
+// Чекпоинт развёрнут — по нажатию на его кружок
+const ckOpen = reactive({})
+const toggleCk = (id, v) => { ckOpen[id] = v ?? !ckOpen[id] }
 const railHs = reactive({})                  // фактическая высота экранов урока (сообщает LessonRail)
 watch(railHs, () => { if (settling.value) settle(500) }, { deep: true })          // экраны ещё меряются — без анимаций, пока не устаканится
 // Чекпоинт — в самом конце главы: его ветка экранов идёт ВВЕРХ (над линией), под ним сразу низ плашки главы — всегда на одном расстоянии,
@@ -1412,7 +1463,8 @@ const hlHow = (u) => (u.hl === 'none' ? 'none' : u.hlw ? 'wide' : 'rail')
 // Слои, как в Figma: что на доске подвинули последним — то сверху (порядок в doc.loose = порядок слоёв; рельс — самый нижний слой)
 // у главы на доске весь блок (плашка, уроки, их ветки) — в одном слое с главой
 const layerZ = computed(() => { const m = {}; doc.loose.forEach((l, k) => { m[l.id] = 10 + k }); for (const l of doc.loose) if (l.grp && m[l.grp] != null) m[l.id] = m[l.grp]; return m })
-const layerSt = (id) => (layerZ.value[id] != null ? { zIndex: layerZ.value[id] } : null)
+const layerStC = new Map()          // один и тот же объект стиля на один z — иначе LessonRail получал «новый» style на каждую перерисовку
+const layerSt = (id) => { const z = layerZ.value[id]; if (z == null) return null; let o = layerStC.get(z); if (!o) layerStC.set(z, o = { zIndex: z }); return o }
 function toTop(list) { const ids = new Set(list.map(v => v.id)), moved = doc.loose.filter(l => ids.has(l.id)); if (!moved.length) return; doc.loose = [...doc.loose.filter(l => !ids.has(l.id)), ...moved] }
 const looseShown = computed(() => doc.loose.filter(l => l.type !== 'screen' && !dragIds.value.has(l.id)))
 const freeScreens = computed(() => doc.loose.filter(l => l.type === 'screen' && l.steps?.length))
@@ -1478,7 +1530,7 @@ const overToolbar = (cy) => cy > H.value - (phone.value ? 92 : 104)
 function trayWheel(e) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); onWheel(e); return }          // Ctrl+колесо над меню — масштаб доски, а не страницы браузера (как над остальными панелями: onWinWheel; тут @wheel.stop его глушил)
   const el = e.currentTarget.querySelector('.xrow') ?? e.currentTarget; if (el.scrollWidth > el.clientWidth + 1) { e.preventDefault(); el.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY } }
 // над открытым меню (оно бывает высоким — «Мои», «Фразы и контекст») экран не превращается в окно: там плитка остаётся плиткой
-const overMenu = (e) => document.elementsFromPoint(e.clientX, e.clientY).some(el => el.closest?.('.fl.tray'))
+const overMenu = (e) => { const r = document.querySelector('.fl.tray')?.getBoundingClientRect(); return !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }          // 06.12.2026: по рамке меню (оно с overflow — ничего не торчит), а не elementsFromPoint по всей глубине веток под курсором
 function startDrag(e, src) {
   if (e.button === 2) return                                  // правая кнопка — меню
   if (editing.value || touches.size > 1) return
@@ -1507,7 +1559,7 @@ function up(e) {
   if (!drag.on) {                    // нажатие
     if (MEDIA.includes(p?.type)) return pickFile(null, p.type)
     if (p?.type) return itemPlaceStart(p.type, e)     // нажали «Урок» / «Чекпоинт» / «Юнит» — едет за курсором, нажатие ставит (как стикер)
-    else if (p?.item) { sel.value = sel.value === p.item.id ? null : p.item.id; selectStep(null, null); noteSel.value = null }
+    else if (p?.item) { if (p.item.type === 'checkpoint') toggleCk(p.item.id); sel.value = sel.value === p.item.id ? null : p.item.id; selectStep(null, null); noteSel.value = null }
     return
   }
   // на ветку урока (место экранов) задание не кладём — только экраны; отпустили там — задание возвращается
@@ -1620,6 +1672,7 @@ const ghost = ref(null)                                   // выбран сти
 watch(() => noteTool.value, (v) => { if (!v) ghost.value = null })
 let lastW = null                                          // где мышь на холсте — туда Ctrl+V кладёт экраны, если урок не выбран
 function boardMove(e) {
+  if (sd.on) return          // 06.12.2026: пока тянут экран — всё делает один обработчик sdMove (в нём и курсор для коллег)
   sendCursor(e); lastW = toWorld(e.clientX, e.clientY)
   if (noteTool.value && e.pointerType !== 'touch') { const w = toWorld(e.clientX, e.clientY); ghost.value = { x: Math.round(w.x - 120), y: Math.round(w.y - 120) } }
   if (ink) return inkMove(e)
@@ -1756,7 +1809,7 @@ async function fileDrop(e) {
   sel.value = first.id; setProgress(doc.progress)
 }
 function dropCover(x) { dropRefs([x.file, x.media && 'idb:' + x.media]); delete x.file; delete x.media; delete x.ck; save() }
-const play = (e, on) => { const v = e.currentTarget.querySelector('video'); if (v) on ? v.play().catch(() => {}) : v.pause() }
+const play = (e, on) => { if (on && (sd.on || drag.on)) return; const v = e.currentTarget.querySelector('video'); if (v) on ? v.play().catch(() => {}) : v.pause() }          // 06.12.2026: пока тянут экран / урок — кружки не оживают под курсором (раньше при движении по вертикали запускались и останавливались все видео подряд)
 
 // ---------- Карточка выбранного ----------
 const sel = ref(null), editing = ref(false)
@@ -1925,11 +1978,11 @@ async function reset() { if (!(await ask('Вернуть пример курса
               <template v-if="g.x.type === 'unit'"><div class="uh"><b>{{ g.x.title }}<template v-if="g.x.sub">: {{ g.x.sub }}</template></b></div><div class="ubar"><em :style="badge(0)">0%</em></div></template>
               <template v-else><svg viewBox="0 0 24 24" class="ic" v-html="T[g.x.type].ic" /><em class="cap">{{ g.x.title }}<small>{{ T[g.x.type].t }}</small></em></template>
             </div>
-            <LessonRail v-if="g.x.type !== 'unit'" :item="g.x" :up="g.x.type === 'checkpoint'" :x="g.p.x" :y="g.p.y" :to-world="toWorld" :resolve="resolveRef" :put-file="noop" :drop-files="noop" readonly />
+            <LessonRail v-if="g.x.type !== 'unit'" :item="g.x" :up="g.x.type === 'checkpoint'" :ck-open="!!ckOpen[g.x.id]" :x="g.p.x" :y="g.p.y" :to-world="toWorld" :resolve="resolveRef" :put-file="noop" :drop-files="noop" readonly />
           </div>
         </div>
         <!-- Вторые рельсы: экраны уроков, вправо от урока -->
-        <LessonRail v-for="r in lessonRails" :key="'lr' + r.x.id" :style="layerSt(r.x.id)" :item="r.x" :up="r.x.type === 'checkpoint'" :hot="sd.on && sd.to?.L?.id === r.x.id" :glow="sd.on" :x="r.p.x" :y="r.p.y" :sel="pick.lesson === r.x.id ? pick.step : null" :to-world="toWorld"
+        <LessonRail v-for="r in lessonRails" :key="'lr' + r.x.id" :style="layerSt(r.x.id)" :item="r.x" :up="r.x.type === 'checkpoint'" :ck-open="!!ckOpen[r.x.id]" @ck="toggleCk(r.x.id, $event)" :hot="sd.on && sd.to?.L?.id === r.x.id" :glow="sd.on" :x="r.p.x" :y="r.p.y" :sel="pick.lesson === r.x.id ? pick.step : null" :to-world="toWorld"
           :resolve="resolveRef" :put-file="putStepFile" :drop-files="dropRefs" :up-pct="upPct"
           :can-paste="!!clip?.steps" @copy="copyStep" @json="copyJson" @paste="pasteStep(r.x.id, $event)" :auto="autoCk[r.x.id]" :to-ck="!!ckFor(r.x.id)" @weak="onWeak(r.x, $event)" @unauto="unAuto(r.x.id, $event)"
           @focus="showPoint" @change="save" @height="railHs[r.x.id] = $event" @select="selectStep(r.x.id, $event)" @play="run = r.x.id" @add="sel = r.x.id; tray = 'inter'" :moving="movFor(r.x)" @grab="grabStep" />
@@ -1955,7 +2008,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
           <div class="och" :style="{ left: o.ox - 46 + 'px', top: '-170px' }" title="Дважды — открыть этот курс в редакторе" @pointerdown.stop @dblclick.stop="openOther(o.id)"><b>{{ o.title }}</b><small>другой курс · смотреть и копировать экраны · дважды — открыть</small></div>
           <div v-for="c in o.cb" :key="'ocb' + o.id + c.id" class="chapbox still" :class="{ light: c.light, off: c.off }" :style="c.style" @pointerdown.stop="msel = [($event.shiftKey ? msel : []), 'oi:' + o.id + ':' + c.id].flat(); sel = null; selectStep(null, null)" @dblclick.stop="openOther(o.id)" />
           <svg class="rail" :height="o.h"><path :d="o.path" class="r0" /></svg>
-          <LessonRail v-for="(x, i) in o.items.filter(v => hasRail(v) || railUp(v))" :key="'olr' + o.id + x.id" :item="x" :up="x.type === 'checkpoint'" :x="o.ox + o.L[o.items.indexOf(x)].x" :y="o.L[o.items.indexOf(x)].y"
+          <LessonRail v-for="(x, i) in o.items.filter(v => hasRail(v) || railUp(v))" :key="'olr' + o.id + x.id" :item="x" :up="x.type === 'checkpoint'" :ck-open="!!ckOpen[x.id]" :x="o.ox + o.L[o.items.indexOf(x)].x" :y="o.L[o.items.indexOf(x)].y"
             :sel="opick?.lesson === x.id ? opick.s.id : null" :to-world="toWorld" :resolve="resolveRef" :put-file="noop" :drop-files="noop" readonly
             @copy="copyStep($event, o.id)" @json="copyJson" @select="(sid) => { opick = sid && sid !== 'final' ? { course: o.id, lesson: x.id, s: x.steps.find(v => v.id === sid) } : null; if (sid) selectStep(null, null) }"
             @height="railHs['o' + o.id + x.id] = $event" @focus="showPoint" />
@@ -2140,8 +2193,10 @@ async function reset() { if (!(await ask('Вернуть пример курса
 
     <!-- Снизу: панель как в FigJam — группа, над ней ряд элементов -->
     <!-- плитка из меню, пока её тянут не над местом, куда можно поставить: того же размера, с того же места под курсором -->
-    <div v-if="sd.on && sd.asTile && tileItem" class="mig" :style="{ left: sd.cx - (sd.tileOff?.dx ?? MINI_W / 2 + 4) + 'px', top: sd.cy - (sd.tileOff?.dy ?? MINI_H / 2) + 'px' }">
-      <ExerciseMini :id="tileItem.base || tileItem.id" size="rail" />          <!-- не "tray": класс .tray здесь — сама панель меню (fixed внизу экрана), плитка уезжала бы туда -->
+    <div v-if="sd.on && sd.asTile && tileItem" :ref="migRef" class="mig">
+      <!-- 06.12.2026: пока тянут — статичная картинка, без живого LessonPlayer (раньше целый экран монтировался на каждое перетаскивание и тормозил). Своё превью плитки (doc.thumbs) — если есть, иначе лёгкая заглушка того же размера; для группы / «Lesson» — та же заглушка -->
+      <span v-if="thumbOf(tileItem.id)" class="mthumb mpic"><img :src="resolveRef(thumbOf(tileItem.id), 'image')" alt="" draggable="false" /></span>
+      <span v-else class="mpic stat" :style="{ '--c': KINDS[tileItem.kind]?.c ?? '#9aa4b2' }"><i class="sbar" /><svg v-if="KINDS[tileItem.kind]" viewBox="0 0 24 24" v-html="KINDS[tileItem.kind].ic" /><i class="sbtn" /></span>
       <small><b>{{ tileItem.t }}</b><span>{{ tileItem.d }}</span></small>
       <span v-if="skillsT(tileItem).length" class="skl"><i v-for="k in skillsT(tileItem)" :key="k" class="chip" :class="k">{{ SKILL_T[k] }}</i></span>
     </div>
@@ -2225,7 +2280,8 @@ async function reset() { if (!(await ask('Вернуть пример курса
       <!-- порядок курса: 1 Chapter › 2 Lesson › 3 Exercise — номера и стрелки, чтобы не путать -->
       <button class="tb" :title="'1 · Chapter — сразу с уроком и чекпоинтом; тяните на рельс, или нажмите и поставьте'" @pointerdown.prevent="startDrag($event, { type: 'unit' })"><em class="tn">1</em><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M7.5 10h9M7.5 14h5" /></svg><small>Chapter</small></button>
       <template v-for="(g, gi) in GROUPS.filter(g => g.k !== 'note')" :key="g.k"><svg class="tarr" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
-        <button class="tb" :class="{ on: tray === g.k }" :style="{ '--c': g.c }" :title="gi === 0 ? '2 · Lesson — урок или чекпоинт внутри Chapter' : '3 · Exercise — экраны урока: пары, выбор ответа, порядок слов…'" @click="tray = tray === g.k ? null : g.k; noteTool = false; if (tool === 'pen') tool = 'select'"><em class="tn">{{ gi + 2 }}</em><svg viewBox="0 0 24 24" v-html="g.ic" /><small>{{ g.t }}</small></button></template>
+        <!-- Lesson — как Chapter: нажал и сразу тянешь на рельс (чекпоинт приходит вместе с Chapter, отдельно его не ставят) -->
+        <button class="tb" :class="{ on: g.k !== 'tasks' && tray === g.k }" :style="{ '--c': g.c }" :title="gi === 0 ? '2 · Lesson — тяните на рельс в Chapter, или нажмите и поставьте' : '3 · Exercise — экраны урока: пары, выбор ответа, порядок слов…'" @pointerdown="g.k === 'tasks' && ($event.preventDefault(), tray = null, noteTool = false, startDrag($event, { type: 'lesson' }))" @click="g.k !== 'tasks' && (tray = tray === g.k ? null : g.k, noteTool = false, tool === 'pen' && (tool = 'select'))"><em class="tn">{{ gi + 2 }}</em><svg viewBox="0 0 24 24" v-html="g.ic" /><small>{{ g.t }}</small></button></template>
     </div>
     <!-- Настройки упражнения в курсе («{ }» на плитке меню): JSON общих промптов и настроек; «Как собирается» — что уйдёт в модели -->
   <JsonModal v-if="smp" :tpl="smp.id" :model-value="smp.text" readonly :schema="smp.schema" :title="'«' + smp.t + '» — образец JSON экрана'" sub="Только посмотреть: общих настроек у этого упражнения нет. Такой JSON можно дать ИИ как образец; готовый — Ctrl+V или перетащите на холст." @close="smp = null" />
@@ -2271,7 +2327,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .r0 { stroke: #e0e0e0; stroke-width: 12 } .r1 { stroke: var(--green); stroke-width: 12 }
 /* Бусина-задание */
 .bead { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--c); box-shadow: 0 6px 0 var(--d);
-  cursor: grab; transition: left .22s ease, top .22s ease, transform .12s, opacity .15s; touch-action: none; z-index: 2 }
+  cursor: grab; transition: transform .12s, opacity .15s; touch-action: none; z-index: 2 }
 .bead:hover { transform: translateY(-2px) }
 .bead.todo { background: var(--border); box-shadow: 0 6px 0 #cdcdcd; color: #afafaf } .bead.todo .cap { color: var(--hint) }
 .bead.tutor { border-radius: 20px }
@@ -2379,7 +2435,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 }
 /* ===== Стиль как в Busuu: тонкая линия, кружки с кольцом и галочкой снизу, юнит — светлая «глава» с прогрессом ===== */
 .r0 { stroke: #dedede; stroke-width: 4 } .r1 { stroke: #1fbe78; stroke-width: 4 }
-.chapbox { position: absolute; z-index: 0; box-sizing: border-box; border-radius: 26px; pointer-events: none; transition: left .22s ease, top .22s ease, width .22s ease, height .22s ease }
+.chapbox { position: absolute; z-index: 0; box-sizing: border-box; border-radius: 26px; pointer-events: none }
 .lsel { position: absolute; z-index: 1; box-sizing: border-box; border: calc(2px * var(--k)) solid #0d99ff; cursor: grab; background: rgba(13, 153, 255, .03) } .lsel:active { cursor: grabbing }
 .lsel i { position: absolute; width: calc(12px * var(--k)); height: calc(12px * var(--k)); box-sizing: border-box; border: calc(2px * var(--k)) solid #0d99ff; border-radius: calc(3px * var(--k)); background: var(--card) }
 .lsel i:nth-child(1) { left: calc(-7px * var(--k)); top: calc(-7px * var(--k)) } .lsel i:nth-child(2) { right: calc(-7px * var(--k)); top: calc(-7px * var(--k)) } .lsel i:nth-child(3) { left: calc(-7px * var(--k)); bottom: calc(-7px * var(--k)) } .lsel i:nth-child(4) { right: calc(-7px * var(--k)); bottom: calc(-7px * var(--k)) }
@@ -2468,6 +2524,9 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .board.wheeling .world { will-change: transform } .board.wheeling .world * { pointer-events: none }          /* крутят колесо — холст картинкой (см. onWheel) */
 .board.panning .world { will-change: transform } .board.panning .world * { pointer-events: none }      /* тянем холст: без наведений внутри — каждый кадр дешевле */
 .board.moving :deep(.lr *), .board.dragging :deep(.lr *) { transition: none } .board.moving .bead, .board.dragging .bead.loose { transition: transform .12s, opacity .15s }       /* тянем выделение — ветки едут вместе с кружками, без запаздывания */
+/* 06.12.2026: пока тянут экран из меню или с ветки, кружки не ловят курсор: без hover-перерисовок и pointerenter/leave при движении по вертикали (там столбец кружков), да и поиск элемента под курсором дешевле */
+.board.moving :deep(.lr *) { animation-play-state: paused !important }          /* анимации живых экранов на ветках на время перетаскивания стоят */
+.board.moving .bead, .board.moving :deep(.lr *) { pointer-events: none }          /* и ветки с живыми экранами: браузер не ищет элемент под курсором и не пересчитывает :hover по их глубокой разметке на каждое движение (блок «отпустили над экраном» — blockedAt, по рамкам) */
 .ftree { position: absolute; left: 0; top: 0; z-index: 10000; opacity: .75; pointer-events: none } .ftree * { pointer-events: none !important }
 .ftree .bead, .ftree :deep(.lr *), .ftree .chapbox, .ftree .chrail { transition: none !important }          /* призрак главы / урока — ровно за курсором, без подъезда */
 .bead.unit.lift { outline: 2px dashed #1fbe78; background: var(--card) !important }
@@ -2485,8 +2544,13 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .pgo:active { transform: translateY(2px); box-shadow: none }
 .sdmark { position: absolute; z-index: 10020; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--blue, #2aabee); box-shadow: 0 0 0 3px rgba(42, 171, 238, .25); pointer-events: none }
 .sdbead { position: absolute; z-index: 10020; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 4px dashed var(--blue, #2aabee); pointer-events: none }
-.mig { position: fixed; z-index: 10060; display: grid; justify-items: center; gap: 5px; width: calc(var(--mw) + 8px); box-sizing: border-box; padding: 6px 4px 4px; pointer-events: none; animation: mig .12s ease-out }
+.mig { position: fixed; left: 0; top: 0; will-change: transform; z-index: 10060; display: grid; justify-items: center; gap: 5px; width: calc(var(--mw) + 8px); box-sizing: border-box; padding: 6px 4px 4px; pointer-events: none }
 .mig :deep(.mini) { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(0, 0, 0, .2) }
+.mig .mpic { display: block; flex: none; box-sizing: border-box; width: var(--mw); height: var(--mh); transform: translateY(-3px); box-shadow: 0 12px 26px rgba(0, 0, 0, .2) }
+.mig .mpic.stat { position: relative; display: grid; place-items: center; border: 1px solid #e3e3e3; border-radius: 10px; background: var(--card); overflow: hidden }          /* заглушка: полоска сверху, значок типа, «кнопка» внизу — без вложенной разметки экрана */
+.mig .mpic.stat .sbar { position: absolute; left: 10px; right: 10px; top: 10px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--c) 35%, #e3e3e3) }
+.mig .mpic.stat .sbtn { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 16px; border-radius: 8px; background: var(--c); opacity: .85 }
+.mig .mpic.stat svg { width: 34px; height: 34px; fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .mig small { display: grid; gap: 1px; font-size: 10.5px; line-height: 1.2; font-weight: 600; color: var(--hint); text-align: center } .mig small b { font-size: 12.5px; font-weight: 800; color: #2c2c2c }
 @keyframes mig { from { transform: scale(1.06); opacity: .6 } }
 .sdg { position: absolute; z-index: 10030; width: calc(350px * var(--sc, .5)); pointer-events: none; opacity: .95 }          /* как экран на ветке: телефон 390 px, уменьшенный вдвое (utils/lesson.ts: PHONE_W, SCR_SCALE) */
@@ -2699,4 +2763,10 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
    все в один ряд, и меню той же высоты, что у других вкладок (21.11.2026) */
 .xrow.wrap .xgh { width: 0; min-width: 100%; box-sizing: border-box } .xrow.wrap .xgh b, .xrow.wrap .xgh small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .xg.bk { background: #fff8e6; outline: 1.5px dashed #f3c969; outline-offset: -1.5px }
+</style>
+<style>
+/* Проверка «на что грешим» (в консоли браузера, ДО перетаскивания): document.documentElement.dataset.dp = 'lr' — ветки скрыты, пока тянешь; = 'cards' — только содержимое карточек; = 'beads' — скрыты кружки; = '' — выключить */
+html[data-dp="lr"] .board.moving .lr { visibility: hidden }
+html[data-dp="beads"] .board.moving .bead { visibility: hidden }
+html[data-dp="cards"] .board.moving .lr .card > * { visibility: hidden }          /* = 'cards' — у карточек на ветках скрыто только содержимое (рамки, подписи и места остаются) */
 </style>
