@@ -155,7 +155,10 @@ const ptt = computed(() => !!props.step.ptt)
 const vn = computed(() => ptt.value && !!props.step.vn)
 let vnPcm = null, vnLv = null, vnT0 = 0
 const urls = []
-function dropNotes() { urls.splice(0).forEach((u) => URL.revokeObjectURL(u)) }
+const pinLine = ref(null), pinBig = ref(false)          // 6.12.2026: прикреплённое фото — «вырвано» из чата и висит над ним (чат идёт сзади); строка остаётся в ленте на своём месте, пока фото приколото — не рисуется; открепили — возвращается пузырём. Новое фото открепляет прежнее
+function pinPut(l) { if (pinLine.value) pinLine.value.pin = false; l.pin = true; pinLine.value = l; pinBig.value = false }
+function pinOff() { if (pinLine.value) pinLine.value.pin = false; pinLine.value = null; pinBig.value = false }
+function dropNotes() { urls.splice(0).forEach((u) => URL.revokeObjectURL(u)); pinLine.value = null; pinBig.value = false }
 // Картинка в разговор (5.12.2026): кнопка 🖼 в шапке — выбрали файл, он сжимается до JPEG (до 1024 px), уходит в Live кадром (realtimeInput.video),
 // следом — короткая подсказка текстом (image в LANGS), чтобы Gemini отреагировала сразу; в чате — пузырь с картинкой справа. Работает, пока идёт разговор
 const fileEl = ref(null), imgBusy = ref(false), MAX_IMG = 15 * 1024 * 1024
@@ -172,6 +175,7 @@ async function onImage(e) {
     const url = URL.createObjectURL(im.blob); urls.push(url)
     const cur = lines.value.at(-1); if (cur && cur.role === 'me' && !cur.closed && !cur.draft) cur.closed = true          // недосказанная реплика не сливается с картинкой
     lines.value.push({ role: 'me', t: '', img: url, closed: true })
+    if (newUi.value) pinPut(lines.value.at(-1))          // новый вид: фото сразу «вырвано» из чата и висит над ним
     lg('send', `картинка ушла в Live · ${f.name || 'без имени'} · ${Math.round(im.blob.size / 1024)} КБ`)
     sess.send(L.value.image)          // подсказка: Gemini смотрит и отвечает голосом
     lg('send', L.value.image)
@@ -409,6 +413,13 @@ onBeforeUnmount(() => { if (props.part === 'body') delete footEl.value?.dataset.
 // панель управления — в футере урока (.foot .fb, слева от «Продолжить»); в футере своего плеера (.lp), а не любого на странице — в редакторе их несколько.
 // Футера нет (правка, особый показ) — панель остаётся в самом экране, прилипает к низу
 onMounted(() => { if (props.part !== 'body') return; nextTick(() => { dockHost.value = dockAnchor.value?.closest('.lp')?.querySelector('.foot .fb') || null }) })
+// фото над чатом (6.12.2026): карточка — absolute относительно плеера (.lp), а не sticky внутри прокручиваемого .body — при прокрутке не дёргается; место — под шапкой, по центру колонки
+const pinPos = ref({ top: '8px', left: '50%' })
+let pinRo = null
+function placePin() { const b = dockAnchor.value?.closest('.lp')?.querySelector('.body'); if (b) pinPos.value = { top: b.offsetTop + 8 + 'px', left: b.offsetLeft + b.clientWidth / 2 + 'px' } }
+onMounted(() => { if (props.part !== 'body') return; nextTick(() => { placePin(); const b = dockAnchor.value?.closest('.lp')?.querySelector('.body'); if (b && window.ResizeObserver) { pinRo = new ResizeObserver(placePin); pinRo.observe(b) } }) })
+onBeforeUnmount(() => pinRo?.disconnect())
+watch(pinLine, (v) => { if (v) nextTick(placePin) })
 function popAway(e) { if (dockEl.value && !dockEl.value.contains(e.target)) pop.value = false }
 function popKey(e) { if (e.key === 'Escape') pop.value = false }
 const popOff = () => { document.removeEventListener('pointerdown', popAway, true); document.removeEventListener('keydown', popKey) }
@@ -496,9 +507,10 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
       <SpeechReport v-if="evalOn && st === 'ended' && lastRep" :report="lastRep" bare />
       <p v-if="!hasKeys" class="er">Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini».</p>
       <p v-if="err" class="er">{{ err }}</p>
+      <div v-if="newUi && pinLine" class="pin" :style="pinPos" @pointerdown.stop><div class="pinc" :class="{ big: pinBig }"><img :src="pinLine.img" alt="Фото, отправленное Gemini" @click="pinBig = !pinBig" /><button type="button" class="pinx" aria-label="Открепить фото — вернуть в чат" title="Открепить — фото вернётся в чат" @click="pinOff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button></div></div>
       <div v-if="lines.length" class="txw">
         <div ref="box" class="tx" :class="{ sc: scrolling }" @scroll.passive="onScroll">
-          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else class="b" :class="[l.role, { dr: l.draft, pic: l.img, bigpic: l.img && newUi, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
+          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else-if="!l.pin" class="b" :class="[l.role, { dr: l.draft, pic: l.img, bigpic: l.img && newUi, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><button v-if="l.img && newUi" type="button" class="rpin" aria-label="Прикрепить фото над чатом" title="Прикрепить над чатом" @click="pinPut(l)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
@@ -523,7 +535,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
           <template v-else>
             <button type="button" class="dk" :class="{ on: pop }" aria-label="Настройки" :aria-expanded="pop" title="Настройки" @click="pop = !pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></svg></button>
             <span class="dph">{{ st === 'ended' ? 'Разговор завершён' : 'Поговорите с Gemini голосом' }}</span>
-            <button type="button" class="dgo" :disabled="!hasKeys" @click="start"><img v-if="icon" :src="icon" alt="" />{{ st === 'ended' ? 'Поговорить ещё раз' : 'Начать разговор' }}</button>
+            <button type="button" class="dgo" :disabled="!hasKeys" @click="start"><img v-if="icon" :src="icon" alt="" /><svg v-else class="dgi" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg><span class="dgt">{{ st === 'ended' ? 'Поговорить ещё раз' : 'Начать разговор' }}</span></button>
           </template>
           <div v-if="pop" class="pop" role="dialog" aria-label="Настройки разговора" @wheel.stop>
             <button v-if="noteItems.length" type="button" class="po btn" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen; pop = false"><span><b>Notes</b><small>{{ notesDone.size ? notesDone.size + ' из ' + noteItems.length + ' отмечено' : 'список для перевода' }}</small></span><em class="cnt">{{ noteItems.length }}</em></button>
@@ -736,12 +748,13 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .tv.nu .b.ai { padding: 0 2px; border-radius: 0; background: transparent; font-family: ui-serif, 'Iowan Old Style', Georgia, 'Times New Roman', serif; font-size: 17px; line-height: 1.65 }          /* ответ Gemini — просто текст, как у Claude */
 .tv.nu .b.me { max-width: 80%; padding: 10px 16px; border-radius: 20px; background: var(--surface); font-size: 15.5px; line-height: 1.55 }
 .tv.nu .b.me.pic { padding: 4px } .tv.nu .bimg { border-radius: 14px }
-.dockw { position: sticky; bottom: 8px; z-index: 4; margin-top: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; --acc: #d97757 }
+.dockw { position: sticky; bottom: 8px; z-index: 4; margin-top: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; --acc: #7c6cf2; --acc2: #4f8cff }          /* 6.12.2026: акцент — сине-фиолетовый (Gemini), был рыжий */
 .dka { display: none }
 .dockw.inf { position: static; margin: 0 auto; width: 100%; max-width: 800px }          /* панель в футере урока — по центру страницы */
-:global(.foot:has(.dockw)) { flex-wrap: wrap; justify-content: center }
-:global(.foot .fb:has(.dockw)) { flex: 1 1 100%; min-width: 0; font-size: 14px }
-:global(.foot:has(.dockw) .go:not(.ghost)) { flex: 0 0 auto; margin: 0 auto }          /* «Продолжить» — как была, синяя; под строкой ввода, по центру */
+:global(.foot:has(.dockw)) { flex-wrap: nowrap; justify-content: center }          /* 6.12.2026: «Продолжить» — справа от панели, в одной строке */
+:global(.foot .fb:has(.dockw)) { flex: 1 1 0; min-width: 0; font-size: 14px; grid-template-columns: minmax(0, 1fr) }
+:global(.foot:has(.dockw) .go:not(.ghost)) { flex: 0 0 auto; margin: 0 }          /* «Продолжить» — как была, синяя; справа от панели */
+@media (min-width: 1400px) { :global(.lp:not(.embedded) .foot:has(.dockw)) { position: relative } :global(.lp:not(.embedded) .foot:has(.dockw) .go:not(.ghost)) { position: absolute; right: 24px; top: 50%; transform: translateY(-50%) } }          /* широкий экран: панель строго по центру, «Продолжить» — отдельно у правого края и панель не двигает */
 :global(.foot[data-talk-hide] .go:not(.ghost)) { display: none }          /* до разговора и пока он идёт — кнопки нет */
 .dock { position: relative; align-self: stretch; display: flex; align-items: center; gap: 4px; min-height: 62px; padding: 9px; border: 1px solid var(--border); border-radius: 26px; background: var(--card); box-shadow: 0 6px 24px rgba(20, 20, 19, .09), 0 1px 2px rgba(20, 20, 19, .06) }
 .dk { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; transition: background .15s, color .15s; touch-action: manipulation }
@@ -749,15 +762,15 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .dk:hover:not(:disabled), .dk.on { background: var(--surface) } .dk:disabled { opacity: .4; cursor: default }
 .dk.on:not(.end) { color: var(--acc) }
 .dk.end { background: var(--text); color: var(--card) } .dk.end:hover:not(:disabled) { background: var(--text); opacity: .85 }
-.dgo { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 9px; height: 42px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--acc); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; touch-action: manipulation }
-.dgo:hover:not(:disabled) { background: #c6613f } .dph { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15.5px; color: var(--hint) }
-.dgo img { width: 20px; height: 20px; padding: 2px; border-radius: 6px; background: #fff } .dgo:disabled { opacity: .4; cursor: not-allowed }
+.dgo { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 11px; height: 54px; padding: 0 26px; border: 0; border-radius: 999px; background: linear-gradient(135deg, var(--acc2), var(--acc)); color: #fff; font: inherit; font-size: 17px; font-weight: 700; letter-spacing: .1px;          /* 6.12.2026: большая кнопка на всю панель — нажал и говори; настройки (шестерёнка) — сбоку, потом */ cursor: pointer; touch-action: manipulation }
+.dock { min-width: 0 } .dgo { white-space: nowrap } .dgt { min-width: 0; overflow: hidden; text-overflow: ellipsis } .dgi { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .dph { display: none; flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15.5px; color: var(--hint) }
+.dgo img { flex: none; width: 30px; height: 30px; padding: 4px; border-radius: 50%; background: #fff }          /* значок Gemini — на белом кружке, чтобы читался на градиенте */ .dgo:disabled { opacity: .4; cursor: not-allowed }
 .eq { flex: 1; min-width: 56px; height: 42px; display: flex; align-items: center; justify-content: center; gap: 3px; transition: opacity .2s }
 .eq i { flex: none; width: 3px; height: 30px; border-radius: 2px; background: var(--hint); transform: scaleY(.08); transform-origin: 50% 50%; will-change: transform; transition: background .25s }
 .eq.me i { background: var(--text) } .eq.ai i, .eq.cn i { background: var(--acc) }
 .dock.mu .eq { opacity: .45 }
 .dt { flex: none; min-width: 34px; text-align: center; font-size: 12px; font-weight: 600; color: var(--hint); font-variant-numeric: tabular-nums }
-.pop { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 6; display: grid; gap: 2px; width: min(350px, calc(100vw - 28px)); max-height: min(60vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--border); border-radius: 22px; background: var(--card); box-shadow: 0 14px 40px rgba(20, 20, 19, .18); animation: popin .14s ease-out }
+.pop { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 6; display: grid; gap: 2px; width: min(350px, calc(100cqw - 28px)); max-height: min(60vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--border); border-radius: 22px; background: var(--card); box-shadow: 0 14px 40px rgba(20, 20, 19, .18); animation: popin .14s ease-out }
 @keyframes popin { from { opacity: 0; transform: translateY(6px) scale(.98) } } @media (prefers-reduced-motion: reduce) { .pop { animation: none } }
 .po { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px; border-radius: 15px; color: var(--text); cursor: pointer }
 .po.btn { width: 100%; border: 0; background: transparent; font: inherit; text-align: left } .cnt { flex: none; min-width: 24px; padding: 2px 8px; border-radius: 12px; background: var(--surface); font-style: normal; font-size: 12.5px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; color: var(--hint) }
@@ -771,4 +784,43 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .pnet { margin: 4px 6px 4px; padding: 10px 6px 4px; border-top: 1px solid var(--border) }
 @media (max-width: 520px) { .dph { display: none } .dgo { flex: 1 } }
 @media (max-width: 420px) { .dt { display: none } .dk { width: 40px; height: 40px } .dock { gap: 2px; padding: 6px } }
+/* прикреплённое фото (6.12.2026): «вырвано» из чата — висит над ним под шапкой, сзади идёт чат. Не sticky, а absolute относительно плеера: при прокрутке стоит на месте, не дёргается.
+   Размер — по самой картинке (без белых полос): растёт до предела по ширине и высоте. Скрепка — открепить (вернётся в чат); тап по фото — крупнее / меньше */
+.pin { position: absolute; z-index: 5; transform: translateX(-50%) }
+.pinc { position: relative; display: block; line-height: 0; border-radius: 16px; box-shadow: 0 10px 30px rgba(20, 20, 19, .28), 0 0 0 1px var(--border) }
+.pinc img { display: block; width: auto; height: auto; max-width: 300px; max-height: 230px; border-radius: 16px; cursor: zoom-in } .pinc.big img { max-width: 480px; max-height: 420px; cursor: zoom-out }
+.pinx, .rpin { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--text); color: var(--card); cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); touch-action: manipulation } .pinx svg, .rpin svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.pinx { position: absolute; top: -9px; right: -9px; width: 32px; height: 32px; transform: rotate(35deg) } .pinx svg { width: 17px; height: 17px }
+.b.pic { position: relative } .rpin { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; opacity: .85; transform: rotate(35deg) } .rpin svg { width: 16px; height: 16px } .rpin:hover { opacity: 1 }
+/* мобильная вёрстка нового вида (6.12.2026) */
+@media (max-width: 520px) {
+  :global(.lp:not(.embedded) .body.x-talk:has(.tv.nu)) { padding: 8px 14px 10px; gap: 8px }
+  .tv.nu .tx { gap: 18px; padding: 6px 0 12px }
+  .tv.nu .b.ai { font-size: 16.5px; line-height: 1.6 }
+  .tv.nu .b.me { max-width: 88%; padding: 9px 14px; font-size: 15px }
+  .tq { font-size: 14px }
+  :global(.foot:has(.dockw)) { gap: 8px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)) }
+  :global(.foot:has(.dockw) .go:not(.ghost)) { min-width: 0; height: 46px; padding: 0 16px; font-size: 15px }
+  .dock { min-height: 58px; padding: 6px }
+  .dgo { min-width: 0; height: 52px; padding: 0 16px; gap: 9px; font-size: 16px; white-space: nowrap } .dgi { width: 22px; height: 22px } .dgo img { width: 28px; height: 28px }
+  .dk { width: 44px; height: 44px }
+  .pinc img { max-width: min(250px, calc(100cqw - 80px)); max-height: 200px } .pinc.big img { max-width: calc(100cqw - 48px); max-height: 340px }
+}
+@container lpc (max-width: 520px) {
+  :global(.lp .body.x-talk:has(.tv.nu)) { padding: 8px 14px 10px; gap: 8px }
+  .tv.nu .tx { gap: 18px; padding: 6px 0 12px }
+  .tv.nu .b.ai { font-size: 16.5px; line-height: 1.6 }
+  .tv.nu .b.me { max-width: 88%; padding: 9px 14px; font-size: 15px }
+  .tq { font-size: 14px }
+  :global(.foot:has(.dockw)) { gap: 8px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)) }
+  :global(.foot:has(.dockw) .go:not(.ghost)) { min-width: 0; height: 46px; padding: 0 16px; font-size: 15px }
+  .dock { min-height: 58px; padding: 6px }
+  .dgo { min-width: 0; height: 52px; padding: 0 16px; gap: 9px; font-size: 16px; white-space: nowrap } .dgi { width: 22px; height: 22px } .dgo img { width: 28px; height: 28px }
+  .dk { width: 44px; height: 44px }
+  .dph { display: none } .dgo { flex: 1 }
+  .pinc img { max-width: min(250px, calc(100cqw - 80px)); max-height: 200px } .pinc.big img { max-width: calc(100cqw - 48px); max-height: 340px }
+}
+@container lpc (max-width: 420px) { .dt { display: none } .dk { width: 40px; height: 40px } .dock { gap: 2px; padding: 6px } }
+@container lpc (max-width: 340px) { .dk { width: 38px; height: 38px } .dgo { padding: 0 10px; font-size: 15px } :global(.foot:has(.dockw)) { padding-left: 8px; padding-right: 8px } }
+@media (max-width: 380px) { .dk { width: 40px; height: 40px } .dgo { padding: 0 12px; font-size: 15px } }
 </style>
