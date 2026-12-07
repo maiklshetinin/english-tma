@@ -245,9 +245,11 @@ const lt = ref(readLT(props.id))
 watch(() => props.id, (id) => { lt.value = readLT(id) })
 const ltOf = (x) => (props.of ? null : viewLT(lt.value, x.id))
 const ltDay = (u) => (props.of ? 0 : dayLT(lt.value, u.tasks.map((t) => t.id)))
+const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // до 8 кружков — один ряд, больше — два ряда поровну: кружки остаются крупными, как на макете
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
-  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done, t: e?.done ? durExact(e.sec) : '' } })
+  const cols = ltCols(stepsOf(x).length)
+  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done, t: e?.done ? durExact(e.sec) : '' } })
 }
 let rlog = null
 function startLog(x) {
@@ -492,8 +494,9 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-else viewBox="0 0 24 24" class="ic" v-html="(T[x.type] ?? T.lesson).ic" />
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
-          <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span>{{ x.title || (T[x.type] ?? T.lesson).t }}<span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}<i v-if="ltOf(x).passes.length > 1">({{ ltOf(x).passes.length }} {{ runWord(ltOf(x).passes.length) }}<template v-if="ltOf(x).passes.length <= 4">: {{ ltOf(x).passes.map((v) => durExact(v)).join(' + ') }}</template>)</i></span><span v-if="resumeOf(x, u)" class="rsm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>
-          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done }"><b>{{ c.t }}</b><i>{{ c.q }}</i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span></div>
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, f: c.f }"><b>{{ c.t }}</b><i>{{ c.q }}</i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div v-if="resumeOf(x, u)" class="rsr"><span v-if="resumeOf(x, u)" class="rsm" :title="`Остановились: упражнение ${resumeOf(x, u).at + 1} из ${resumeOf(x, u).n}`"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>          <!-- «Остановились: упражнение N из M» — отдельной строкой под уроком, как раньше -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
             <div class="pth"><small><svg viewBox="0 0 24 24" v-html="(T[x.type] ?? T.lesson).ic" />{{ [(T[x.type] ?? T.lesson).t, qnOf(x, u)].filter(Boolean).join(' · ') }}</small><small v-if="ready(x)">≈ {{ lessonMin(stepsOf(x)) }} мин</small></div>
@@ -829,19 +832,27 @@ html.sim-mobile nav.nav { display: none }
 /* 07.12.2026: время по урокам за сегодня (utils/lessonTime.js) */
 .ltt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: fit-content; max-width: 100%; margin-top: 2px; padding: 2px 10px; border-radius: 999px; background: #dff5ea; color: #0f7f52; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums } .ltt i { font-style: normal; font-size: 12px; font-weight: 700; color: #5f6b66 }
 .ltd { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: #0f7f52 }
-.lt { flex: 1 1 100%; margin: -6px 0 12px 96px; min-width: 0; display: flex; flex-wrap: wrap; padding: 8px 6px 10px; border: 1.5px solid var(--border); border-radius: 16px; background: var(--card) }
-.lc { position: relative; flex: 1 0 40px; max-width: 64px; display: grid; justify-items: center; gap: 4px }
-.lc b { height: 18px; font-size: 12.5px; font-weight: 800; line-height: 18px; color: var(--text); font-variant-numeric: tabular-nums }
-.lc i { position: relative; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: 12px; font-style: normal; font-weight: 800 }
-.lc::before { content: ''; position: absolute; top: 35px; left: -50%; width: 100%; height: 3px; background: var(--border) } .lc:first-child::before { display: none }
-.lc.d i { border-color: #1fbe78; background: #1fbe78; color: #fff } .lc.d::before { background: #1fbe78 }
-.lt.ck .lc.d i { border-color: #ff9f1a; background: #ff9f1a } .lt.ck .lc.d::before { background: #ff9f1a }
-@container (min-width: 680px) { .lt { flex: 0 1 46%; margin: 0 } }          /* широкая карточка — мини-путь справа от урока, узкая — отдельной строкой под ним */
+.lt { container-type: inline-size; flex: 1 1 0; min-width: 0; min-height: 80px; box-sizing: border-box; margin: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-content: center; gap: 8px 0; padding: 10px 12px; border: 2px solid color-mix(in srgb, #1fbe78 24%, var(--card)); border-radius: 18px; background: var(--card) }          /* как на макете: рамка в цвет урока, кружки крупные; больше 8 — два ряда */
+.lc { --dot: clamp(22px, calc((100cqw - 32px) / var(--n) - 10px), 36px); position: relative; min-width: 0; display: grid; justify-items: center; gap: 4px }
+.lc b { width: 100%; height: 18px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 800; line-height: 18px; color: var(--text); font-variant-numeric: tabular-nums }
+.lc i { position: relative; z-index: 1; display: grid; place-items: center; width: var(--dot); height: var(--dot); box-sizing: border-box; border: 2.5px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: clamp(11px, calc(var(--dot) * .4), 15px); font-style: normal; font-weight: 800 }
+.lc::before { content: ''; position: absolute; top: calc(20px + var(--dot) / 2 - 2px); left: -50%; width: 100%; height: 4px; border-radius: 2px; background: var(--border) } .lc.f::before { display: none }
+.lc.d i { border-color: transparent; background: var(--green, #58cc02); color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1fbe78 } .lc.d::before { background: #1fbe78 }
+.lt.ck .lc.d i { background: #ff9f1a; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ff9f1a }          /* чекпоинт — оранжевые кружки, линия и рамка те же */
+/* строка с виджетом: колонка подписей узкая (только слово «Урок», минуты и время), остальное место — виджету */
+.vrow:has(> .lt) { gap: 14px }
+.vrow:has(> .lt) > .cap { flex: 0 0 auto; width: 78px }
+.rsr { flex: 0 0 100%; min-width: 0; box-sizing: border-box; margin-top: -30px; padding: 0 0 8px 96px } .rsr .rsm { display: block; width: fit-content; max-width: 100% }
+/* надписи у урока не переносим — обрезаем «…», чтобы виджет влезал напротив урока */
+.cap > .ct, .cap > small, .cap > .csub { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ltt, .rsm { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ltt i { margin-left: 8px }
+.rsm svg { display: inline-block; margin-right: 6px; vertical-align: -2px }
 .ckp .lt, .ckp .ltt, .ckp .ltd { display: none }
 html[data-theme='dark'] .ltt { background: #17251e; color: #5fd49a } html[data-theme='dark'] .ltt i { color: var(--hint) } html[data-theme='dark'] .ltd { color: #5fd49a }
 
-.rsm { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 6px; padding: 4px 9px; border-radius: 9px; background: #fff4e5; color: #b25e00; font-size: 12px; font-weight: 800; line-height: 1.3 }
-.rsm svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6 }
+.rsm { width: fit-content; max-width: 100%; margin-top: 6px; padding: 4px 9px; border-radius: 9px; background: #fff4e5; color: #b25e00; font-size: 12px; font-weight: 800; line-height: 1.3 }
+.rsm svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6 }
 .bead.rs { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #ff9600, 0 0 0 12px rgba(255, 150, 0, .18) } .rsi { fill: currentColor; stroke: none; width: 26px; height: 26px; margin-left: 3px }
 .vrow.rs .pv .rsp { color: #fff !important; opacity: 1 } .vrow.rs .pv .rsb { background: rgba(255, 255, 255, .35) } .vrow.rs .pv .rsb i { background: #fff }          /* на оранжевой карточке — белым */
 .vrow.rs .pv .rsg .rso { background: var(--card); box-shadow: 0 3px 0 rgba(0, 0, 0, .12) }
