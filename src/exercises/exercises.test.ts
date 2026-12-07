@@ -184,7 +184,7 @@ describe('часть 4: пропуск, ответ, лишнее, распред
 
 describe('часть 5: миниатюра — уменьшенный шаблон экрана', () => {
   it('у каждого шаблона меню — свой экран с «рыбой», нажатия выключены; «Готовый урок» — стопка', async () => {
-    const { default: ExerciseMini } = await import('../components/ExerciseMini.vue')
+    const { default: ExerciseMini } = await import('../course-editor/ExerciseMini.vue')
     for (const t of TEMPLATES) {
       const w = mount(ExerciseMini, { props: { id: t.id, size: 'tray' } })
       expect(w.find('.mini.xmt .body').classes()).toContain('x-' + t.kind)

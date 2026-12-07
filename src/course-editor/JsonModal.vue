@@ -10,7 +10,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import JsonEdit from './JsonEdit.vue'
 import { checkKeys, blankOf } from '../exercises/schema'
-import { jsonTheme, setJsonTheme, JSON_THEMES } from '../utils/jsonTheme.js'
+import { jsonTheme, setJsonTheme, JSON_THEMES } from './jsonTheme.js'
 import { TEMPLATES, typeId } from '../utils/lesson'
 
 const props = defineProps({
