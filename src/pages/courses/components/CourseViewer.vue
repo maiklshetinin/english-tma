@@ -8,7 +8,8 @@ import { API, apiRequest, fb, isDemo } from '../../../firebase'
 import { theme } from '../../../composables/useTelegram'
 import { useCourseMedia } from '../../../composables/useCourseMedia'
 import LessonPlayer from '../../../components/LessonPlayer.vue'
-import { makeRunLog, saveLocal, readLocal, isDone } from '../../../utils/runlog'
+import { makeRunLog, saveLocal, readLocal, isDone, durExact } from '../../../utils/runlog'
+import { readLT, addLT, viewLT, dayLT, runWord } from '../lessonTime'
 import { setPresets } from '../../../exercises/presets'
 import ReviewChart from '../../review/components/ReviewChart.vue'
 import { topicById, detectTopic, wordsOnly, screenKey } from '../../../utils/skills'
@@ -238,6 +239,16 @@ const rvLog = reactive({})                     // ключ слова → жур
 const sOf = (k) => { const m = review.items[k] && memOf(review.items[k]); return m ? Math.round(m.s * 10) / 10 : null }
 // ── Журнал заходов (21.11.2026, utils/runlog.js → server/learn.ts): каждый заход в урок пишется по ходу — какие экраны, верно / нет,
 // сколько секунд, что ответил. Так видно и незаконченный урок (вкладка Review «Журнал»). «Повторение» пишется, карточка ученика (props.of) — нет.
+// ── Время по урокам за сегодня (07.12.2026, utils/lessonTime.js): пишется из той же пачки, что уходит в журнал; живёт один день, только в этом браузере.
+// На карточке Chapter: у урока «⏱ 14:05 (2 захода: 7:10 + 6:55)» и мини-путь — кружок на вопрос, над пройденным его время; не пройденные серые.
+const lt = ref(readLT(props.id))
+watch(() => props.id, (id) => { lt.value = readLT(id) })
+const ltOf = (x) => (props.of ? null : viewLT(lt.value, x.id))
+const ltDay = (u) => (props.of ? 0 : dayLT(lt.value, u.tasks.map((t) => t.id)))
+function ltCells(x, u) {
+  const v = ltOf(x); if (!v) return []
+  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done, t: e?.done ? durExact(e.sec) : '' } })
+}
 let rlog = null
 function startLog(x) {
   rlog?.close(); rlog = null
@@ -245,6 +256,7 @@ function startLog(x) {
   const cidNow = props.id, list = stepsOf(x)
   const u = units.value.find(v => v.tasks.some(t => t.id === x.id))
   rlog = makeRunLog({ itemId: x.id, n: list.length, send: (b) => {
+    lt.value = addLT(cidNow, x.id, b)          // время по урокам за сегодня — в момент отправки, дошло ли до сервера — не важно
     if (!online) {                             // без сервера — в этом браузере, сразу в виде, как отдаёт GET /progress/log
       const vals = Object.values(b.steps)
       saveLocal({ ...b, course: cidNow, item: x.id, upd: Date.now(), ok: vals.filter(v => v.ok === true).length, all: vals.filter(v => v.ok === true || v.ok === false).length,
@@ -469,7 +481,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
       <template v-for="u in units" :key="u.id">
       <section class="un" :class="{ all: u.tasks.length && u.pct === 100, sq: u.look === 'sq' }">
         <template v-if="u.title">
-          <div class="uh"><b>{{ u.title }}<template v-if="u.sub">: {{ u.sub }}</template></b><svg v-if="u.tasks.length && u.pct === 100" viewBox="0 0 24 24" class="uok"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.3l3 3 6-6.5" /></svg></div>
+          <div class="uh"><b>{{ u.title }}<template v-if="u.sub">: {{ u.sub }}</template></b><svg v-if="u.tasks.length && u.pct === 100" viewBox="0 0 24 24" class="uok"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.3l3 3 6-6.5" /></svg><small v-if="ltDay(u)" class="ltd">сегодня {{ durExact(ltDay(u)) }}</small></div>
           <div class="ubar"><i :style="{ width: u.pct + '%' }" /><em :style="{ left: u.pct + '%', transform: `translate(-${u.pct}%, -50%)` }">{{ u.pct }}%</em></div>
         </template>
         <div v-for="(x, k) in u.tasks" :key="x.id" class="vrow" :class="[state(x), { first: k === 0, last: k === u.tasks.length - 1, peek: peek === x.id, rs: !!resumeOf(x, u) }]" :style="rsSt(x, u)">
@@ -480,7 +492,8 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-else viewBox="0 0 24 24" class="ic" v-html="(T[x.type] ?? T.lesson).ic" />
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
-          <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span>{{ x.title || (T[x.type] ?? T.lesson).t }}<span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="resumeOf(x, u)" class="rsm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>
+          <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span>{{ x.title || (T[x.type] ?? T.lesson).t }}<span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}<i v-if="ltOf(x).passes.length > 1">({{ ltOf(x).passes.length }} {{ runWord(ltOf(x).passes.length) }}<template v-if="ltOf(x).passes.length <= 4">: {{ ltOf(x).passes.map((v) => durExact(v)).join(' + ') }}</template>)</i></span><span v-if="resumeOf(x, u)" class="rsm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done }"><b>{{ c.t }}</b><i>{{ c.q }}</i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
             <div class="pth"><small><svg viewBox="0 0 24 24" v-html="(T[x.type] ?? T.lesson).ic" />{{ [(T[x.type] ?? T.lesson).t, qnOf(x, u)].filter(Boolean).join(' · ') }}</small><small v-if="ready(x)">≈ {{ lessonMin(stepsOf(x)) }} мин</small></div>
@@ -622,7 +635,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .trs svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round }
 .cpill { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 14px; font-size: 16px }
 .cpill svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round } .cpill span { color: var(--hint) }
-.un { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 22px 24px 14px; border: 1.5px solid var(--border); border-radius: 22px; background: var(--card) }
+.un { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 22px 24px 14px; border: 1.5px solid var(--border); border-radius: 22px; background: var(--card) }
 .un.all { border-color: #1fbe78; background: #f2fbf7 }
 .uh { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0 }
 .uh b { font-size: 24px; font-weight: 900; overflow: hidden; text-overflow: ellipsis }
@@ -813,6 +826,20 @@ html.sim-mobile nav.nav { display: none }
 .rpn { margin-left: auto; flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; border-radius: 99px; background: #fff; color: #6c3fe0; font-size: 14px; font-weight: 900 }
 /* «С места» (26.11.2026) */
 /* 26.11.2026: длинная плашка «Остановились…» сталкивала подпись под кружок — подпись теперь занимает остаток строки (flex 1, min-width 0), плашка переносится */
+/* 07.12.2026: время по урокам за сегодня (utils/lessonTime.js) */
+.ltt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: fit-content; max-width: 100%; margin-top: 2px; padding: 2px 10px; border-radius: 999px; background: #dff5ea; color: #0f7f52; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums } .ltt i { font-style: normal; font-size: 12px; font-weight: 700; color: #5f6b66 }
+.ltd { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: #0f7f52 }
+.lt { flex: 1 1 100%; margin: -6px 0 12px 96px; min-width: 0; display: flex; flex-wrap: wrap; padding: 8px 6px 10px; border: 1.5px solid var(--border); border-radius: 16px; background: var(--card) }
+.lc { position: relative; flex: 1 0 40px; max-width: 64px; display: grid; justify-items: center; gap: 4px }
+.lc b { height: 18px; font-size: 12.5px; font-weight: 800; line-height: 18px; color: var(--text); font-variant-numeric: tabular-nums }
+.lc i { position: relative; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: 12px; font-style: normal; font-weight: 800 }
+.lc::before { content: ''; position: absolute; top: 35px; left: -50%; width: 100%; height: 3px; background: var(--border) } .lc:first-child::before { display: none }
+.lc.d i { border-color: #1fbe78; background: #1fbe78; color: #fff } .lc.d::before { background: #1fbe78 }
+.lt.ck .lc.d i { border-color: #ff9f1a; background: #ff9f1a } .lt.ck .lc.d::before { background: #ff9f1a }
+@container (min-width: 680px) { .lt { flex: 0 1 46%; margin: 0 } }          /* широкая карточка — мини-путь справа от урока, узкая — отдельной строкой под ним */
+.ckp .lt, .ckp .ltt, .ckp .ltd { display: none }
+html[data-theme='dark'] .ltt { background: #17251e; color: #5fd49a } html[data-theme='dark'] .ltt i { color: var(--hint) } html[data-theme='dark'] .ltd { color: #5fd49a }
+
 .rsm { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 6px; padding: 4px 9px; border-radius: 9px; background: #fff4e5; color: #b25e00; font-size: 12px; font-weight: 800; line-height: 1.3 }
 .rsm svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6 }
 .bead.rs { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #ff9600, 0 0 0 12px rgba(255, 150, 0, .18) } .rsi { fill: currentColor; stroke: none; width: 26px; height: 26px; margin-left: 3px }
