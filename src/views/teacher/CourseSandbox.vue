@@ -3,12 +3,12 @@
 // прогресс и Review учеников не меняются), — где преподаватель пробует ТЕСТОВЫЕ настройки (порог и строгость чекпоинта, «Повторить
 // сейчас» по всему курсу, старые слова в чекпоинте, итог урока, напоминание в Telegram) и как в машине времени листает дни: уроки
 // проходятся по одному в выбранном темпе, ответы ✓/✕ отмечаются быстро (всё верно / случайные ошибки), график и таблица показывают
-// память слов. Ничего не сохраняется и никуда не отправляется. Память — те же функции FSRS и настройки, что у учеников (utils/review, algo).
+// память слов. Ничего не сохраняется и никуда не отправляется. Память — те же функции FSRS и настройки, что у учеников (pages/review/utils, algo).
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import BackButton from '../../components/BackButton.vue'
 import AppIcon from '../../components/AppIcon.vue'
-import { rate, recallAt, intervalOf, hitsOf, exName, LV_DAYS } from '../../utils/review'
+import { rate, recallAt, intervalOf, hitsOf, exName, LV_DAYS } from '../../pages/review/utils'
 import { INTERACTIVE, stepIssue } from '../../utils/lesson'
 import { algo } from '../../stores/algo'
 import { API, apiRequest, fb, isDemo } from '../../firebase'

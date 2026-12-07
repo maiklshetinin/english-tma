@@ -4,7 +4,7 @@
 // счётчики «новые / изучаю / к повторению». Сверху — общая панель: график колоды и ✏️ правка карточки. Клавиши: Пробел — ответ/«Хорошо», 1–4 — оценка, R — звук.
 // Используется и во вкладке «Слова», и внутри кружка пути (embedded).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { loadAlgo } from '../stores/review'
+import { loadAlgo } from '../pages/review/store'
 import { buildQueue, srsOf, kindOf, rate, intervalLabel, nextDueInfo, deckCounts, nextLearnAt } from '../composables/useSrs'
 import { imageSrc, audioSrc } from '../utils/media'
 import AppIcon from './AppIcon.vue'

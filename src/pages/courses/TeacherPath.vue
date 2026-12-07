@@ -4,8 +4,8 @@
 // Пресеты пути (старый вид) убраны 05.11.2026 — путь ученика по-прежнему правится в его карточке.
 import { ref } from 'vue'
 import { useRoute } from 'vue-router'
-import CourseList from '../../components/CourseList.vue'
-import CourseViewer from '../../components/CourseViewer.vue'
+import CourseList from './components/CourseList.vue'
+import CourseViewer from './components/CourseViewer.vue'
 import AppIcon from '../../components/AppIcon.vue'
 const sel = ref(useRoute().query.c ?? null)
 const list = ref(null)          // 25.11.2026: карандаш и корзина выбранного курса — в строке прогресса (CourseViewer, слот actions)        // выбранный курс: показывается в «Как видит ученик» (из адреса — после перезагрузки тот же)

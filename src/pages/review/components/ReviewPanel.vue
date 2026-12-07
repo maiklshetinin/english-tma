@@ -1,22 +1,22 @@
 <script setup>
 // Review — как «Your vocabulary» в Busuu: слова и фразы из пройденных уроков, сила каждого (слабое / среднее / сильное).
-// Нажал на строку — история: где встречалось, верно / ошибка, когда повторить. Пока — данные этого браузера (stores/review.ts).
+// Нажал на строку — история: где встречалось, верно / ошибка, когда повторить. Пока — данные этого браузера (pages/review/store.ts).
 import { ref, reactive, computed, watch } from 'vue'
-import { review, resetReview, removeReview, toggleFav, recordStep } from '../stores/review'
-import { apiRequest, isDemo, API, fb } from '../firebase'
-import { useAuthStore } from '../stores/auth'
-import { practiceSteps, askable } from '../utils/practice'
-import LessonPlayer from './LessonPlayer.vue'
-import { ask } from '../composables/useDialog'
-import { showToast } from '../composables/useToast'
-import { stateOf, LV_DAYS } from '../utils/review'
-import { algo } from '../stores/review'
-import WordCurve from './WordCurve.vue'
+import { review, resetReview, removeReview, toggleFav, recordStep } from '../store'
+import { apiRequest, isDemo, API, fb } from '../../../firebase'
+import { useAuthStore } from '../../../stores/auth'
+import { practiceSteps, askable } from '../../../utils/practice'
+import LessonPlayer from '../../../components/LessonPlayer.vue'
+import { ask } from '../../../composables/useDialog'
+import { showToast } from '../../../composables/useToast'
+import { stateOf, LV_DAYS } from '../utils'
+import { algo } from '../store'
+import WordCurve from '../../../components/WordCurve.vue'
 import ReviewChart from './ReviewChart.vue'
-import MemoryChart from './MemoryChart.vue'
-import SkillsPanel from './SkillsPanel.vue'
-import LessonLog from './LessonLog.vue'
-import { wordsOnly, tagsOnly } from '../utils/skills'
+import MemoryChart from '../../../components/MemoryChart.vue'
+import SkillsPanel from '../../../components/SkillsPanel.vue'
+import LessonLog from '../../../components/LessonLog.vue'
+import { wordsOnly, tagsOnly } from '../../../utils/skills'
 import { nextTick } from 'vue'
 
 const props = defineProps({

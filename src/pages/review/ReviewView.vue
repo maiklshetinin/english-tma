@@ -1,12 +1,12 @@
 <script setup>
 // Раздел «Review» в меню: «Твой словарь» — слова и фразы из пройденных уроков курса и их сила (как Review в Busuu).
 // Отдельный адрес #/review — обновление страницы оставляет здесь. Ответы пишет просмотр курса (CourseViewer → stores/review).
-import ReviewPanel from '../components/ReviewPanel.vue'
-import { useCourseMedia } from '../composables/useCourseMedia'
-import { API, fb, isDemo } from '../firebase'
+import ReviewPanel from './components/ReviewPanel.vue'
+import { useCourseMedia } from '../../composables/useCourseMedia'
+import { API, fb, isDemo } from '../../firebase'
 import { onMounted } from 'vue'
-import { syncReview } from '../stores/review'
-import { useAuthStore } from '../stores/auth'
+import { syncReview } from './store'
+import { useAuthStore } from '../../stores/auth'
 
 const { resolve } = useCourseMedia(!isDemo && !!API && !!fb)
 const auth = useAuthStore()

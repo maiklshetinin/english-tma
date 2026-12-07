@@ -1,5 +1,5 @@
 <script setup>
-import StudentReview from '../../components/StudentReview.vue'
+import StudentReview from '../../pages/review/components/StudentReview.vue'
 import StudentCourses from '../../components/StudentCourses.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { isOnline, seenLabel } from '../../utils/online'

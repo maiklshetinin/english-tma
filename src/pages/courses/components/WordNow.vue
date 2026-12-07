@@ -3,8 +3,8 @@
 // В реальном времени: слово получило ответ (свой урок / ответ ученика с сервера) → оно само выбирается, и кривая сразу меняется:
 // верно — подъём до 100 % и пологий спад, ошибка — то же, но память короче и повтор ближе. Нажать слово в списке — смотреть его.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { stateOf } from '../utils/review'
-import WordCurve from './WordCurve.vue'
+import { stateOf } from '../../review/utils'
+import WordCurve from '../../../components/WordCurve.vue'
 
 const props = defineProps({
   items: { type: Object, required: true },             // словарь { ключ: RItem }

@@ -2,12 +2,12 @@
 // Вкладка «Курсы» преподавателя: список курсов (общий для всех преподавателей) и «+ Новый курс».
 // Как в Figma: одно нажатие — выбрать курс (он показывается ниже, в «Как видит ученик»), двойное или карандаш — редактор; корзина — удалить (холст + рельс, #/courses?id=…). Курс хранится на сервере (server/courses.ts);
 // без сервера (демо) — один курс из этого браузера.
-import { ask } from '../composables/useDialog'
+import { ask } from '../../../composables/useDialog'
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { API, apiRequest, fb, isDemo } from '../firebase'
-import { showToast } from '../composables/useToast'
-import AppIcon from './AppIcon.vue'
+import { API, apiRequest, fb, isDemo } from '../../../firebase'
+import { showToast } from '../../../composables/useToast'
+import AppIcon from '../../../components/AppIcon.vue'
 const router = useRouter(), route = useRoute()
 const props = defineProps({ selected: { type: String, default: null } })
 const emit = defineEmits(['update:selected'])

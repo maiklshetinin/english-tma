@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { skillsOf, detectTopic, tagHits, wordsOnly, topicById } from './skills'
-import { applyHits } from './review'
+import { applyHits } from '../pages/review/utils'
 import type { Step } from './lesson'
 
 describe('навыки и темы', () => {

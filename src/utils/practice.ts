@@ -1,7 +1,7 @@
 // «Повторить эти слова» (Review, 18.11.2026 — как «Review these words» в Busuu): короткая тренировка из выбранных в словаре слов
 // (фильтр: избранное, слабые, все…). Экраны — «Выбери ответ»: перевод → выбрать английское слово (нет перевода — на слух).
-// Ответы пишутся в словарь как в уроке (stores/review.ts recordStep): память меняется только у загаданного слова, не у вариантов.
-import type { RItem } from './review'
+// Ответы пишутся в словарь как в уроке (pages/review/store.ts recordStep): память меняется только у загаданного слова, не у вариантов.
+import type { RItem } from '../pages/review/utils'
 import type { Step } from './lesson'
 
 export const PRACTICE_MAX = 10

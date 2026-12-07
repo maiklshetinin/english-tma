@@ -5,9 +5,9 @@
 //  • пунктир — прогноз, если не повторять; после срока повтора — бледный пунктир: как пойдёт кривая, если ответить верно;
 //  • оранжевая линия — «желаемое запоминание»: ниже — пора повторить (настройка «Алгоритм повторений»);
 //  • «+1 час / +1 день / +3 дня» — посмотреть, что будет; масштаб «До повтора / Неделя / Месяц / Год».
-// Расчёт — utils/review.ts (ts-fsrs), данные — запись словаря (f — память, hist — ответы).
+// Расчёт — pages/review/utils.ts (ts-fsrs), данные — запись словаря (f — память, hist — ответы).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { rate, recallAt, intervalOf } from '../utils/review'
+import { rate, recallAt, intervalOf } from '../pages/review/utils'
 
 const props = defineProps({
   item: { type: Object, required: true },             // запись Review (RItem)

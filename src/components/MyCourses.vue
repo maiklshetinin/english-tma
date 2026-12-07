@@ -4,7 +4,7 @@
 import { ref, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { API, apiRequest, fb, isDemo } from '../firebase'
-import CourseViewer from './CourseViewer.vue'
+import CourseViewer from '../pages/courses/components/CourseViewer.vue'
 
 const online = !isDemo && !!API && !!fb
 const KEY = 'tma.myCourse.v1'

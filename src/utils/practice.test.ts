@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { practiceSteps, PRACTICE_MAX } from './practice'
-import { hitsOf } from './review'
+import { hitsOf } from '../pages/review/utils'
 
 const w = (text: string, o: object = {}) => ({ key: text.toLowerCase(), kind: text.includes(' ') ? 'phrase' : 'word', text, tr: 'перевод ' + text, s: 0, due: 0, seen: 0, ok: 0, bad: 0, hist: [], ...o }) as any
 describe('«Повторить эти слова»', () => {

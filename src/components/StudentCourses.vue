@@ -5,7 +5,7 @@ import { ref, watch } from 'vue'
 import { API, apiRequest, fb, isDemo } from '../firebase'
 import { showToast } from '../composables/useToast'
 import AppIcon from './AppIcon.vue'
-import CourseViewer from './CourseViewer.vue'          // путь ученика — его рельс курса, как он его видит
+import CourseViewer from '../pages/courses/components/CourseViewer.vue'          // путь ученика — его рельс курса, как он его видит
 import { ask } from '../composables/useDialog'
 
 const props = defineProps({ studentId: { type: [String, Number], required: true } })

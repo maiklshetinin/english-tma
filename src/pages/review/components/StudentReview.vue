@@ -3,11 +3,11 @@
 // С сервера: GET /review?studentId=… (server/review.ts). Без сервера (демо) — пусто, с подсказкой.
 // 28.11.2026: словарь читается один раз — при открытии карточки. Раньше подтягивался раз в 5 с («в реальном времени»), то есть запрос /review круглые сутки.
 import { ref, watch } from 'vue'
-import { apiRequest, isDemo, API, fb } from '../firebase'
-import { useCourseMedia } from '../composables/useCourseMedia'
+import { apiRequest, isDemo, API, fb } from '../../../firebase'
+import { useCourseMedia } from '../../../composables/useCourseMedia'
 import ReviewPanel from './ReviewPanel.vue'
-import { ask } from '../composables/useDialog'
-import { showToast } from '../composables/useToast'
+import { ask } from '../../../composables/useDialog'
+import { showToast } from '../../../composables/useToast'
 
 const props = defineProps({ studentId: { type: [String, Number], required: true } })
 const online = !isDemo && !!API && !!fb

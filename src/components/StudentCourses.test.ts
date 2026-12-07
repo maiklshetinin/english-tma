@@ -9,8 +9,8 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)
 
 import StudentCourses from './StudentCourses.vue'
-import CourseViewer from './CourseViewer.vue'
-import StudentReview from './StudentReview.vue'
+import CourseViewer from '../pages/courses/components/CourseViewer.vue'
+import StudentReview from '../pages/review/components/StudentReview.vue'
 
 const tasks = [{ id: 'a', type: 'lesson', title: 'Урок 1' }, { id: 'v', type: 'video', title: 'Кружок' }, { id: 'b', type: 'lesson', title: 'Урок 2' }]
 

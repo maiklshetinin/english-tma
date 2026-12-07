@@ -12,7 +12,7 @@ import { readLocal, removeLocal, saveLocal, isDone, durExact, exList, exWord, da
 import { useAuthStore } from '../stores/auth'
 import { ask } from '../composables/useDialog'
 import { showToast } from '../composables/useToast'
-import { exName } from '../utils/review'
+import { exName } from '../pages/review/utils'
 import ExerciseCharts from './ExerciseCharts.vue'
 
 const props = defineProps({ studentId: { type: [String, Number], default: null } })   // карточка ученика у преподавателя; нет — свой журнал

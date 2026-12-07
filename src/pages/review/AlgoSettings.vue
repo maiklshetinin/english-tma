@@ -1,16 +1,16 @@
 <script setup>
 // «Алгоритм повторений» (#/review/algo): как приложение решает, когда повторить слово, — FSRS-6 (тот же, что в Anki).
-// Одна библиотека ts-fsrs и для Review (utils/review.ts), и для колод (utils/fsrs.ts); прогресс у них раздельный.
+// Одна библиотека ts-fsrs и для Review (pages/review/utils.ts), и для колод (utils/fsrs.ts); прогресс у них раздельный.
 // Преподаватель меняет желаемое запоминание и максимальный интервал — отдельно для Review и для колод; настройки общие
 // для всех учеников и хранятся на сервере (GET/PUT /review/settings). Ученик видит ту же страницу без кнопок — описание и историю.
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import BackButton from '../components/BackButton.vue'
-import { algo, loadAlgo, saveAlgo } from '../stores/review'
-import { ALGO_DEFAULT, ALGO_LIMITS, LV_DAYS, rate, intervalOf, recallAt } from '../utils/review'
-import { answer, dueMs } from '../utils/fsrs'
-import { useAuthStore } from '../stores/auth'
-import { showToast } from '../composables/useToast'
+import BackButton from '../../components/BackButton.vue'
+import { algo, loadAlgo, saveAlgo } from './store'
+import { ALGO_DEFAULT, ALGO_LIMITS, LV_DAYS, rate, intervalOf, recallAt } from './utils'
+import { answer, dueMs } from '../../utils/fsrs'
+import { useAuthStore } from '../../stores/auth'
+import { showToast } from '../../composables/useToast'
 
 const router = useRouter(), auth = useAuthStore()
 const canEdit = computed(() => auth.role === 'teacher')

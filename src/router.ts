@@ -18,7 +18,7 @@ import StudentProfile from './views/StudentProfile.vue'
 import Schedule from './views/Schedule.vue'
 import TeacherHome from './views/teacher/TeacherHome.vue'
 import TeacherProfile from './views/teacher/TeacherProfile.vue'
-import TeacherPath from './views/teacher/TeacherPath.vue'
+import TeacherPath from './pages/courses/TeacherPath.vue'
 import TeacherStudents from './views/teacher/TeacherStudents.vue'
 import TeacherWords from './views/teacher/TeacherWords.vue'
 
@@ -44,9 +44,9 @@ export const routes: RouteRecordRaw[] = [
   { path: '/students/:id?', name: 'students', component: TeacherStudents, meta: { tab: 'students', roles: ['teacher'] } },
   { path: '/courses', name: 'courses', component: () => import('./course-editor/CourseEditor.vue'), meta: { tab: 'courses', roles: ['teacher'] } },      // ЭСКИЗ: редактор курсов (холст), грузится лениво
   { path: '/cards-studio', name: 'cards-studio', component: () => import('./views/teacher/CardStudio.vue'), meta: { tab: 'words', roles: ['teacher'] } },      // ЭСКИЗ: редактор карточек
-  { path: '/info', name: 'info', component: () => import('./views/teacher/TeacherInfo.vue'), meta: { tab: 'info', roles: ['teacher'] } },      // доходы по месяцам (грузится лениво)
-  { path: '/review', name: 'review', component: () => import('./views/ReviewView.vue'), meta: { tab: 'review' } },      // Review: словарь ученика (слова и фразы уроков и их сила)
-  { path: '/review/algo', name: 'review-algo', component: () => import('./views/AlgoSettings.vue'), meta: { tab: 'review' } },      // «Алгоритм повторений»: настройки FSRS (меняет преподаватель), описание и история
+  { path: '/info', name: 'info', component: () => import('./pages/info/TeacherInfo.vue'), meta: { tab: 'info', roles: ['teacher'] } },      // доходы по месяцам (грузится лениво)
+  { path: '/review', name: 'review', component: () => import('./pages/review/ReviewView.vue'), meta: { tab: 'review' } },      // Review: словарь ученика (слова и фразы уроков и их сила)
+  { path: '/review/algo', name: 'review-algo', component: () => import('./pages/review/AlgoSettings.vue'), meta: { tab: 'review' } },      // «Алгоритм повторений»: настройки FSRS (меняет преподаватель), описание и история
   { path: '/words', name: 'words', component: TeacherWords, meta: { tab: 'words', roles: ['teacher'] } },
   { path: '/cards', name: 'cards', component: StudentCards, meta: { tab: 'cards', roles: ['student'] } },
   { path: '/lessons', name: 'lessons', component: Schedule, meta: { tab: 'lessons', roles: ['student'] } },

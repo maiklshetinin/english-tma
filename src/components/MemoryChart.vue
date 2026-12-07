@@ -7,9 +7,9 @@
 //  • Внизу — сколько ответов было в каждый день (зелёный — верно, красный — ошибка): видно, где «подкидывали» слова.
 //  • В реальном времени: ответили в уроке — линия слова подскакивает (оранжевая вспышка), средняя меняется, сверху — строка.
 //  • Наведение на график — подсказка за этот момент: в среднем, сколько слов ниже порога и какие.
-// Расчёт — utils/review.ts (ts-fsrs); прошлое восстанавливается по истории ответов слова, сервер не нужен.
+// Расчёт — pages/review/utils.ts (ts-fsrs); прошлое восстанавливается по истории ответов слова, сервер не нужен.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { rate, recallAt, stateOf } from '../utils/review'
+import { rate, recallAt, stateOf } from '../pages/review/utils'
 
 const props = defineProps({
   items: { type: Object, required: true },             // словарь { ключ: RItem }

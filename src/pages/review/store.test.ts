@@ -2,16 +2,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiRequest = vi.fn()
-vi.mock('../firebase', () => ({ isDemo: false, API: 'https://api', fb: 'key', apiRequest: (...a: unknown[]) => apiRequest(...a) }))
+vi.mock('../../firebase', () => ({ isDemo: false, API: 'https://api', fb: 'key', apiRequest: (...a: unknown[]) => apiRequest(...a) }))
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)
 const choice = { id: 's1', kind: 'choice', opts: [{ w: 'no problem', t: 'без проблем' }, { w: 'go ahead' }], ans: 0 } as any
 
-describe('stores/review', () => {
+describe('pages/review/store', () => {
   beforeEach(() => { vi.resetModules(); localStorage.clear(); apiRequest.mockReset(); vi.useFakeTimers() })
 
   it('ответ → через пару секунд POST /review только с изменённой записью', async () => {
     apiRequest.mockImplementation(() => ok({ items: {} }))
-    const { recordStep, review } = await import('./review')
+    const { recordStep, review } = await import('./store')
     recordStep(choice, { ok: true })
     expect(review.items['no problem'].f?.n).toBe(1)
     await vi.advanceTimersByTimeAsync(2500)
@@ -21,7 +21,7 @@ describe('stores/review', () => {
 
   it('загрузка с сервера: серверное + ещё не отправленное (оно новее)', async () => {
     apiRequest.mockImplementation((p: string, o?: RequestInit) => (o?.method === 'POST' ? new Promise(() => {}) : ok({ items: { hello: { key: 'hello', kind: 'word', text: 'Hello', tr: '', s: 50, due: 0, seen: 0, ok: 2, bad: 0, hist: [] } } })))
-    const { recordStep, syncReview, review } = await import('./review')
+    const { recordStep, syncReview, review } = await import('./store')
     localStorage.setItem('tma.review.owner.v1', JSON.stringify('1'))
     recordStep(choice, { ok: false })
     await syncReview(1)
@@ -34,7 +34,7 @@ describe('stores/review', () => {
     localStorage.setItem('tma.review.v1', JSON.stringify({ x: { key: 'x', kind: 'word', text: 'x', tr: '', s: 20, due: 0, seen: 0, ok: 0, bad: 0, hist: [] } }))
     localStorage.setItem('tma.review.pending.v1', JSON.stringify(['x']))
     apiRequest.mockImplementation(() => ok({ items: {} }))
-    const { syncReview, review } = await import('./review')
+    const { syncReview, review } = await import('./store')
     await syncReview(1)
     await vi.advanceTimersByTimeAsync(3000)
     expect(review.items).toEqual({})
@@ -44,7 +44,7 @@ describe('stores/review', () => {
   it('первый раз с сервером — словарь из браузера переезжает в базу', async () => {
     localStorage.setItem('tma.review.v1', JSON.stringify({ x: { key: 'x', kind: 'word', text: 'x', tr: '', s: 20, due: 0, seen: 0, ok: 0, bad: 0, hist: [] } }))
     apiRequest.mockImplementation(() => ok({ items: {} }))
-    const { syncReview, review } = await import('./review')
+    const { syncReview, review } = await import('./store')
     await syncReview(1)
     await vi.advanceTimersByTimeAsync(100)
     expect(review.items.x).toBeTruthy()
@@ -60,7 +60,7 @@ describe('stores/review', () => {
       if (p === '/review/reset') { order.push('reset'); return ok({ ok: true }) }
       return ok({ items: {} })
     })
-    const { recordStep, resetReview, review } = await import('./review')
+    const { recordStep, resetReview, review } = await import('./store')
     recordStep(choice, { ok: true })
     await vi.advanceTimersByTimeAsync(2500)                    // отправка ушла и висит
     const done = resetReview()
@@ -71,7 +71,7 @@ describe('stores/review', () => {
   })
   it('словарь, прочитанный меньше минуты назад, заново не читается (Review и курс подряд); force и время — читают', async () => {
     apiRequest.mockImplementation(() => ok({ items: {} }))
-    const { syncReview } = await import('./review')
+    const { syncReview } = await import('./store')
     const gets = () => apiRequest.mock.calls.filter((c) => c[0] === '/review' && !c[1]?.method).length
     await syncReview(1); await syncReview(1)
     expect(gets()).toBe(1)

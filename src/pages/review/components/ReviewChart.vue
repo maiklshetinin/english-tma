@@ -7,9 +7,9 @@
 //    строка «go ahead · верно → повтор завтра», карточка падает в свою стопку и подсвечивается.
 //  • Фильтр: все / слова / фразы / один урок. Слова без ответов («новые») — в стопки не попадают, их число — снизу.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { stateOf } from '../utils/review'
-import PileChart from './PileChart.vue'
-import WordCurve from './WordCurve.vue'
+import { stateOf } from '../utils'
+import PileChart from '../../../components/PileChart.vue'
+import WordCurve from '../../../components/WordCurve.vue'
 
 const props = defineProps({
   items: { type: Object, required: true },             // словарь { ключ: RItem }

@@ -8,7 +8,7 @@
 // Уровни по стабильности: < 3 дн — слабое, 3–20 дн — среднее, от 21 дн — сильное (как «зрелые» карточки в Anki).
 // Здесь только расчёт (без хранения) — чтобы было легко проверить тестами.
 import { fsrs, generatorParameters, createEmptyCard, forgetting_curve, Rating, State, type Card, type FSRS } from 'ts-fsrs'
-import { gapParts, orderParts, KINDS, type Step } from './lesson'
+import { gapParts, orderParts, KINDS, type Step } from '../../utils/lesson'
 
 const DAY = 86_400_000
 

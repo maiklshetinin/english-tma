@@ -1,15 +1,15 @@
-// Review — «Твой словарь»: слова и фразы из пройденных уроков и их сила (расчёт — utils/review.ts).
+// Review — «Твой словарь»: слова и фразы из пройденных уроков и их сила (расчёт — pages/review/utils.ts).
 // С сервером: словарь в базе у каждого своего (GET/POST /review, server/review.ts). Ответы считаются здесь же сразу,
 // а на сервер уходят пачкой (только изменённые записи) через пару секунд; нет сети — ждут в этом браузере и уйдут потом.
 // Без сервера (демо, локальная разработка) — только в этом браузере (localStorage), как раньше.
 import { reactive } from 'vue'
-import { tagHits, type Topic } from '../utils/skills'
-import { applyHits, hitsOf, exName, keyOf, type RItem, type AlgoCfg } from '../utils/review'
-import { algo, ALGO_KEY as ALGO } from './algo'
+import { tagHits, type Topic } from '../../utils/skills'
+import { applyHits, hitsOf, exName, keyOf, type RItem, type AlgoCfg } from './utils'
+import { algo, ALGO_KEY as ALGO } from '../../stores/algo'
 export { algo }
-import type { Step } from '../utils/lesson'
-import { apiRequest, isDemo, API, fb } from '../firebase'
-import { FRESH_MS } from './lazy'
+import type { Step } from '../../utils/lesson'
+import { apiRequest, isDemo, API, fb } from '../../firebase'
+import { FRESH_MS } from '../../stores/lazy'
 
 const KEY = 'tma.review.v1', PEND = 'tma.review.pending.v1', OWNER = 'tma.review.owner.v1'
 const BATCH = 200                                     // как REVIEW_LIMITS.batch на сервере

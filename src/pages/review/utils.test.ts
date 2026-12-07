@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, type RItem } from './review'
-import type { Step } from './lesson'
+import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, type RItem } from './utils'
+import type { Step } from '../../utils/lesson'
 
 const DAY = 86_400_000
 const ctx = { ex: 'x', lesson: 'Урок 1' }

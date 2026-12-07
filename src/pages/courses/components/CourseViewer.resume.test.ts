@@ -4,10 +4,10 @@ import { nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import CourseViewer from './CourseViewer.vue'
-import LessonPlayer from './LessonPlayer.vue'
+import LessonPlayer from '../../../components/LessonPlayer.vue'
 
 // «С места»: ответил на упражнение, не нажал «Продолжить», вышел «К курсу» — под уроком «Остановились: упражнение 2 из 3», позиция переживает перезагрузку
-vi.mock('../utils/ai', async (orig) => ({ ...(await orig() as any), checkAnswer: async () => ({ ok: true, score: 80, feedback: 'ok', missed: [] }), checkSmart: async () => ({ ok: true, score: 80, feedback: 'ok', missed: [] }) }))
+vi.mock('../../../utils/ai', async (orig) => ({ ...(await orig() as any), checkAnswer: async () => ({ ok: true, score: 80, feedback: 'ok', missed: [] }), checkSmart: async () => ({ ok: true, score: 80, feedback: 'ok', missed: [] }) }))
 ;(Element.prototype as any).scrollIntoView ??= () => {}
 const kp = (i: number) => ({ id: 'k' + i, kind: 'kp', text: 'Pytanie ' + i, ideal: 'Odpowiedz ' + i, n: i + 1 })
 const course = { id: 'c1', title: 'C', items: [{ id: 'u1', type: 'unit', title: 'U' }, { id: 'L1', type: 'lesson', title: 'Урок A', steps: [kp(0), kp(1), kp(2)] }, { id: 'L2', type: 'lesson', title: 'Урок B', steps: [kp(3)] }] }
