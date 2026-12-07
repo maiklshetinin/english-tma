@@ -1122,8 +1122,25 @@ const selBox = computed(() => {
   return { left: Math.round(a.x) + 'px', top: Math.round(a.y) + 'px', width: Math.round(b.x - a.x) + 'px', height: Math.round(b.y - a.y) + 'px' }
 })
 const isM = (id) => msel.value.includes(id)
+// В Chapter всегда остаётся хотя бы один урок: единственный не удалить (ни кнопкой, ни Delete, ни выделением)
+const LAST_LESSON = 'В Chapter должен остаться хотя бы один урок'
+function chapLessons(x) {
+  if (x?.type !== 'lesson') return null
+  const i = doc.items.indexOf(x)
+  if (i >= 0) {
+    let a = i; while (a > 0 && doc.items[a].type !== 'unit') a--
+    const ls = []; for (let k = a + 1; k < doc.items.length && doc.items[k].type !== 'unit'; k++) if (doc.items[k].type === 'lesson') ls.push(doc.items[k])
+    return { u: doc.items[a].type === 'unit' ? doc.items[a].id : null, ls }
+  }
+  return x.grp ? { u: x.grp, ls: doc.loose.filter(l => l.grp === x.grp && l.type === 'lesson') } : null          // урок на доске сам по себе — можно
+}
+const lastLesson = (x) => { const c = chapLessons(x); return !!c && c.ls.length <= 1 }
 async function delSelected() {
   const ids = new Set(msel.value); if (!ids.size) return
+  for (const x of [...doc.items, ...doc.loose]) {          // выделены все уроки Chapter, а сама она — нет: один оставляем
+    const c = ids.has(x.id) && chapLessons(x); if (c && !ids.has(c.u) && c.ls.every(l => ids.has(l.id))) { ids.delete(c.ls[0].id); showToast(LAST_LESSON) }
+  }
+  if (!ids.size) return
   for (const x of [...doc.items, ...doc.loose]) if (ids.has(x.id) && x.type === 'unit') withChapter(x).forEach(v => ids.add(v.id))          // глава — вместе с уроками
   const steps = boxOf().filter(o => o.k === 'step' && o.course === doc.id && ids.has(o.id) && !ids.has(o.lesson))     // свои экраны (чужие курсы не трогаем)
   const items = [...doc.items, ...doc.loose].filter(x => ids.has(x.id)), notes = (doc.notes ?? []).filter(n => ids.has(n.id)), inks = (doc.ink ?? []).filter(k => ids.has(k.id))
@@ -1292,16 +1309,39 @@ const lessonHints = computed(() => {
     const ids = []; for (let i = c.i + 1; i <= c.last; i++) if (list[i].type !== 'checkpoint') ids.push(i)
     if (ids.length !== 1) return
     const a = ids[0], cp = list.findIndex((v, i) => i > a && i <= c.last && v.type === 'checkpoint')
-    out.push({ k: list[c.i].id, x: L[a].x, y: cp > 0 ? (L[a].y + L[cp].y) / 2 : L[a].y + 150 })
+    out.push({ k: list[c.i].id, u: list[c.i].id, x: L[a].x, y: cp > 0 ? (L[a].y + L[cp].y) / 2 : L[a].y + 150 })
   })
   for (const u of doc.loose) {          // и у глав на доске
     if (u.type !== 'unit') continue
     const ks = kidsOf(u) ?? [], ls = ks.filter(v => v.type !== 'checkpoint'); if (ls.length !== 1) continue
     const cp = ks.find(v => v.type === 'checkpoint' && v.y > ls[0].y)
-    out.push({ k: u.id, x: ls[0].x, y: cp ? (ls[0].y + cp.y) / 2 : ls[0].y + 150, z: layerZ.value[u.id] })
+    out.push({ k: u.id, u: u.id, loose: true, x: ls[0].x, y: cp ? (ls[0].y + cp.y) / 2 : ls[0].y + 150, z: layerZ.value[u.id] })
   }
   return out
 })
+// ---------- Плитки «Lesson» / «Chapter» на рельсе: наведи — плитка подсвечивается с подсказкой, нажми — добавится ----------
+function addFromTile(kind, h) {
+  if (kind === 'lesson' && h?.loose) return addLooseLesson(h.u)
+  const list = doc.items
+  let items, at
+  if (kind === 'lesson') {
+    const i = list.findIndex(v => v.id === h.u); if (i < 0) return
+    let k = i + 1; while (k < list.length && list[k].type !== 'unit' && list[k].type !== 'checkpoint') k++          // новый урок — после последнего урока главы, перед её чекпоинтом
+    items = [{ ...newItem('lesson'), steps: [] }]; at = k
+  } else { items = [newItem('unit'), ...chapterKids()]; at = list.length }          // новая Chapter — в конец рельса, сразу с уроком и чекпоинтом
+  list.splice(at, 0, ...items)
+  sel.value = items[0].id
+  setProgress(doc.progress)
+}
+// у главы на доске — новый урок встаёт между последним уроком и чекпоинтом, раскладка — как на рельсе
+function addLooseLesson(id) {
+  const u = doc.loose.find(l => l.id === id); if (!u) return
+  const ks = kidsOf(u) ?? [], cp = ks.find(v => v.type === 'checkpoint'), ls = ks.filter(v => v.type !== 'checkpoint')
+  const l = { ...newItem('lesson'), steps: [], grp: u.id, x: u.x, y: cp ? cp.y - 1 : (ls.at(-1)?.y ?? u.y) + 150 }
+  doc.loose.push(l); snapKids(u); toTop([u, ...doc.loose.filter(v => v.grp === u.id)])
+  sel.value = l.id; setProgress(doc.progress)
+}
+
 const railGlow = computed(() => drag.on && drag.from !== 'file' && !!drag.item)
 const lessonJoints = computed(() => {
   if (!drag.on || !drag.item || drag.item.type === 'unit' || drag.from === 'file') return []
@@ -1822,6 +1862,7 @@ const selLoose = computed(() => !!doc.loose.find(v => v.id === sel.value))
 const withChapter = (x) => (x?.type === 'unit' ? [x, ...((doc.items.includes(x) ? railKids(x) : kidsOf(x)) ?? [])] : [x])
 async function remove() {
   const x = selItem.value; if (!x) return
+  if (lastLesson(x)) return showToast(LAST_LESSON)
   const all = withChapter(x), ids = new Set(all.map(v => v.id))
   for (const v of all) dropRefs([v.file, v.media && 'idb:' + v.media, ...(v.steps ?? []).flatMap(stepRefs)])
   doc.items = doc.items.filter(v => !ids.has(v.id)); doc.loose = doc.loose.filter(v => !ids.has(v.id))
@@ -1949,7 +1990,8 @@ async function reset() { if (!(await ask('Вернуть пример курса
         <!-- тянем Lesson / чекпоинт — на рельсе стыки «Lesson» (серые), куда встанет — синий (вместо старого пунктирного кружка) -->
         <template v-for="j in lessonJoints" :key="'lj' + j.k"><span class="jnt dot hot" :style="{ left: j.x + 'px', top: j.y + 'px' }">🧲</span><span class="jtip" :style="{ left: j.x + 40 + 'px', top: j.y + 'px' }">{{ j.t }} встанет сюда</span></template>
         <!-- конец рельса — серый магнит: сюда встанет следующий Chapter; тянем Chapter — он оживает (стыки ниже) -->
-        <span v-if="!joints.length" class="jnt tile rend" :style="{ left: (railTail.x ?? 0) + 'px', top: railTail.y1 + 'px' }" title="Сюда встанет следующий Chapter — тяните «Chapter» с панели"><em class="tn">1</em><svg class="jic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M7.5 10h9M7.5 14h5" /></svg><small>Chapter</small></span>
+        <span v-if="!joints.length" class="jnt tile rend act" data-tip="Нажмите — добавится Chapter" :style="{ left: (railTail.x ?? 0) + 'px', top: railTail.y1 + 'px' }" title="Нажмите — добавится следующий Chapter (сразу с уроком и чекпоинтом); можно и тянуть «Chapter» с панели"
+          @pointerdown.stop @click.stop="addFromTile('chapter')"><em class="tn">1</em><svg class="jic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M7.5 10h9M7.5 14h5" /></svg><small>Chapter</small></span>
         <!-- рельс пустой — подсказка, с чего начать -->
         <div v-if="!order.length && !drag.on" class="rhint" :style="{ left: '60px', top: railTail.y0 + 90 + 'px' }">
           <b>Перетащите на рельс Chapter</b>
@@ -1970,7 +2012,8 @@ async function reset() { if (!(await ask('Вернуть пример курса
         <!-- у Chapter на доске — свой рельс (цветом главы): уроки нанизаны на него; тянем урок — он подсвечивается, урок встаёт в главу -->
         <template v-for="c in chapterBoxes" :key="'cr' + c.id"><span v-if="c.rail" class="chrail" :class="{ aim: drag.lz?.u === c.id }" :style="c.rail" /></template>
         <!-- подсказка «2 Lesson» — после плашек глав (в том же слое — поверх своей плашки) -->
-        <span v-for="j in lessonHints" :key="'lh' + j.k" class="jnt tile lj hint" :style="{ left: j.x + 'px', top: j.y + 'px', ...(j.z != null ? { zIndex: j.z } : null) }" title="Сюда можно добавить ещё уроки — тяните «Lesson» с панели"><em class="tn">2</em><svg class="jic" viewBox="0 0 24 24" v-html="T.lesson.ic" /><small>Lesson</small></span>
+        <span v-for="j in lessonHints" :key="'lh' + j.k" class="jnt tile lj hint act" data-tip="Нажмите — добавится урок" :style="{ left: j.x + 'px', top: j.y + 'px', ...(j.z != null ? { zIndex: j.z } : null) }" title="Нажмите — добавится ещё один урок; можно и тянуть «Lesson» с панели"
+          @pointerdown.stop @click.stop="addFromTile('lesson', j)"><em class="tn">2</em><svg class="jic" viewBox="0 0 24 24" v-html="T.lesson.ic" /><small>Lesson</small></span>
         <svg class="rail" :class="{ glow: railGlow }" :height="railBox.y1"><path :d="rail" class="r0" /><path :d="doneRail" class="r1" /></svg>
         <!-- Тянем главу / урок / чекпоинт мимо рельса — за курсором вся структура, как она ляжет (глава с уроком и чекпоинтом, у урока ветка с итогом) -->
         <div v-if="flyTree" class="ftree" :style="ftreeSt">
@@ -1984,7 +2027,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
           </div>
         </div>
         <!-- Вторые рельсы: экраны уроков, вправо от урока -->
-        <LessonRail v-for="r in lessonRails" :key="'lr' + r.x.id" :style="layerSt(r.x.id)" :item="r.x" :up="r.x.type === 'checkpoint'" :ck-open="!!ckOpen[r.x.id]" @ck="toggleCk(r.x.id, $event)" :hot="sd.on && sd.to?.L?.id === r.x.id" :glow="sd.on" :x="r.p.x" :y="r.p.y" :sel="pick.lesson === r.x.id ? pick.step : null" :to-world="toWorld"
+        <LessonRail v-for="r in lessonRails" :key="'lr' + r.x.id" :style="layerSt(r.x.id)" :item="r.x" :up="r.x.type === 'checkpoint'" :ck-open="!!ckOpen[r.x.id]" @ck="toggleCk(r.x.id, $event)" :hot="sd.on && sd.to?.L?.id === r.x.id" :ins="sd.on && sd.to && sd.to !== 'cancel' && sd.to.mark && sd.to.L?.id === r.x.id && r.x.steps?.length ? sd.to.i : null" :x="r.p.x" :y="r.p.y" :sel="pick.lesson === r.x.id ? pick.step : null" :to-world="toWorld"
           :resolve="resolveRef" :put-file="putStepFile" :drop-files="dropRefs" :up-pct="upPct"
           :can-paste="!!clip?.steps" @copy="copyStep" @json="copyJson" @paste="pasteStep(r.x.id, $event)" :auto="autoCk[r.x.id]" :to-ck="!!ckFor(r.x.id)" @weak="onWeak(r.x, $event)" @unauto="unAuto(r.x.id, $event)"
           @focus="showPoint" @change="save" @height="railHs[r.x.id] = $event" @select="selectStep(r.x.id, $event)" @play="run = r.x.id" @add="sel = r.x.id; tray = 'inter'" :moving="movFor(r.x)" @grab="grabStep" />
@@ -1994,12 +2037,6 @@ async function reset() { if (!(await ask('Вернуть пример курса
           @copy="copyStep" @json="copyJson" @change="save" @height="railHs[f.id] = $event" @select="selectStep(f.id, $event)" @grab="grabStep" />
         <!-- Тянем экраны: место на ветке, кружок урока, призраки карточек -->
         <!-- ветка урока: стыки между экранами; ближайший к экрану «магнитит» -->
-        <template v-if="sd.on && sd.to && sd.to !== 'cancel' && sd.to.mark">
-          <span v-for="g in sd.to.gaps" :key="'g' + g" class="jnt dot" :style="{ left: g + 'px', top: (sd.to.mark.ly ?? sd.to.mark.y + 24) + 'px' }" />
-          <span class="jseg h" :style="{ left: sd.to.mark.x + 2 + 'px', top: (sd.to.mark.ly ?? sd.to.mark.y + 24) + 'px' }" />
-          <span class="jnt dot hot" :style="{ left: sd.to.mark.x + 2 + 'px', top: (sd.to.mark.ly ?? sd.to.mark.y + 24) + 'px' }">🧲</span>
-          <span class="jtip up" :style="{ left: sd.to.mark.x + 2 + 'px', top: (sd.to.mark.ly ?? sd.to.mark.y + 24) + 'px' }">Exercise встанет сюда</span>
-        </template>
         <div v-if="sd.on && sd.to?.bead" class="sdbead" :style="{ left: sd.to.bead.x + 'px', top: sd.to.bead.y + 'px' }" />
         <div v-for="g in sdGhost" :key="'g' + g.st.id" class="sdg" :style="{ left: g.left + 'px', top: g.top + 'px', '--c': KINDS[g.st.kind].c, '--sc': SCR_SCALE }">
           <div class="sdl"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[g.st.kind].ic" /></span><b>{{ KINDS[g.st.kind].t }}</b></div>
@@ -2070,7 +2107,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
               <i class="cvs" />
               <button title="Фото на кружок урока (обрежем по кругу и сожмём)" @click="pickFile(x, 'photo')"><svg viewBox="0 0 24 24" v-html="T.photo.ic" /></button>
               <button title="Кружок (видео) на кружок урока" @click="pickFile(x, 'video')"><svg viewBox="0 0 24 24" v-html="T.video.ic" /></button>
-              <button v-if="x.ck" class="rm" title="Убрать обложку" @click="dropCover(x)">✕</button>
+              <button v-if="x.ck" class="rm" title="Убрать обложку" @click="dropCover(x)">✕</button><i class="cvs" /><button class="rm" :class="{ off: lastLesson(x) }" :title="lastLesson(x) ? 'Единственный урок в Chapter — удалить нельзя' : x.type === 'checkpoint' ? 'Удалить чекпоинт (Delete)' : 'Удалить урок (Delete)'" @click="remove()"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg></button>
             </div>
             <!-- карточка урока, как её увидит ученик (как в Busuu): тип, примерное время, «Поехали!» — пройти урок целиком -->
             <div v-if="peekOf(x)" class="lpv" @pointerdown.stop @dblclick.stop>
@@ -2467,6 +2504,10 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .jnt.tile .tn { position: absolute; top: 6px; left: 16px }
 .jnt.tile.rend, .jnt.tile.lj:not(.hot) { opacity: .75 } .jnt.tile.lj.hint:not(.hot) { z-index: 3; transform: translate(-50%, -50%); opacity: .55; background: var(--card); color: #2c2c2c }          /* подсказка — полупрозрачная, не отвлекает */          /* подсказка в главе с одним уроком — того же размера, что кнопка панели */ .jnt.tile.lj:not(.hot) { transform: translate(-50%, -50%) scale(.8) }          /* в покое — чуть бледнее; стыки уроков — поменьше, чтобы не налезали на кружки */
 .jnt.tile.hot { background: #e5f4ff; color: #0d99ff; box-shadow: 0 0 0 2.5px #0d99ff, 0 0 0 9px rgba(13, 153, 255, .2), 0 0 0 16px rgba(13, 153, 255, .08); opacity: 1 } .jnt.tile.hot .tn { background: #0d99ff; color: #fff }
+.jnt.tile.act { pointer-events: auto; cursor: pointer; transition: transform .12s, box-shadow .12s, background .12s, color .12s, opacity .12s }          /* плитки «Lesson» / «Chapter» на рельсе: наведи — крупнее и синяя с подсказкой, нажми — добавится */
+.jnt.tile.act:hover { transform: translate(-50%, -50%) scale(1.14); opacity: 1 !important; background: #e5f4ff !important; color: #0d99ff !important; box-shadow: 0 0 0 2.5px #0d99ff, 0 0 0 9px rgba(13, 153, 255, .2) !important; z-index: 10027 }
+.jnt.tile.act:hover .tn { background: #0d99ff; color: #fff }
+.jnt.tile.act:hover::after { content: attr(data-tip); position: absolute; left: calc(100% + 14px); top: 50%; transform: translateY(-50%) scale(calc(1 / 1.14)); transform-origin: left center; padding: 4px 10px; border-radius: 8px; background: #0d99ff; color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; pointer-events: none }          /* плитки «Lesson» / «Chapter» на рельсе: наведи — призрак, нажми — добавится */
 .jnt.dot { width: 34px; height: 34px; padding: 0; border-radius: 50% }
 .jnt.hot { border: 2.5px solid #0d99ff; background: #0d99ff; color: #fff; box-shadow: 0 0 0 7px rgba(13, 153, 255, .2), 0 0 0 14px rgba(13, 153, 255, .08) }
 .jseg { position: absolute; z-index: 10024; width: 8px; height: 90px; margin: -45px 0 0 -4px; border-radius: 4px; background: #0d99ff; box-shadow: 0 0 12px rgba(13, 153, 255, .5); pointer-events: none } .jseg.h { width: 90px; height: 8px; margin: -4px 0 0 -45px }
@@ -2625,7 +2666,7 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .ts small { display: grid; gap: 1px; font-size: 11.5px; font-weight: 600; color: var(--hint); text-align: center; line-height: 1.25 } .ts small b { font-size: 14px; font-weight: 800; color: #2c2c2c }
 .cov { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #1e1e1e; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); z-index: 31 }
 .cov button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: #fff; cursor: pointer; font: inherit; font-size: 13px } .cov button:hover { background: #3a3a3a }
-.cov svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .cov .rm { color: #ff8f8f } .cvs { width: 1px; margin: 6px 2px; background: #444 }
+.cov svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .cov .rm { color: #ff8f8f } .cov .rm.off { opacity: .35; cursor: not-allowed } .cvs { width: 1px; margin: 6px 2px; background: #444 }
 .rin.lin { width: 100%; box-sizing: border-box; padding: 4px 8px; border: 2px solid rgba(255, 255, 255, .75); border-radius: 8px; background: rgba(255, 255, 255, .18); color: #fff; font-size: 18px; font-weight: 900 }
 .rin.lin::placeholder { color: rgba(255, 255, 255, .7) } .rin.lin:focus { border-color: #fff; background: rgba(255, 255, 255, .26) }
 .rin.lin.sub { font-size: 14px; font-weight: 500 } 

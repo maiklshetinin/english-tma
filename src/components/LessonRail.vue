@@ -34,6 +34,7 @@ const props = defineProps({
   hot: { type: Boolean, default: false },
   up: { type: Boolean, default: false },
   ckOpen: { type: Boolean, default: false },              // чекпоинт развёрнут (нажали на его кружок в рельсе главы; состояние держит редактор курса)
+  ins: { type: Number, default: null },                    // тянут Exercise сюда: место на ветке, где встанет (экраны правее раздвигаются, на месте — призрак)
   glow: { type: Boolean, default: false },                 // тянут Exercise — ветки уроков подсвечены (куда можно положить); та, над которой держим (hot), — ярче                   // ветка вверх (чекпоинт в конце главы): экраны над линией, низом к ней                  // тянут Exercise к этому пустому уроку — плашка «Exercise» оживает
   moving: { type: Object, default: null },                 // экраны, которые сейчас тащат (редактор курса): { ids, dx, dy } — едут за курсором в полный размер                                      // соседний курс («Все курсы»): только смотреть, проходить и копировать                                      // есть скопированный экран — показать «Вставить»
 })
@@ -50,7 +51,18 @@ const order = computed(() => {
   if (mv.on) list.splice(mv.to, 0, steps.value.find(s => s.id === mv.id))
   return list
 })
-const cx = (i) => props.x + (props.free ? 0 : X0) + i * STEP
+const cx0 = (i) => props.x + (props.free ? 0 : X0) + i * STEP          // без раздвижки — так стоят экраны, которые сами тащат (они не уезжают от своего места)
+// 07.12.2026: тянут экран этой же ветки и целятся в неё — его старое место схлопывается, призрак встаёт в месте посадки среди оставшихся (раньше «после себя» давало лишнюю пустоту справа)
+const mvIdx = computed(() => (props.moving ? steps.value.map((s, i) => (props.moving.ids.includes(s.id) ? i : -1)).filter(i => i >= 0) : []))
+const insG = computed(() => (props.ins == null ? null : Math.max(0, Math.min(steps.value.length - mvIdx.value.length, props.ins - mvIdx.value.filter(i => i < props.ins).length))))          // не дальше, чем «после последнего оставшегося» — вправо за конец призрак не уходит          // место призрака среди оставшихся экранов
+const slotOf = (i) => {
+  if (props.ins == null || props.free) return i
+  if (i >= steps.value.length) return i + 1 - mvIdx.value.length          // авто, повторы, итог
+  if (mvIdx.value.includes(i)) return i
+  const r = i - mvIdx.value.filter(k => k < i).length
+  return r >= insG.value ? r + 1 : r
+}
+const cx = (i) => props.x + (props.free ? 0 : X0) + slotOf(i) * STEP
 // до итога; у пустого урока итог — после места под первый экран (ветка и итог видны сразу)
 // ошибся при прохождении ветки — экран повторяется в конце, перед итогом (как у ученика в Busuu), пока не ответишь верно
 const auto = computed(() => (isCk.value && !props.free ? props.auto : []))
@@ -70,8 +82,8 @@ const LIVE = 'button, input, textarea, select, a, video, audio, label, [contente
 function cardDown(e, s) { if (!props.readonly && !isEdit(s) && !e.target.closest?.(LIVE)) down(e, s) }
 const cardStyle = (s, i) => {
   const lift = mv.on && s.id === mv.id
-  const left = lift ? cx(steps.value.findIndex(v => v.id === s.id)) + mv.dx : cx(i)
   const mov = props.moving?.ids.includes(s.id)
+  const left = lift ? cx(steps.value.findIndex(v => v.id === s.id)) + mv.dx : mov ? cx0(i) : cx(i)
   if (mov && props.moving.tile) return { left: left + 'px', top: (props.up ? props.y + TOP : props.y - TOP) + 'px', width: CW + 'px', '--c': KINDS[s.kind].c, zIndex: 10000 }
   if (mov) return { left: left + 'px', top: (props.free ? props.y : props.up ? props.y + TOP : props.y - TOP) + 'px', width: CW + 'px', '--c': KINDS[s.kind].c, zIndex: 10000, transition: 'none', pointerEvents: 'none' }          // смещение за курсором ставит редактор курса прямо в style карточки (sdPos)
   return { left: left + 'px', top: (props.free ? props.y : props.up ? props.y + TOP : props.y - TOP) + 'px', width: CW + 'px', '--c': KINDS[s.kind].c, zIndex: lift ? 7 : 3, transition: lift ? 'none' : undefined }
@@ -151,7 +163,15 @@ provideEdit({
 const full = computed(() => steps.value.length >= STEPS_MAX)
 // Экраны без прокрутки — во весь рост; редактору курса сообщаем высоту самого высокого, чтобы он раздвинул рельс
 const frames = new Set(); let hT = 0
-const report = () => emit('height', cut.value ? 0 : Math.max(0, ...[...frames].filter(el => el.isConnected).map(el => el.offsetHeight)))
+// 07.12.2026: высота ветки для редактора курса НЕ меряется с DOM, пока экраны в просмотре: все карточки там ровно SCR_MIN_H, метка 34, отступ 14 —
+// считаем по константам, поэтому пустой урок, урок с экраном и подпись над экраном (переносы, текст) на плашку Chapter не влияют. Замер — только когда что-то в правке (она выше)
+// 07.12.2026: карточка на ветке выше прежнего на высоту метки (34 px экрана) — равна по высоте призраку; призрак стоит ровно напротив карточки
+const CARD_H = SCR_MIN_H + Math.round(34 / SCR_SCALE)
+// подпись над экраном — фиксированной высоты (две строки: «≈ мин» и кнопки), иначе от переноса строк карточка и призрак стоят на разной высоте
+const LAB_H = 48, TOP_H = 14 + LAB_H          // отступ + подпись = от верха фрейма до верха карточки
+const BASE_H = TOP_H + CARD_H - Math.round(CARD_H * (1 - SCR_SCALE))
+const measured = () => Math.max(0, ...[...frames].filter(el => el.isConnected).map(el => el.offsetHeight))
+const report = () => emit('height', cut.value ? 0 : props.free ? measured() : (steps.value.some(isEdit) || pk.id) ? Math.max(BASE_H, measured()) : BASE_H)
 const ro = new ResizeObserver(() => { cancelAnimationFrame(hT); hT = requestAnimationFrame(report) })
 // у чекпоинта в конце — итог всей Chapter, а не урока
 const isCk = computed(() => props.item?.type === 'checkpoint')
@@ -172,16 +192,19 @@ const ro2 = new ResizeObserver((es) => { for (const e of es) if (e.target.datase
 const viewH = reactive({})
 // Правка выше живого экрана — не прокручиваем (17.11.2026): оба окна растут до большей из двух высот (editH — высота правки), размер один
 const editH = reactive({})
-const ro3 = new ResizeObserver((es) => { for (const e of es) { const d = e.target.dataset; if (!d.id) continue; if (d.view === '1') viewH[d.id] = e.target.offsetHeight; else if (d.edit === '1') editH[d.id] = e.target.offsetHeight } })
+const ro3 = new ResizeObserver((es) => { for (const e of es) { const d = e.target.dataset; if (!d.id || !e.target.isConnected || !e.target.offsetHeight) continue; if (d.view === '1') viewH[d.id] = e.target.offsetHeight; else if (d.edit === '1') editH[d.id] = e.target.offsetHeight } })
 // Экран рисуется в ширину телефона (PHONE_W) и уменьшается transform: scale — под ним остаётся «пустая» высота; убираем её отрицательным отступом (offsetHeight от transform не зависит)
 const ro4 = new ResizeObserver((es) => { for (const e of es) e.target.style.marginBottom = -Math.round(e.target.offsetHeight * (1 - SCR_SCALE)) + 'px' })
 const fitEls = new WeakSet()
 const fitCard = (el) => { if (el && !fitEls.has(el)) { fitEls.add(el); ro4.observe(el) } }
 const cardEls = new WeakSet()
 const watchCard = (el) => { if (el && !cardEls.has(el)) { cardEls.add(el); ro3.observe(el) } fitCard(el) }
-const typicalH = computed(() => { const v = Object.values(viewH).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : SCR_MIN_H })
+const typicalH = computed(() => { const v = Object.values(viewH).filter(h => h > 0).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : CARD_H })
 const fixH = (s) => (isEdit(s) ? { minHeight: (viewH[s.id] ?? typicalH.value) + 'px' }
   : {})          // 20.11.2026: после правки живой экран — снова своей высоты (раньше оставался высотой правки, снизу пустота)
+// 07.12.2026: высота пустого места (призрака) = ровно высота живого экрана на ветке: метка 34 + карточка после scale (как у ro4: h − round(h·(1−SC))).
+// Раньше было round(h·SC)+34 + 4px рамки (content-box) — пустой урок получался на пару px выше/ниже урока с экраном, и плашка Chapter «дышала», когда экраны убирали
+const ghostH = computed(() => BASE_H - TOP_H)          // видимая высота карточки (призрак = карточка)
 const watchFrame = (el) => { if (el && !frames.has(el)) { frames.add(el); ro.observe(el); ro2.observe(el) } }
 // ---------- Живая ветка: экраны проходятся прямо здесь, как у ученика ----------
 // Карандаш — экран правится; «Сохранить» — снова живой. Пустой (незаполненный) экран сразу открыт для правки.
@@ -189,6 +212,7 @@ const editing = reactive({})
 // своё время экрана; совпало со временем по типу — не храним
 function setMin(s, m) { if (m === KIND_MIN[s.kind]) delete s.min; else s.min = m; changed() }
 const isEdit = (s) => !props.readonly && (editing[s.id] ?? !!stepIssue(s))
+watch(() => steps.value.length + ':' + steps.value.map(s => (isEdit(s) ? 1 : 0)).join('') + ':' + pk.id, () => nextTick(report), { flush: 'post' })          // убрали / добавили экран — пересчитать сразу, не дожидаясь ResizeObserver
 function save(s) { keepCard(s); editing[s.id] = false; changed() }
 // Прохождение ветки: сколько экранов пройдено, счёт каждого, время — прогресс и итог меняются на ходу
 const run = reactive({ at: 0, res: {}, t0: 0, t1: 0, key: 0, again: [], n: 0 })
@@ -276,17 +300,17 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 </script>
 
 <template>
-  <div class="lr" :style="{ '--pw': PHONE_W + 'px', '--sc': SCR_SCALE, '--mh': SCR_MIN_H + 'px' }" @pointerdown.stop>
+  <div class="lr" :style="{ '--pw': PHONE_W + 'px', '--sc': SCR_SCALE, '--mh': CARD_H + 'px' }" @pointerdown.stop>
     <input ref="fileIn" type="file" :accept="accept" hidden @change="onFile" />
     <!-- Рельс урока: от урока вправо, через все экраны к итогу -->
-    <svg v-if="!free" class="line" :class="{ glow, hot }" :style="{ left: x + 'px', top: y + 'px' }" :width="cut ? 60 : endX - x" height="1"><line x1="34" y1="0" :x2="cut ? 60 : endX - x" y2="0" /><line v-if="!cut && steps.length && doneX > x + 34" class="done" x1="34" y1="0" :x2="doneX - x" y2="0" /></svg>
+    <svg v-if="!free && !cut" class="line" :style="{ left: x + 'px', top: y + 'px' }" :width="cut ? 60 : endX - x" height="1"><line x1="34" y1="0" :x2="cut ? 60 : endX - x" y2="0" /><line v-if="!cut && steps.length && doneX > x + 34" class="done" x1="34" y1="0" :x2="doneX - x" y2="0" /></svg>
 
     <template v-if="!cut">
     <!-- Пока тянем экран — пунктирное место, куда он встанет -->
     <div v-if="mv.on" class="slot" :style="{ left: cx(mv.to) + 'px', top: (up ? y + TOP - (frameH[mv.id] ?? 380) + 48 : y - TOP + 48) + 'px', width: CW + 'px', height: (frameH[mv.id] ?? 380) - 48 + 'px' }" />
 
     <!-- Экраны — открытые карточки, висят на ветке урока -->
-    <div v-for="(s, i) in order" :key="s.id" class="frame" :class="{ lift: (mv.on && mv.id === s.id) || (moving?.ids.includes(s.id) && !moving.tile), tdrag: tileMov(s), free, upb: up && !free }" :style="cardStyle(s, i)" :ref="watchFrame" :data-id="s.id">
+    <div v-for="(s, i) in order" :key="s.id" class="frame" :class="{ lift: (mv.on && mv.id === s.id) || (moving?.ids.includes(s.id) && !moving.tile), tdrag: tileMov(s), tgone: tileMov(s) && ins != null, free, upb: up && !free }" :style="cardStyle(s, i)" :ref="watchFrame" :data-id="s.id">
       <!-- станция на ветке с номером и ножка к экрану; за станцию тоже можно тянуть -->
       <!-- на линии вместо кружка с номером — плитка как в меню «Exercise» (17.11.2026): миниатюра, название, описание, навыки; номер — в уголке.
            За неё экран переставляют. У ветки чекпоинта (вверх) — прежний кружок с номером -->
@@ -339,14 +363,18 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
       </div>
     </div>
 
+    <!-- тянут Exercise на ветку с экранами: рельс не подсвечиваем — на месте вставки просто призрак экрана (в масштабе экрана), остальные раздвигаются -->
+    <div v-if="ins != null && steps.length && !free && !cut" class="frame empty-f insg" :class="{ upb: up }" :style="{ left: props.x + X0 + insG * STEP + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px' }">
+      <span class="stem" />
+      <div class="ef ghost hot" :style="{ height: ghostH + 'px' }" />
+    </div>
     <!-- «+» — добавить экран -->
     <!-- Урок без экранов: пустое место под экраны — добавить из «Интерактива» или вставить скопированный -->
     <div v-if="!steps.length && !free" :ref="watchFrame" class="frame empty-f" :class="{ upb: up }" :style="{ left: cx(0) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px' }">
       <span class="stem" />
       <!-- размер не меняется, когда к уроку тянут Exercise (иначе прыгает раскладка и плашка главы): меняется только надпись в плашке -->
       <!-- как плашка «Chapter» в конце рельса: тот же значок, что у кнопки «Exercise» на панели; серая — в покое, синяя — когда к уроку тянут Exercise -->
-      <div class="ef" :class="{ hot }"><span class="xpill"><em class="xn">3</em><svg viewBox="0 0 24 24" v-html="KINDS.choice.ic" /><small>Exercise</small></span><span>{{ readonly ? 'Exercise пока нет' : 'Тяните сюда «Exercise» с панели внизу или вставьте скопированный (Ctrl+V)' }}</span>
-        <div v-if="!readonly" class="eb"><button class="add sm" @pointerdown.stop @click="emit('add')">Добавить Exercise</button><button v-if="canPaste" class="add sm" @pointerdown.stop @click="emit('paste', null)">Вставить</button></div></div>
+      <div class="ef ghost" :class="{ hot }" :style="{ height: ghostH + 'px' }" :title="readonly ? '' : 'Сюда встанет Exercise — тяните с панели внизу или вставьте скопированный (Ctrl+V)'" @pointerdown.stop="readonly || emit('add')" />
     </div>
     <button v-if="canPaste && steps.length && !readonly && !free" class="paste" :style="{ left: cx(order.length) - GAP / 2 + 'px', top: (up ? y - 60 : y + 26) + 'px' }" :disabled="full" title="Вставить скопированный экран в конец ветки" @pointerdown.stop @click="emit('paste', steps.at(-1)?.id ?? null)">Вставить</button>
     <!-- «+» на ветке убрали (07.11): экраны добавляют перетаскиванием из «Интерактива» или «+ Экран» в пустом уроке -->
@@ -393,7 +421,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 
     <!-- Итог урока -->
     <div v-if="!free && !cut" :ref="watchFrame" class="frame" :class="{ upb: up }" :data-id="'fin-' + item.id" :style="{ left: cx(finI) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px', '--c': FINAL.c }">
-     <span class="stem" /><span class="node fin-n" :class="{ done: total && run.at >= total, open: finOpen }" :title="finName + (finOpen ? ' — нажмите, чтобы скрыть' : ' — нажмите, чтобы показать')" @pointerdown.stop @click.stop="toggleFin"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span>
+     <span v-if="finOpen" class="stem" /><span class="node fin-n" :class="{ done: total && run.at >= total, open: finOpen }" :title="finName + (finOpen ? ' — нажмите, чтобы скрыть' : ' — нажмите, чтобы показать')" @pointerdown.stop @click.stop="toggleFin"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span>
     <template v-if="finOpen">
     <div class="flab fix finl"><svg class="grip ph" viewBox="0 0 24 24" /><span class="tm ph">≈ 2 мин</span><div class="fbtn ph"><button v-for="n in (readonly ? 3 : 6)" :key="n" class="ib" tabindex="-1" /></div><span class="flt"><span class="kc"><svg viewBox="0 0 24 24" v-html="FINAL.ic" /></span><b>{{ finName }} · всегда в конце</b></span></div>
     <div :ref="fitCard" class="card fin" :class="{ on: sel === 'final', now: total && run.at >= total }" @pointerdown.stop="emit('select', 'final')" @wheel="ownWheel">
@@ -431,7 +459,8 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .line.glow line { stroke: #cfe8ff } .line.glow.hot line { stroke: #7cc4ff; filter: drop-shadow(0 0 6px rgba(13, 153, 255, .55)) } .line.glow line.done { stroke: #1fbe78 }
 .node.done { background: #1fbe78; box-shadow: 0 0 0 4px #f5f5f5, 0 0 0 6px #9be6c4 }
 /* текущий экран на ветке — без пульсации (07.11): в редакторе «дышит» только текущий урок на рельсе */
-.card.now { box-shadow: 0 0 0 calc(2px / var(--sc)) #1fbe78, 0 calc(8px / var(--sc)) calc(24px / var(--sc)) rgba(31, 190, 120, .18) }
+/* 07.12.2026: зелёную рамку «текущий экран» с карточки убрали — первый экран ветки из-за неё выглядел крупнее остальных; текущий и так подсвечен плиткой (.rmi.now) */
+.card.now { box-shadow: 0 calc(2px / var(--sc)) calc(12px / var(--sc)) rgba(0, 0, 0, .06) }
 .card.editing { border-color: #8cc8ff; box-shadow: 0 0 0 calc(1px / var(--sc)) #8cc8ff, 0 calc(2px / var(--sc)) calc(12px / var(--sc)) rgba(0, 0, 0, .06) }          /* правка — сплошная голубая рамка (пунктир раздражал, 17.11.2026) */
 /* 04.12.2026: все экраны на ветке — одной высоты (SCR_MIN_H), длинное задание прокручивается внутри (.body), подвал с «Продолжить» прижат к низу; правка (.editing) по-прежнему растёт по содержимому */
 .card:not(.editing) { height: var(--mh) }
@@ -440,7 +469,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .card:not(.editing) > :deep(.lp.embedded > .top), .card:not(.editing) > :deep(.lp.embedded > .bkh), .card:not(.editing) > :deep(.lp.embedded > .foot) { flex: none }
 .card.fixh { min-height: 0 } .card.fixh.editing { overflow: visible }      /* JSON и правка — высотой с живой экран (fixH), лишнее — прокруткой внутри */
 .ib.pen:hover, .ib.pen.on { background: var(--blue-l); color: var(--blue-d) }
-.stem { position: absolute; left: 50%; top: -40px; width: 4px; height: 54px;      /* от самой линии ветки (на ней теперь навыки плитки, а не кружок) */ margin-left: -2px; background: #d9d9d9; border-radius: 2px }
+.stem { position: absolute; left: 50%; top: -40px; width: 4px; height: 54px;      /* от самой линии ветки (на ней теперь навыки плитки, а не кружок) */ margin-left: -2px; background: #e0e0e0; border-radius: 2px }
 .node { position: absolute; left: 50%; top: -54px; width: 34px; height: 34px; margin-left: -17px; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 14px; font-weight: 900; box-shadow: 0 0 0 4px #f5f5f5, 0 0 0 6px color-mix(in srgb, var(--c) 45%, transparent); cursor: grab; touch-action: none; user-select: none; z-index: 2 }
 .node:hover { transform: scale(1.08) } .frame.lift .node { cursor: grabbing; transform: scale(1.12) }
 /* плитка — точь-в-точь как в меню «Exercise» (CourseEditor .tray.inter .mi): без своей подложки; низ (ряд навыков) — по центру линии: линия на 40px выше рамки, ряд 16px */
@@ -452,7 +481,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .rmi small b { overflow: hidden; font-size: 12.5px; font-weight: 800; color: #2c2c2c; text-overflow: ellipsis; white-space: nowrap }
 .rmi small span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2 }
 .rskl { display: flex; gap: 3px; justify-content: center; align-items: center; height: 16px; margin-top: 3px } .rdot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px #f5f5f5 }
-.frame.tdrag .rmi { z-index: 5; cursor: grabbing } .frame.tdrag .rmi { box-shadow: 0 10px 22px rgba(0, 0, 0, .18) } .frame.tdrag > :not(.rmi) { opacity: .45; transition: opacity .15s } .rchip { padding: 1px 7px; border-radius: 8px; font-size: 10px; font-style: normal; font-weight: 900; color: #fff }
+.frame.tdrag .rmi { z-index: 5; cursor: grabbing } .frame.tdrag .rmi { box-shadow: 0 10px 22px rgba(0, 0, 0, .18) } .frame.tdrag > :not(.rmi) { opacity: .45; transition: opacity .15s } .frame.tdrag.tgone > :not(.rmi) { opacity: 0 }          /* целимся в ветку — старое место схлопнулось, остаётся одно место: призрак */ .rchip { padding: 1px 7px; border-radius: 8px; font-size: 10px; font-style: normal; font-weight: 900; color: #fff }
 .rchip.L { background: #1cb0f6 } .rchip.R { background: #a560e8 } .rchip.W { background: #ff9600 } .rchip.S { background: #58cc02 }
 .rnum { position: absolute; top: -8px; left: -8px; z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; font-style: normal; font-weight: 900; box-shadow: 0 0 0 3px #f5f5f5 }
 .rmi.done { border-color: #1fbe78; box-shadow: 0 0 0 1px #1fbe78 } .rmi.done .rnum { background: #1fbe78 } .rmi.now { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent) }
@@ -494,7 +523,8 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .ib.js.on { background: var(--blue-l); color: var(--blue-d) }
 /* JSON экрана в карточке: светлый (по умолчанию) или тёмный код; текст можно выделять */
 /* правка JSON — то же окно кода, но поле */
-.empty-f .stem { top: -26px } .ef { display: grid; justify-items: center; gap: 4px; margin-top: 14px; padding: 18px; border: 2px dashed #d6d6d6; border-radius: 18px; background: rgba(255, 255, 255, .7); text-align: center }
+.empty-f .stem { height: 102px } .empty-f .ef.ghost { margin-top: 62px }          /* 62 = 14 + подпись 48: призрак — ровно напротив карточки; ножка от линии до него */
+.frame:not(.free) .flab { height: 48px; box-sizing: border-box } .ef { display: grid; justify-items: center; gap: 4px; margin-top: 14px; padding: 18px; border: 2px dashed #d6d6d6; border-radius: 18px; background: rgba(255, 255, 255, .7); text-align: center }
 .ef b { font-size: 14px; font-weight: 800; color: var(--hint) }
 .ckalg { position: absolute; z-index: 3; width: 340px; box-sizing: border-box; padding: 12px 14px; border-radius: 4px; background: #fff3b0; box-shadow: 0 4px 14px rgba(0, 0, 0, .12); text-align: left; max-height: 620px; overflow: auto }          /* как стикер */
 .ckalg.upb { transform: translateY(-100%) } .ckalg.shut { width: 240px }
@@ -507,7 +537,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .xpill svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round } .xpill small { font-size: 13px; font-weight: 800 }
 .xn { position: absolute; top: 6px; left: 16px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--border); color: var(--hint); font-size: 11px; font-style: normal; font-weight: 900 }
 .ef.hot { border-color: #0d99ff; background: rgba(13, 153, 255, .06) } .ef.hot .xpill { background: #e5f4ff; color: #0d99ff !important; opacity: 1; box-shadow: 0 0 0 2.5px #0d99ff, 0 0 0 9px rgba(13, 153, 255, .2), 0 0 0 16px rgba(13, 153, 255, .08) } .ef.hot .xn { background: #0d99ff; color: #fff }
- .ef { transition: border-color .15s, background .15s } .ef { gap: 10px } .ef span { font-size: 12px; font-weight: 600; color: var(--hint) } .eb { display: flex; gap: 6px; margin-top: 6px }
+ .ef.ghost { display: block; padding: 0; box-sizing: border-box; cursor: pointer } .ef { transition: border-color .15s, background .15s } .ef { gap: 10px } .ef span { font-size: 12px; font-weight: 600; color: var(--hint) } .eb { display: flex; gap: 6px; margin-top: 6px }
 .paste { position: absolute; z-index: 3; transform: translateX(-50%); padding: 5px 10px; border: 1px solid var(--blue); border-radius: 14px; background: var(--card); color: var(--blue-d); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap }
 .paste:hover:not(:disabled) { background: var(--blue-l) }
 .ib.rs:hover { background: var(--blue-l); color: var(--blue-d) }
