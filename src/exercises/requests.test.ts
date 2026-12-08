@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { requests } from './requests'
 import { overlay } from '../utils/overlay'
-import { kpFields, kpCfg } from './kp/defaults'
+import { kpFields } from './kp/defaults'
 import { talkFields } from './talk/defaults'
 import { presetFromJson } from './presetJson'
 
@@ -17,23 +17,12 @@ describe('Свои поля запроса (request) поверх собранн
 })
 
 describe('«Запрос в API»: объекты, как уходят по сети', () => {
-  it('мост: тело для сервера и текст в чат; request на мост не действует', () => {
-    const r = requests({ kind: 'kp', text: 'Kiedy?', ideal: '**6** grudnia' })
-    expect(body(r[0])).toMatchObject({ question: 'Kiedy?', reference: '6 grudnia', answer: '‹ответ ученика›' })
-    expect(body(r[1]).text).toContain('Kiedy?'); expect(body(r[1]).id).toBe('k1a2b3')
-    expect(r.some((x) => x.own === 'dictation')).toBe(true)          // «Надиктовать» — своя модель расшифровки
-  })
-  it('Gemini API: тело generateContent с промптом экрана; request.check — поверх', () => {
-    const r = requests({ kind: 'kp', engine: 'api', text: 'Q', ideal: 'A', model: 'gemini-3.5-flash', request: { check: { generationConfig: { topP: 0.9, thinkingConfig: null }, safetySettings: [] } } })
-    const c = r.find((x) => x.own === 'check')!
-    expect(c.via).toContain('gemini-3.5-flash:generateContent')
-    const b = body(c)
-    expect(b.systemInstruction.parts[0].text).toContain(kpCfg({ engine: 'api' }).prompt.slice(0, 30))
-    expect(b.contents[0].parts[0].text).toContain('Q')
-    expect(b.generationConfig).toMatchObject({ responseMimeType: 'application/json', topP: 0.9 })
-    expect(b.generationConfig.thinkingConfig).toBeUndefined(); expect(b.generationConfig.responseSchema).toBeDefined()
-    expect(b.safetySettings).toEqual([])
-    expect(r.some((x) => x.own === 'discuss')).toBe(true)
+  it('«Ответ по смыслу»: Live-стенографист с функцией heard и вторая расшифровка; request.ballLive — поверх', () => {
+    const r = requests({ kind: 'kp', text: 'Kiedy?', ideal: '**6** grudnia', request: { ballLive: { generationConfig: { maxOutputTokens: 77 } } } })
+    const live = r.find((x) => x.own === 'ballLive')!, setup = body(live).setup
+    expect(JSON.stringify(setup)).toContain('Kiedy?'); expect(JSON.stringify(setup)).toContain('heard'); expect(JSON.stringify(setup)).not.toContain('**')
+    expect(setup.generationConfig.maxOutputTokens).toBe(77)
+    expect(r.some((x) => x.to.startsWith('Transcribe Live'))).toBe(true)
   })
   it('разговор в рации: setup Live без пауз модели, свои поля, оценка речи со звуком', () => {
     const r = requests({ kind: 'talk', ptt: true, lang: 'es-ES', voice: 'Puck', request: { live: { generationConfig: { maxOutputTokens: 200 } }, eval: { model: null } } })
@@ -48,7 +37,7 @@ describe('«Запрос в API»: объекты, как уходят по се
 
 describe('request сохраняется из JSON', () => {
   it('у экрана и в курсе — объект; пустой — не своё', () => {
-    expect(kpFields({ request: { check: { generationConfig: { topP: 1 } } } }).request).toEqual({ check: { generationConfig: { topP: 1 } } })
+    expect(kpFields({ request: { ballLive: { generationConfig: { topP: 1 } } } }).request).toEqual({ ballLive: { generationConfig: { topP: 1 } } })
     expect(kpFields({ request: {} }).request).toBeUndefined()
     expect(talkFields({ request: { live: { x: 1 } } }).request).toEqual({ live: { x: 1 } })
     expect(presetFromJson('talk', JSON.stringify({ request: { eval: { y: 2 } } })).fields).toEqual({ request: { eval: { y: 2 } } })

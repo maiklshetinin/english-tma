@@ -1,30 +1,14 @@
-// @ts-nocheck — тест с поддельным fetch
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-vi.mock('../firebase', () => ({ apiRequest: async () => ({ ok: true, json: async () => ({ score: 50, missed: ['x'], feedback: 'мост', site: 'ChatGPT' }) }) }))
-import { checkDirect, checkSmart, setPick } from './kpcheck'
-import { ai } from './gemini'
+import { describe, it, expect } from 'vitest'
+import { checkName, limitOf, checkModels } from './kpcheck'
 
-const resp = (status, body) => ({ ok: status < 300, status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) })
-const gen = (o) => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] })
-const q = { question: 'Kiedy?', reference: '==6 grudnia==', answer: 'szóstego grudnia', pass: 60 }
-
-describe('«Ответ по смыслу · Gemini API»', () => {
-  beforeEach(() => { localStorage.clear(); ai.keys = [{ key: 'AAAAAAAAAAAAAAAA1111', ok: null, until: 0, n: 0 }, { key: 'BBBBBBBBBBBBBBBB2222', ok: null, until: 0, n: 0 }] })
-  it('JSON по схеме → оценка; эталон без разметки; квота на первом ключе — второй', async () => {
-    setPick('gemini-3.5-flash-lite')
-    const calls = []
-    const fetcher = async (url, o) => { calls.push({ url, o }); return calls.length === 1 ? resp(429, { error: { message: 'Quota exceeded. Please retry in 30s.' } }) : resp(200, gen({ score: 82, missed_points: ['кто такой Mikołaj'], feedback: 'Хорошо' })) }
-    const r = await checkDirect(q, { fetcher })
-    expect(r).toMatchObject({ score: 82, ok: true, missed: ['кто такой Mikołaj'], api: true, model: 'gemini-3.5-flash-lite' })
-    expect(calls[0].url).toContain('gemini-3.5-flash-lite:generateContent')
-    const b = JSON.parse(calls[1].o.body)
-    expect(b.generationConfig.responseMimeType).toBe('application/json')
-    expect(b.contents[0].parts[0].text).toContain('6 grudnia'); expect(b.contents[0].parts[0].text).not.toContain('==')
-    expect(calls[1].o.headers['x-goog-api-key']).toBe('BBBBBBBBBBBBBBBB2222')
+describe('модели Gemini для «Теста речи»', () => {
+  it('подписи и лимиты', () => {
+    expect(checkName('gemini-3.5-flash-lite')).toBe('Gemini 3.5 Flash Lite'); expect(limitOf('gemini-3.5-flash-lite')).toBe('500 в сутки'); expect(limitOf('gemini-3.5-flash')).toBe('20 в сутки')
   })
-  it('нет ключей — проверка уходит в мост с пометкой', async () => {
-    ai.keys = []
-    const r = await checkSmart(q)
-    expect(r.site).toBe('ChatGPT'); expect(r.note).toMatch(/нет ключей.*мост/)
+  it('список: Flash Lite сверху, без tts/live; кэш на сутки', async () => {
+    localStorage.clear(); let n = 0
+    const fetcher: any = async () => { n++; return { ok: true, text: async () => JSON.stringify({ models: ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-live', 'gemini-3.5-pro'].map((name) => ({ name: 'models/' + name, supportedGenerationMethods: ['generateContent'] })) }) } }
+    expect(await checkModels('k', fetcher)).toEqual(['gemini-3.5-flash-lite', 'gemini-3.5-flash'])
+    await checkModels('k', fetcher); expect(n).toBe(1)
   })
 })

@@ -3,17 +3,6 @@
   "title": "Ответ по смыслу",
   "head": "Ответьте устно на вопрос",
   "templates": [
-    "kp",
-    "kpfile",
-    "kpapi",
-    "kpball",
-    "kpballive",
-    "kpballive2",
-    "kpballfix",
-    "kpblurtext",
-    "kpblurtext2",
-    "kpblurtext3",
-    "kpblurtext4",
     "kpblurtext5"
   ],
   "fields": {
@@ -27,11 +16,7 @@
     },
     "ideal": {
       "type": "text",
-      "label": "Эталон ответа — с ним Gemini сверяет ответ ученика"
-    },
-    "prompt": {
-      "type": "text",
-      "label": "Промпт проверки: мост — в чат, Gemini API — systemInstruction; пусто — общий (SYSTEM)"
+      "label": "Эталон ответа — лежит под размытием, слова проявляются, когда ученик их сказал"
     },
     "pass": {
       "type": "number",
@@ -45,160 +30,24 @@
       "default": "подготовка к собеседованию на Карту поляка",
       "label": "Тема — в промптах меткой {topic}; {lang} — язык словами (польский…), {langHow} — по-польски…"
     },
-    "dicModel": {
-      "type": "text",
-      "default": "auto",
-      "label": "«Надиктовать с Gemini» (потоком): чем распознавать — auto (свежая …transcribe-live), модель Live API (gemini-3.8-live…) или browser"
-    },
-    "model": {
-      "type": "text",
-      "default": "auto",
-      "label": "· Gemini API: модель проверки (auto — свежая Flash Lite, live — голосом)"
-    },
-    "format": {
-      "type": "text",
-      "label": "Как ответить: мост — в конце сообщения в чат, обязательно {id}; Gemini API — дописывается к промпту. У каждой формы своё умолчание"
-    },
-    "message": {
-      "type": "text",
-      "label": "Сообщение с вопросом: шаблон с {question} {reference} {answer}. У моста и у Gemini API — свои умолчания"
-    },
-    "temperature": {
-      "type": "number",
-      "default": null,
-      "min": 0,
-      "max": 2,
-      "label": "· Gemini API: температура (null — как у модели)"
-    },
-    "thinking": {
-      "type": "bool",
-      "default": false,
-      "label": "· Gemini API: размышления модели (false — выключены, быстрее)"
-    },
-    "livePrompt": {
-      "type": "text",
-      "label": "· проверка голосом (model: live): как вести себя после оценки — дописывается к промпту"
-    },
-    "liveAsk": {
-      "type": "text",
-      "label": "· проверка голосом: просьба оценить — после сообщения"
-    },
-    "liveMore": {
-      "type": "text",
-      "label": "· проверка голосом: «Подробнее — разбор голосом»"
-    },
-    "liveTool": {
-      "type": "text",
-      "label": "· проверка голосом: описание функции оценки submit_grade (его читает модель)"
-    },
-    "liveModel": {
-      "type": "text",
-      "default": "auto",
-      "label": "· проверка голосом и разбор: Live-модель (auto — самая свежая)"
-    },
-    "voice": {
-      "type": "text",
-      "default": "Kore",
-      "label": "· проверка голосом и разбор: голос Gemini"
-    },
-    "discussPrompt": {
-      "type": "text",
-      "label": "· «Обсудить ответ голосом»: роль — шаблон с {question} {reference} {answer} {score} {missed}"
-    },
-    "discussOpener": {
-      "type": "text",
-      "label": "· «Обсудить ответ голосом»: первая реплика"
-    },
-    "discussNone": {
-      "type": "text",
-      "label": "· «Обсудить ответ голосом»: {missed}, когда ничего не упущено"
-    },
-    "dic": {
-      "type": "select",
-      "options": [
-        "file"
-      ],
-      "label": "Диктовка целой записью (шаблон «· целым аудио», тест): после «Стоп» вся запись — в Gemini одним файлом"
-    },
-    "sttPrompt": {
-      "type": "text",
-      "label": "· целым аудио (dic: file): промпт расшифровки, {lang} — язык словами"
-    },
-    "sttAsk": {
-      "type": "text",
-      "label": "· целым аудио: просьба к модели рядом с записью"
-    },
     "ballPrompt": {
       "type": "text",
-      "label": "· шар Live: системная инструкция Live-сессии — {question}, {reference}, {topic}, {lang}; модель только присылает засчитанные куски эталона, процент считает приложение"
+      "label": "Системная инструкция Live-стенографиста — {question}, {reference}, {topic}, {lang}, {langHow}; модель только присылает запись услышанного (heard), процент считает приложение"
     },
     "ballTool": {
       "type": "text",
-      "label": "· шар Live: описание функции cover (что модель читает о ней)"
+      "label": "Описание функции heard (что модель читает о ней)"
     },
     "request": {
       "type": "object",
       "default": {},
-      "label": "Свои поля запросов в API — накладываются поверх собранного (вложенное сливается, null — убрать поле). Ключи: check — проверка Gemini API, liveCheck — проверка голосом, discuss — разбор голосом, dictation — «Надиктовать» потоком, stt — расшифровка записи целиком, ballLive — Live-сессия шара. Итог — вкладка «Запрос в API»"
-    },
-    "ballFix": {
-      "type": "bool",
-      "label": "Разбор ошибок: cover присылает ещё fix — фраза ученика исправленная (шар Live)"
-    },
-    "ballText": {
-      "type": "bool",
-      "label": "Без шара: эталон текстом под размытием, засчитываются только сказанные слова; без речи — отсекается (шар Live)"
-    },
-    "ballSess": {
-      "type": "bool",
-      "label": "Сессия на реплику: нажали микрофон — Live-сессия открылась, ответила — закрылась (текст под блюром)"
-    },
-    "ballFlow": {
-      "type": "bool",
-      "label": "Поток: микрофон включается один раз, Live засчитывает по паузам (текст под блюром)"
-    },
-    "ballStt": {
-      "type": "bool",
-      "label": "Вторая расшифровка: рядом с Live работает Transcribe Live на том же звуке; у Live кириллица, у него польский — берётся он, в облачке видны обе и откуда зачтено (шар Live, поток)"
+      "label": "Свои поля запросов в API — накладываются поверх собранного (вложенное сливается, null — убрать поле). Ключ: ballLive — Live-сессия. Итог — вкладка «Запрос в API»"
     }
   },
   "check": "button",
-  "next": "ответ надиктовывают в поле; «Проверить» — Gemini сверяет с эталоном по смыслу: процент, «Не прозвучало», отзыв; от 60 % — верно, меньше — вопрос один раз вернётся в конце урока",
+  "next": "ученик отвечает голосом, слова эталона под размытием проявляются по мере речи; «Готово» — итог: процент, «Не прозвучало»; от 60 % — верно, меньше — вопрос один раз вернётся в конце урока",
   "words": [],
   "skills": {
-    "kp": [
-      "S"
-    ],
-    "kpapi": [
-      "S"
-    ],
-    "kpfile": [
-      "S"
-    ],
-    "kpball": [
-      "S"
-    ],
-    "kpballive": [
-      "S"
-    ],
-    "kpballive2": [
-      "S"
-    ],
-    "kpballfix": [
-      "S"
-    ],
-    "kpblurtext": [
-      "S"
-    ],
-    "kpblurtext2": [
-      "S"
-    ],
-    "kpblurtext3": [
-      "S"
-    ],
-    "kpblurtext4": [
-      "S"
-    ],
     "kpblurtext5": [
       "S"
     ]

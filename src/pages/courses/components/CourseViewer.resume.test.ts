@@ -7,7 +7,7 @@ import CourseViewer from './CourseViewer.vue'
 import LessonPlayer from '../../../components/LessonPlayer.vue'
 
 // «С места»: ответил на упражнение, не нажал «Продолжить», вышел «К курсу» — под уроком «Остановились: упражнение 2 из 3», позиция переживает перезагрузку
-vi.mock('../../../utils/ai', async (orig) => ({ ...(await orig() as any), checkAnswer: async () => ({ ok: true, score: 80, feedback: 'ok', missed: [] }), checkSmart: async () => ({ ok: true, score: 80, feedback: 'ok', missed: [] }) }))
+import { netOf } from '../../../exercises/kp/session'          // итог «Ответа по смыслу» уже посчитан по ходу речи — кладём его, как это делает KpText
 ;(Element.prototype as any).scrollIntoView ??= () => {}
 const kp = (i: number) => ({ id: 'k' + i, kind: 'kp', text: 'Pytanie ' + i, ideal: 'Odpowiedz ' + i, n: i + 1 })
 const course = { id: 'c1', title: 'C', items: [{ id: 'u1', type: 'unit', title: 'U' }, { id: 'L1', type: 'lesson', title: 'Урок A', steps: [kp(0), kp(1), kp(2)] }, { id: 'L2', type: 'lesson', title: 'Урок B', steps: [kp(3)] }] }
@@ -20,7 +20,7 @@ describe('CourseViewer: «С места»', () => {
     const vm: any = w.vm, L1 = vm.units[0].tasks[0]
     vm.go(L1); await flushPromises(); await nextTick()
     const lp = w.findComponent(LessonPlayer), pv: any = lp.vm
-    pv.st.text = 'Odpowiedz 0'; await nextTick()
+    pv.st.text = 'Odpowiedz 0'; netOf('k0').res = { pct: 80, missed: [], total: 5, ok: 4, note: '' }; await nextTick()
     await pv.checkAny(); await flushPromises(); await new Promise((r) => setTimeout(r, 30))
     lp.vm.$emit('close'); await flushPromises(); await nextTick()
     expect(vm.resumeOf(L1, vm.units[0])).toMatchObject({ at: 1, n: 3 })

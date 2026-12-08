@@ -15,13 +15,10 @@ import { keyOf } from '../pages/review/utils'
 import { exOf } from '../exercises'
 import { defOf } from '../exercises/defs'          // перенесённые упражнения: как открыть, проверить, что ответил (exercises/<тип>/def.ts → play)
 import { providePlay, useEdit } from '../exercises/ctx'
-import { checkAnswer } from '../utils/ai'
 import { durExact } from '../utils/runlog'
 import { lg } from '../composables/useLessonGraphs'
-import { checkSmart, getPick } from '../utils/kpcheck'
-import { checkLive } from '../utils/kplive'
-import { ballNet, ballLiveOf } from '../utils/kpball'
-import { kpCfg, kpApi } from '../exercises/kp/defaults'
+import { kpNet, liveOf } from '../exercises/kp/session'
+import { kpCfg } from '../exercises/kp/defaults'
 import { mfFields, mfCheck } from '../exercises/mf/data'
 import { orderParts, gapParts, gapOk, gapList, BOOK, twCheck, speechMatch, isAuto } from '../utils/lesson'
 
@@ -287,7 +284,7 @@ const needCheck = computed(() => !st.done && ((step.value?.kind === 'gap' && !st
 // ---- книжные (экспериментальные): «Найди лишнее» и «Распредели по колонкам» ----
 const sortLeft = computed(() => (step.value?.kind !== 'sort' ? 0 : step.value.tw ? st.tw.flat().filter(v => !v.trim()).length : st.order.filter(k => st.place[k] == null).length))
 // «Заполни таблицу» (Настя, 18.11.2026): банк слов, образцы зачёркнуты; ученик вписывает форму в колонку — порядок в колонке не важен
-const chatKp = computed(() => step.value?.kind === 'kp' && step.value.dic !== 'file')          // строка ввода как в чате — в подвале экрана
+const chatKp = computed(() => step.value?.kind === 'kp')          // строка ввода как в чате — в подвале экрана
 const canCheck = computed(() => { const k = step.value?.kind, pc = defOf(k)?.play?.canCheck; return k === 'mf' ? mfFields(step.value).length > 0 && mfFields(step.value).every(f => (st.mf[f.k] ?? '').trim()) : k === 'kp' ? !!st.text.trim() && !st.busy : pc ? pc(step.value, st) : k === 'sort' ? (step.value.tw ? st.tw.flat().length > 0 : (step.value.items?.length ?? 0) > 0) && sortLeft.value === 0 : typedAll.value })
 function sortPick(k) { if (!st.done) st.sel = st.sel === k ? null : k }
 function sortPut(c) { if (st.done || st.sel == null) return; st.place = { ...st.place, [st.sel]: c }; st.sel = null; hapticTick?.() }
@@ -303,29 +300,17 @@ function checkAny() {
   if (s.kind === 'sort') return verdict((s.items ?? []).every((_, k) => sortOkAt(k)))
   check()
 }
-// «Ответ по смыслу»: чат через мост сверяет ответ с эталоном (utils/ai.js); от 60 % — верно. Не ответил (мост не в сети, чат молчит) — экран
-// закрывается без оценки: эталон открыт, в Review и в ошибки урока ничего не идёт
+// «Ответ по смыслу» (exercises/kp): итог уже посчитан по ходу речи (KpText → kpNet[id].res) — ни моста, ни второй модели; «Готово» ждёт хвост последней реплики
+// Live и подводит итог: от порога зачёта — верно. Не вышло (нет сессии, ошибка) — экран закрывается без оценки: эталон открыт, в ошибки урока ничего не идёт
 async function aiCheck() {
   const s = step.value; st.busy = true
   try {
-    if (s.ballLive) {          // «шар Live» (25.11.2026): оценку уже посчитал шар по ответам Live — ни моста, ни второй модели; ждём хвост последней реплики
-      const lv = ballLiveOf(s.id), sleep = (ms) => new Promise((res) => setTimeout(res, ms))
-      let waited = false
-      const busyNow = () => (lv && 'pending' in lv ? lv.pending : lv?.hearing || ballNet[s.id]?.cover?.st === 'busy')          // pending — v3: ждём только ответ на последнюю реплику
-      for (let i = 0; i < 80 && busyNow(); i++) { waited = true; await sleep(150) }
-      if (waited && !(lv && 'pending' in lv)) await sleep(1200)
-      if (step.value !== s) return
-      const b = ballNet[s.id]?.res ?? { pct: 0, missed: [], total: 0, ok: 0 }, need = s.pass ?? 60
-      st.ai = { score: b.pct, ok: b.pct >= need, missed: b.missed, feedback: b.note || (b.total ? `Засчитано блоков: ${b.ok} из ${b.total}` : 'Live ещё ничего не засчитал'), site: 'Gemini Live', live: true, model: ballNet[s.id]?.model || '' }
-      return verdict(st.ai.ok)
-    }
-    const q = { question: s.text ?? '', reference: s.ideal ?? '', answer: st.text, prompt: s.prompt, pass: s.pass, cfg: kpCfg(s), chat: kpApi(s) ? kpCfg({ prompt: s.prompt, lang: s.lang }) : kpCfg(s) }          // chat — что уходит в чат через мост (у «Gemini API» мост — запасной)          // cfg — все настройки моделей проверки (JSON экрана, exercises/kp/defaults.ts)
-    const isApi = s.engine === 'api' || s.engine === 'live'          // 'live' — убранный «Live (голос)» (20.11.2026): как Gemini API
-    const viaLive = isApi && (getPick() || s.model) === 'live'          // «Live · голосом» (20.11.2026): не вышло — Flash Lite, потом мост
-    const r = viaLive ? await checkLive(q, s.id).catch((e) => checkSmart(q, { model: '' }).then((x) => ({ ...x, note: `Live: ${e.message} — ${x.note ? x.note : 'проверила текстовая модель'}` })))
-      : isApi ? await checkSmart(q, { model: s.model }) : await checkAnswer(q)          // «· Gemini API» (20.11.2026, тест) — напрямую, мост — запасной          // свой промпт и порог экрана (JSON экрана) — если есть
+    const lv = liveOf(s.id), sleep = (ms) => new Promise((res) => setTimeout(res, ms))
+    for (let i = 0; i < 80 && (lv?.pending || lv?.hearing); i++) await sleep(150)          // pending — ждём только ответ на последнюю реплику
     if (step.value !== s) return
-    st.ai = r; verdict(r.ok)
+    const b = kpNet[s.id]?.res ?? { pct: 0, missed: [], total: 0, ok: 0 }, need = kpCfg(s).pass
+    st.ai = { score: b.pct, ok: b.pct >= need, missed: b.missed, feedback: b.note || 'Live ещё ничего не засчитал', site: 'Gemini Live', live: true, model: kpNet[s.id]?.model || '' }
+    verdict(st.ai.ok)
   } catch (e) {
     if (step.value !== s) return
     st.ai = { error: `Проверка недоступна (${e?.message || 'ошибка'}). Сравните ответ с эталоном.` }

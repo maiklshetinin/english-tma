@@ -2,12 +2,12 @@
 // сохранить — только отличия от умолчаний кода (их и хранит курс, server/courses.ts → presets). Свои поля экрана — вопрос, эталон и
 // исключения — остаются у экрана; «Применить ко всем экранам курса» убирает у экранов исключения по этим полям.
 import { same } from '../utils/overlay'
-import { kpShown, kpDefaults, kpApi } from './kp/defaults'
+import { kpShown, kpDefaults } from './kp/defaults'
 import { talkCfg, talkDefaults } from './talk/defaults'
 import { splitKey, presetFor, type PresetTpl } from './presets'
 
 export const PRESET_FORM: Record<PresetTpl, Record<string, unknown>> = {
-  kp: { kind: 'kp' }, kpfile: { kind: 'kp', dic: 'file' }, kpapi: { kind: 'kp', engine: 'api' }, kpballive: { kind: 'kp', ball: true, ballLive: true }, kpballive2: { kind: 'kp', ball: true, ballLive: true, ballV2: true }, kpballfix: { kind: 'kp', ball: true, ballLive: true, ballV2: true, ballFix: true }, kpblurtext: { kind: 'kp', ball: true, ballLive: true, ballText: true }, kpblurtext2: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballSess: true }, kpblurtext3: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true }, kpblurtext4: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true, ballStt: true }, kpblurtext5: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true, ballStt: true, ballTr: true },          // шар Live — 25.11.2026
+  kpblurtext5: { kind: 'kp' },
   talk: { kind: 'talk' }, talkava: { kind: 'talk', avatar: true }, talkptt: { kind: 'talk', avatar: true, ptt: true }, talkptt2: { kind: 'talk', avatar: true, ptt: true, busuu: true },
   talkvn: { kind: 'talk', avatar: true, ptt: true, vn: true },
   talkexam: { kind: 'talk', avatar: true, ptt: true, exam: true },
@@ -37,8 +37,6 @@ export function presetFromJson(tpl: string, text: string): { fields?: Record<str
   try { raw = JSON.parse(text) } catch { return { error: 'Не JSON — проверьте кавычки, запятые и скобки' } }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'Нужен объект { … }' }
   const form = formOnly(tpl)
-  if (isKp(tpl) && !kpApi(form) && raw.format !== undefined && !(typeof raw.format === 'string' && raw.format.includes('{id}')))
-    return { error: 'В format моста нужна метка {id} — по ней мост находит ответ в чате' }
   const { pv: _pv, ...bare } = form as any
   const x: any = isKp(tpl) ? kpDefaults({ ...bare, ...raw }) : talkDefaults({ ...bare, ...raw })
   // пресет: отличия — от действующего базового (код + общие настройки типа), не от кода

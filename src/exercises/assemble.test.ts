@@ -1,23 +1,18 @@
 import { describe, it, expect } from 'vitest'
 import { assemble } from './assemble'
-import { SYSTEM, CHAT } from './kp/defaults'
+import { BALL } from './kp/defaults'
 
 describe('«Как собирается»: что уйдёт в чат и в модели', () => {
-  it('мост: одно сообщение — prompt + message + format, вопрос и эталон подставлены', () => {
+  it('«Ответ по смыслу»: роль стенографа с подставленными вопросом и эталоном, функция heard, порог', () => {
     const { parts, warn } = assemble({ kind: 'kp', text: 'Kiedy?', ideal: '==6 grudnia==' })
-    expect(parts).toHaveLength(1)
-    expect(parts[0].text.startsWith(SYSTEM)).toBe(true)
-    expect(parts[0].text).toContain('Вопрос: Kiedy?'); expect(parts[0].text).toContain('Эталон: 6 grudnia'); expect(parts[0].text).toContain('k1a2b3')
-    expect(warn).toEqual([])
-    expect(CHAT.format).toContain('{id}')
+    expect(parts.map((p) => p.to.split(':')[0].split(' ·')[0])).toEqual(['Live', 'Live', 'Язык и порог зачёта (не текст)'])
+    expect(parts[0].text.startsWith(BALL.ballPrompt.slice(0, 20))).toBe(true); expect(parts[1].text).toBe(BALL.ballTool)
+    expect(parts[2].text).toContain('зачёт от 60%'); expect(warn).toEqual([])
   })
-  it('Gemini API голосом: роль, сообщение, проверка голосом, разбор; стёртый {answer} — предупреждение', () => {
-    const { parts, warn } = assemble({ kind: 'kp', engine: 'api', model: 'live', text: 'Q', ideal: 'A', message: 'Pytanie: {question}' })
-    expect(parts.map((p) => p.to.split(' ·')[0])).toEqual(expect.arrayContaining(['Gemini API', 'Проверка голосом', '«Обсудить ответ голосом»']))
-    expect(warn.join(' ')).toMatch(/\{answer\}/)
+  it('без вопроса и эталона — предупреждения', () => {
+    expect(assemble({ kind: 'kp' }).warn.join(' ')).toMatch(/вопроса[\s\S]*эталона/)
   })
-  it('целым аудио и рация: свои части', () => {
-    expect(assemble({ kind: 'kp', dic: 'file', text: 'Q', ideal: 'A' }).parts.some((p) => p.to.startsWith('Расшифровка записи'))).toBe(true)
+  it('рация: своя часть', () => {
     const t = assemble({ kind: 'talk', ptt: true, lock: '', guard: '' })
     expect(t.parts.find((p) => p.to.startsWith('Рация'))!.text).toMatch(/не просим/)
   })

@@ -1,22 +1,21 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { setPresets } from './presets'
 import { presetJson, presetFromJson, presetKeys } from './presetJson'
-import { kpCfg, SYSTEM, CHAT } from './kp/defaults'
+import { kpCfg } from './kp/defaults'
 import { talkCfg } from './talk/defaults'
 import { stepJson, applyStepJson } from '../utils/lesson'
 
 afterEach(() => setPresets({}))
 describe('настройки упражнения курса («{ }» на плитке меню)', () => {
-  it('общий промпт курса — у всех экранов этого упражнения без своего; свой у экрана главнее; другая форма не задета', () => {
-    setPresets({ kpapi: { prompt: 'Общий', livePrompt: '' } })
-    expect(kpCfg({ engine: 'api' }).prompt).toBe('Общий'); expect(kpCfg({ engine: 'api' }).livePrompt).toBe('')
-    expect(kpCfg({ engine: 'api', prompt: 'Свой' }).prompt).toBe('Свой')
-    expect(kpCfg({}).prompt).toBe(SYSTEM)          // мост — свои настройки
+  it('общие настройки курса — у всех экранов без своих; свои у экрана главнее', () => {
+    setPresets({ kpblurtext5: { ballTool: 'Общий', pass: 70 } })
+    expect(kpCfg({}).ballTool).toBe('Общий'); expect(kpCfg({}).pass).toBe(70)
+    expect(kpCfg({ ballTool: 'Свой', pass: 80 })).toMatchObject({ ballTool: 'Свой', pass: 80 })
   })
   it('JSON экрана без изменений — экран не отрывается от общих; совпало с общим — не хранится', () => {
-    setPresets({ kp: { prompt: 'Общий' } })
+    setPresets({ kpblurtext5: { ballTool: 'Общий' } })
     const s: any = { id: 'a', kind: 'kp', text: 'Q', ideal: 'A' }
-    expect(applyStepJson(s, JSON.stringify({ ...stepJson(s), prompt: 'Общий' }))).toBe('')
+    expect(applyStepJson(s, JSON.stringify({ ...stepJson(s), ballTool: 'Общий' }))).toBe('')
     expect(s).toEqual({ id: 'a', kind: 'kp', text: 'Q', ideal: 'A' })
   })
   it('плитка: показывает действующее (код ← курс), сохраняет только отличия от кода; язык, замок и просьба — только из типа', () => {
@@ -24,11 +23,10 @@ describe('настройки упражнения курса («{ }» на пл�
     expect(presetJson('talkptt')).toMatchObject({ voice: 'Puck' })
     for (const k of ['lang', 'lock', 'guard']) expect(presetJson('talkptt')).not.toHaveProperty(k)          // 24.11.2026: язык зашит в тип
     expect(talkCfg({ ptt: true, avatar: true })).toMatchObject({ lang: 'pl-PL', guard: 'Odpowiadaj wyłącznie po polsku.' })
-    const j = { ...presetJson('kp'), prompt: 'Мой мост', message: CHAT.message }
-    expect(presetFromJson('kp', JSON.stringify(j)).fields).toEqual({ prompt: 'Мой мост' })
-    expect(presetFromJson('kp', JSON.stringify({ format: 'без метки' })).error).toMatch(/\{id\}/)
+    const j = { ...presetJson('kpblurtext5'), ballTool: 'Моя функция', pass: 60 }
+    expect(presetFromJson('kpblurtext5', JSON.stringify(j)).fields).toEqual({ ballTool: 'Моя функция' })
     expect(presetFromJson('talk', JSON.stringify({ lock: '', lang: 'en-US', voice: 'Puck' })).fields).toEqual({ voice: 'Puck' })
-    expect(presetKeys('kpfile')).toEqual(expect.arrayContaining(['sttPrompt', 'sttAsk']))
+    expect(presetKeys('kpblurtext5')).toEqual(expect.arrayContaining(['ballPrompt', 'ballTool']))
   })
   it('«рация» в Karta Polaka (pl) и её копия в «Как в Busuu» (en) — общие настройки курса у каждой свои', () => {
     setPresets({ talkptt: { voice: 'KP' }, talkptt2: { voice: 'BUSUU' } })

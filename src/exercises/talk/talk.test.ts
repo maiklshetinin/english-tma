@@ -77,14 +77,14 @@ describe('«Разговор с Gemini»: JSON экрана', () => {
     expect(talkFields({ lang: 'xx-XX', silenceMs: 50, temperature: 5, endSens: 'mid', voice: 'Kore', model: 'auto', prompt: DEF_PROMPT, lock: LOCK, opener: OPENER, noiseSuppression: 'yes' })).toEqual({})
   })
 
-  it('«Править → Применить» не теряет model у «Ответа по смыслу»; «Транскрипция» — только польский (pl-stt)', () => {
-    const r = stepsFromJson(JSON.stringify([{ kind: 'stt', text: 'Hola', lang: 'es-ES' }, { kind: 'kp', text: 'Q', ideal: 'A', model: 'gemini-2.5-flash' }]))!
-    expect(r.steps[0].lang).toBeUndefined(); expect(r.steps[1].model).toBe('gemini-2.5-flash')
+  it('«Транскрипция» — только польский (pl-stt)', () => {
+    const r = stepsFromJson(JSON.stringify([{ kind: 'stt', text: 'Hola', lang: 'es-ES' }, { kind: 'kp', text: 'Q', ideal: 'A' }]))!
+    expect(r.steps[0].lang).toBeUndefined(); expect(r.steps[1]).toMatchObject({ kind: 'kp', text: 'Q' })
   })
 
-  it('ID с языком — только у упражнений с ИИ: pl-kp, pl-talkexam-2, en-talkptt2; choice — без языка', () => {
-    expect(typeId('kp')).toBe('pl-kp'); expect(typeId('choice')).toBe('choice'); expect(tplFromType('en-choice')).toBeNull(); expect(typeId('es_talk')).toBe('es-talk'); expect(typeId('talkptt2')).toBe('en-talkptt2'); expect(typeId('en_talk')).toBe('en-talk'); expect(tplFromType('en-talk')).toBe('en_talk'); expect(tplFromType('en-talkptt2')).toBe('talkptt2'); expect(tplFromType('pl-talk')).toBe('talk')
-    expect(tplFromType('pl-kp')).toBe('kp'); expect(tplFromType('kp')).toBe('kp'); expect(tplFromType('en-kp')).toBeNull(); expect(tplFromType('es-talkptt')).toBe('es_talkptt')
+  it('ID с языком — только у упражнений с ИИ: pl-kpblurtext5, pl-talkexam-2, en-talkptt2; choice — без языка', () => {
+    expect(typeId('kpblurtext5')).toBe('pl-kpblurtext5'); expect(typeId('choice')).toBe('choice'); expect(tplFromType('en-choice')).toBeNull(); expect(typeId('es_talk')).toBe('es-talk'); expect(typeId('talkptt2')).toBe('en-talkptt2'); expect(typeId('en_talk')).toBe('en-talk'); expect(tplFromType('en-talk')).toBe('en_talk'); expect(tplFromType('en-talkptt2')).toBe('talkptt2'); expect(tplFromType('pl-talk')).toBe('talk')
+    expect(tplFromType('pl-kpblurtext5')).toBe('kpblurtext5'); expect(tplFromType('pl-kp')).toBeNull(); expect(tplFromType('en-kpblurtext5')).toBeNull(); expect(tplFromType('es-talkptt')).toBe('es_talkptt')
     const r: any = stepsFromJson(JSON.stringify([{ type: 'pl-talkexam-2', text: 'Q', ideal: 'A' }, { type: 'talkexam-3', text: 'Q' }]))!.steps
     expect(r[0]).toMatchObject({ kind: 'talk', exam: true, pv: 2 }); expect(r[1]).toMatchObject({ exam: true, pv: 3 })
   })

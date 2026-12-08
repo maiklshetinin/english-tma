@@ -2,9 +2,9 @@
 // справа видно, какие ключи есть, какие можно добавить и чего ждёт каждый; «Применить» не пройдёт с неизвестным ключом (опечатка,
 // переименовали), без обязательного (kind, вопрос) или с значением не того вида — раньше такое молча выбрасывалось, и экран ломался.
 // Источник — описания упражнений (src/exercises/<тип>/<тип>.json → fields) и те же правила, что у самого приложения:
-// у «Ответа по смыслу» и «Разговора» набор настроек зависит от формы (мост / Gemini API / целым аудио, рация…) — kpShown, talkCfg.
+// у «Ответа по смыслу» и «Разговора» набор настроек зависит от формы (у разговора — рация, аватар…) — kpCfg, talkCfg.
 import { EX } from './index'
-import { kpShown, kpCfg } from './kp/defaults'
+import { kpCfg } from './kp/defaults'
 import { talkCfg } from './talk/defaults'
 import { presetJson, PRESET_FORM } from './presetJson'
 import type { PresetTpl } from './presets'
@@ -34,14 +34,8 @@ const EXTRA: Record<string, SKey[]> = {
   kp: [
     { key: 'n', type: 'number', label: 'Номер вопроса, как в домашке' },
     { key: 'star', type: 'bool', label: 'Красная звезда — ответ знать обязательно' },
-    { key: 'look', type: 'select', options: ['lines', 'cards'], label: 'Вид: lines — линии, cards — подложки (нет — как в домашке)' },
-    { key: 'plain', type: 'bool', label: 'Эталон без выделений' },
     { key: 'autoplay', type: 'bool', label: 'Звук вопроса играет сам' },
     { key: 'audio', type: 'file', label: 'Звук вопроса (озвучка)' },
-    { key: 'engine', type: 'select', options: ['api'], label: 'Проверка напрямую через Gemini API (нет — через мост)' },
-    { key: 'ball', type: 'bool', label: 'Шар смысловых блоков над ответом (шаблон «Ответ по смыслу · шар», тест)' },
-    { key: 'ballLive', type: 'bool', label: 'Шар сверяет речь через Live-модель, без моста (шаблон «Ответ по смыслу · шар Live», тест)' },
-    { key: 'keys', type: 'list', label: 'Блоки шара: [{ "label": "wieniec adwentowy", "words": ["wieniec"] }] — нет: Gemini нарежет эталон сама' },
   ],
   talk: [{ key: 'busuu', type: 'bool', label: 'Рация «как в Busuu» — свои настройки курса' },
     { key: 'vn', type: 'bool', label: 'Рация · голосовые: реплики ученика — голосовыми, как в Telegram (без распознавания)' },
@@ -62,8 +56,7 @@ export function stepSchema(s: any): SKey[] {
   let keys = Object.keys(fields)
   let cur: Record<string, unknown> = {}
   if (kind === 'kp') {
-    const shown = kpShown(s); cur = kpCfg(s) as any
-    keys = keys.filter((k) => ['head', 'text', 'ideal', 'dic'].includes(k) || k in shown)          // настройки — только этой формы
+    cur = kpCfg(s) as any
   } else if (kind === 'talk') cur = talkCfg(s) as any
   const req = new Set(REQ[kind] ?? [])
   const out: SKey[] = [...COMMON]
