@@ -7,15 +7,15 @@
 // «Отменил ученик» — по его причине, без оплаты: урок остаётся в ячейке, ученик не входит в цену, его сумма — «потеряно».
 // В группе отмечается каждый ученик отдельно. Ученик видит у себя статус «Отменён вами».
 import { computed, ref, watch } from 'vue'
-import { isOnline } from '../utils/online'
-import { fmtSlot, hh, handle } from '../store/app'
-import Avatar from './Avatar.vue'
-import AvatarStack from './AvatarStack.vue'
-import AppIcon from './AppIcon.vue'
-import { useStudentsStore } from '../stores/students'
-import { priceAt } from '../utils/price'
-import { useGroups } from '../composables/useGroups'
-import StudentGrid from './StudentGrid.vue'
+import { isOnline } from '../../../utils/online'
+import { fmtSlot, hh, handle } from '../../../store/app'
+import Avatar from '../../../components/Avatar.vue'
+import AvatarStack from '../../../components/AvatarStack.vue'
+import AppIcon from '../../../components/AppIcon.vue'
+import { useStudentsStore } from '../../../stores/students'
+import { priceAt } from '../../../utils/price'
+import { useGroups } from '../../../composables/useGroups'
+import StudentGrid from '../../../components/StudentGrid.vue'
 const MAX_GROUP = 12                                              // как на сервере (server/schedule.ts)
 const studentStore = useStudentsStore()
 const props = defineProps({ lesson: Object, slot: Object })

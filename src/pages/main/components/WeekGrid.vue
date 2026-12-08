@@ -1,20 +1,20 @@
 <script setup>
 // Одна неделя: время × дни. Ячейка — цель для drop, урок — «чип» (аватарка ученика), который можно тащить дальше.
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { undo, redo, undoN, redoN, ctrlKey } from '../composables/useScheduleUndo'
-import { HOURS, DAYS, hh, slotKey, nowTick, nowIn, tz, setTz, tzShort, TIMEZONES, slotPast } from '../store/app'
-import { dnd, pressStart } from '../composables/useDnd'
-import { gridStyle, gridFrame, lessonStyle, pastShade } from '../utils/gridStyle'
-import TrialSticker from './TrialSticker.vue'
-import Avatar from './Avatar.vue'
-import { sumMoney, fmtMoney, lessonMoney } from '../utils/price'
-import { doneBurst, reducedMotion } from '../composables/useCelebrate'
+import { undo, redo, undoN, redoN, ctrlKey } from '../useScheduleUndo'
+import { HOURS, DAYS, hh, slotKey, nowTick, nowIn, tz, setTz, tzShort, TIMEZONES, slotPast } from '../../../store/app'
+import { dnd, pressStart } from '../../../composables/useDnd'
+import { gridStyle, gridFrame, lessonStyle, pastShade } from '../../../utils/gridStyle'
+import TrialSticker from '../../../components/TrialSticker.vue'
+import Avatar from '../../../components/Avatar.vue'
+import { sumMoney, fmtMoney, lessonMoney } from '../../../utils/price'
+import { doneBurst, reducedMotion } from '../useCelebrate'
 // На телефоне суммы дня короче: 2 200 → «2,2к», 950 → «950»
 const kShort = (n) => (n >= 1000 ? String(Math.round(n / 100) / 10).replace('.', ',') + 'к' : String(n || 0))
-import AvatarStack from './AvatarStack.vue'
-import { useStudentsStore } from '../stores/students'
-import { useScheduleStore, needsStatus } from '../stores/schedule'
-import { sortedByName } from '../utils/order'
+import AvatarStack from '../../../components/AvatarStack.vue'
+import { useStudentsStore } from '../../../stores/students'
+import { useScheduleStore, needsStatus } from '../../../stores/schedule'
+import { sortedByName } from '../../../utils/order'
 const studentStore = useStudentsStore()
 const scheduleStore = useScheduleStore()
 // freshTrial — id только что приклеенного стикера: он сразу открывается для текста

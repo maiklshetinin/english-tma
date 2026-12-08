@@ -2,14 +2,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { Lesson, Student } from '../../server/types'
+import type { Lesson, Student } from '../../../../server/types'
 
-vi.mock('../firebase', () => ({ isDemo: false, apiRequest: vi.fn(), apiFetch: vi.fn() }))
+vi.mock('../../../firebase', () => ({ isDemo: false, apiRequest: vi.fn(), apiFetch: vi.fn() }))
 
 import LessonSheet from './LessonSheet.vue'
-import { useStudentsStore } from '../stores/students'
-import { useScheduleStore } from '../stores/schedule'
-import { useGroupsStore } from '../stores/groups'
+import { useStudentsStore } from '../../../stores/students'
+import { useScheduleStore } from '../../../stores/schedule'
+import { useGroupsStore } from '../../../stores/groups'
 
 const D = '2026-10-27'
 const st = (id: string, name: string, price: number): Student => ({ id, name, level: 'A2', color: '#fff', username: '', streak: 0, coins: 0, status: 'active', tgId: null, photoUrl: '', price, priceHistory: [{ from: '', price }], payment: { status: 'paid', until: '2026-11-01', lessonsLeft: 3, packageSize: 8 } })
@@ -66,7 +66,7 @@ describe('урок с учеником, которого больше нет (у
 
   it('сетка: «пустой» урок виден серым «?», группа без первого ученика не пропадает', async () => {
     const { default: WeekGrid } = await import('./WeekGrid.vue')
-    const { useScheduleStore } = await import('../stores/schedule')
+    const { useScheduleStore } = await import('../../../stores/schedule')
     useScheduleStore().set([
       { id: 'o', date: D, hour: 11, studentIds: ['gone'] },
       { id: 'g', date: D, hour: 12, studentIds: ['gone', 'a', 'b'] },
@@ -82,7 +82,7 @@ describe('урок с учеником, которого больше нет (у
 
   it('сетка: одно нажатие выделяет урок, двойное — открывает; прошедший без статуса — с «?»', async () => {
     const { default: WeekGrid } = await import('./WeekGrid.vue')
-    const { useScheduleStore } = await import('../stores/schedule')
+    const { useScheduleStore } = await import('../../../stores/schedule')
     useScheduleStore().set([{ id: 'p', date: '2020-01-06', hour: 11, studentIds: ['a'] }, { id: 'd', date: '2020-01-06', hour: 12, studentIds: ['a'], done: true }])
     const w = mount(WeekGrid, { props: { dates: ['2020-01-06'] } })
     const chip = () => w.findAll('.chip')[0]

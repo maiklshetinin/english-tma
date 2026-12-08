@@ -4,11 +4,11 @@
 // И выбор «Деньги»: две плашки или одна в две строки (как привидение — плитками с превью).
 // Пока автоподстановка включена — на решётке синяя точка, чтобы не забыть.
 import { ref, onMounted, onUnmounted } from 'vue'
-import AppIcon from './AppIcon.vue'
+import AppIcon from '../../../components/AppIcon.vue'
 import GhostIcon from './GhostIcon.vue'
 import WeekMoney from './WeekMoney.vue'
 import WeekMoneyPair from './WeekMoneyPair.vue'
-import { gridFrame, setGridFrame, LESSON_STYLES, lessonStyle, setLessonStyle, pastShade, setPastShade, GHOST_ICONS, ghostIcon, setGhostIcon, MONEY_STYLES, moneyStyle, setMoneyStyle } from '../utils/gridStyle'
+import { gridFrame, setGridFrame, LESSON_STYLES, lessonStyle, setLessonStyle, pastShade, setPastShade, GHOST_ICONS, ghostIcon, setGhostIcon, MONEY_STYLES, moneyStyle, setMoneyStyle } from '../../../utils/gridStyle'
 defineProps({ auto: { type: Boolean, default: null }, autoTo: { type: String, default: '' },
   week: { type: Object, default: null }, month: { type: Object, default: null }, monthLabel: { type: String, default: 'месяц' } })      // деньги — чтобы в «Деньгах» показать настоящие плашки
 const emit = defineEmits(['auto'])

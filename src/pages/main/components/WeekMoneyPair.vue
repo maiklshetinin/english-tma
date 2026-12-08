@@ -5,8 +5,8 @@
 // Рубли отмен и проценты заработанного — в подсказке. Высота ровно 54px, как у двух плашек WeekMoney: переключение вида ничего не сдвигает.
 // Те же данные, что у WeekMoney: { real, plan, lost, offPct, off, all }. Отметили «проведён» — сумма мигает зелёным.
 import { computed, ref, watch } from 'vue'
-import { fmtMoney } from '../utils/price'
-import { justCelebrated, reducedMotion } from '../composables/useCelebrate'
+import { fmtMoney } from '../../../utils/price'
+import { justCelebrated, reducedMotion } from '../useCelebrate'
 const props = defineProps({
   week: { type: Object, required: true },
   month: { type: Object, required: true },

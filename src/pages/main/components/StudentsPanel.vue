@@ -5,18 +5,18 @@
 // Нажатие на группу — меню (как в iOS): её ученики (потянуть — урок только ему, нажать — карточка, ✕ — убрать из группы),
 // «Добавить ученика», «Расформировать». Ученик может быть в нескольких группах — в списках у таких пометка «уже в группе …». Изменения — с подтверждением; состав группы меняется и в её будущих уроках.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { isOnline } from '../utils/online'
+import { isOnline } from '../../../utils/online'
 import { useRouter } from 'vue-router'
-import { handle } from '../store/app'
-import { useGroups, lessonsOfGroup } from '../composables/useGroups'
-import { dnd, pressStart } from '../composables/useDnd'
-import Avatar from './Avatar.vue'
-import AppIcon from './AppIcon.vue'
-import AddStudent from './AddStudent.vue'
-import { useStudentsStore } from '../stores/students'
-import { useScheduleStore } from '../stores/schedule'
-import { useGroupsStore } from '../stores/groups'
-import { showToast } from '../composables/useToast'
+import { handle } from '../../../store/app'
+import { useGroups, lessonsOfGroup } from '../../../composables/useGroups'
+import { dnd, pressStart } from '../../../composables/useDnd'
+import Avatar from '../../../components/Avatar.vue'
+import AppIcon from '../../../components/AppIcon.vue'
+import AddStudent from '../../../components/AddStudent.vue'
+import { useStudentsStore } from '../../../stores/students'
+import { useScheduleStore } from '../../../stores/schedule'
+import { useGroupsStore } from '../../../stores/groups'
+import { showToast } from '../../../composables/useToast'
 const studentStore = useStudentsStore()
 const q = ref('')
 const adding = ref(false)                       // «+» — форма «Новый ученик» в шторке (та же, что во вкладке «Ученики»)

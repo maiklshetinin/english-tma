@@ -4,8 +4,8 @@
 // внизу в одну строку — период слева и отмены справа красным: сколько потеряно и какая это доля суммы (как в «Информации»).
 // Учитель отметил «Урок проведён» — заработанное плавно досчитывается, мигает зелёным, полоска дорастает (composables/useCelebrate.js).
 import { ref, computed, watch, onUnmounted } from 'vue'
-import { fmtMoney } from '../utils/price'
-import { justCelebrated, reducedMotion } from '../composables/useCelebrate'
+import { fmtMoney } from '../../../utils/price'
+import { justCelebrated, reducedMotion } from '../useCelebrate'
 const props = defineProps({
   m: { type: Object, required: true },      // { real, plan, lost, offPct, off, all }
   label: { type: String, default: 'неделя' },

@@ -6,10 +6,10 @@
 // Наверху — деньги месяца, как в плашке: заработано (проведённые) из прогноза, отмены и их доля от суммы (как в «Информации»).
 // Уроки: свежие — из стора, остальные — GET /lessons/range по месяцам (кэш).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useScheduleStore } from '../stores/schedule'
-import { useStudentsStore } from '../stores/students'
-import { sumMoney, fmtMoney } from '../utils/price'
-import { apiRequest, isDemo } from '../firebase'
+import { useScheduleStore } from '../../../stores/schedule'
+import { useStudentsStore } from '../../../stores/students'
+import { sumMoney, fmtMoney } from '../../../utils/price'
+import { apiRequest, isDemo } from '../../../firebase'
 
 const props = defineProps({
   selected: { type: String, required: true },    // понедельник открытой недели
