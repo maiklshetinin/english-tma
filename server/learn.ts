@@ -8,7 +8,7 @@
 //  • Журнал (21.11.2026): каждый заход в урок — отдельная запись lessonLogs/<кто>_<run>: какие экраны пройдены, верно / ошибка / без оценки,
 //    сколько секунд, с какой попытки и что ответил. Пишется по ходу урока (пачкой раз в несколько секунд и при закрытии), поэтому видно и
 //    незаконченный урок. Читается во вкладке Review «Журнал» — по дням: сколько уроков, сколько минут, результат каждого.
-import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
+import type { Firestore, FieldValue as FV, DocumentReference, SetOptions } from 'firebase-admin/firestore'
 import { fail } from './errors.js'
 import { makeAccess } from './access.js'
 import { id as cleanId } from './clean.js'
@@ -38,6 +38,33 @@ export interface RunView extends Omit<RunLog, 'who' | 'steps'> { courseTitle: st
 const RUN_RE = /^[A-Za-z0-9]{6,32}$/, LOG_MAX = 400
 /** экран пройден — на него ответили (оценка, текст ответа или балл ИИ); просто открыл — нет */
 export const answered = (e: StepLog) => e.ok !== null || e.t > 0 || !!e.x || e.sc != null
+/** Суммы журнала (07.12.2026): документ logStats/<кто>_<ГГГГ-ММ> — по получасовым отрезкам UTC (поля n/s/o/b/p/q + номер отрезка).
+ *  Журнал открывается 1–4 документами вместо всех заходов; день собирается из отрезков в поясе клиента. */
+const BUCKET = 30 * 60_000, DAYS_SPAN = 92
+export interface Agg { n: number; sec: number; ok: number; bad: number; ss: number; sn: number }
+const AGG: [keyof Agg, string][] = [['n', 'n'], ['sec', 's'], ['ok', 'o'], ['bad', 'b'], ['ss', 'p'], ['sn', 'q']]
+const FIELD_RE = /^([nsobpq])(-?\d+)$/
+const AGG_OF: Record<string, keyof Agg> = Object.fromEntries(AGG.map(([k, l]) => [l, k]))
+const ymOf = (b: number) => new Date(b * BUCKET).toISOString().slice(0, 7)
+const ymsBetween = (a: number, b: number) => {          // месяцы (UTC) от a до b мс, по возрастанию
+  const d = new Date(a), e = new Date(b), out: string[] = []
+  let y = d.getUTCFullYear(), m = d.getUTCMonth()
+  while (y < e.getUTCFullYear() || (y === e.getUTCFullYear() && m <= e.getUTCMonth())) { out.push(`${y}-${String(m + 1).padStart(2, '0')}`); if (++m > 11) { m = 0; y++ } }
+  return out
+}
+/** вклад захода в суммы: отрезок → суммы по отвеченным экранам (то же, что раньше считал runDays) */
+export function contrib(r?: { at: number; steps?: Record<string, StepLog> }): Map<number, Agg> {
+  const m = new Map<number, Agg>()
+  for (const s of Object.values(r?.steps ?? {})) {
+    if (!answered(s)) continue
+    const b = Math.floor((s.at ?? r!.at) / BUCKET), g = m.get(b) ?? m.set(b, { n: 0, sec: 0, ok: 0, bad: 0, ss: 0, sn: 0 }).get(b)!
+    g.n++; g.sec += s.sec || 0
+    if (s.ok === true) g.ok++; else if (s.ok === false) g.bad++
+    const sc = s.sc != null ? s.sc : s.ok === true ? 100 : s.ok === false ? 0 : null
+    if (sc != null) { g.ss += sc; g.sn++ }
+  }
+  return m
+}
 const plain = (v: unknown) => String(v ?? '').replace(/<[^>]*>/g, ' ').replace(/[*_{}[\]]/g, '').replace(/\s+/g, ' ').trim()
 /** короткая подпись экрана в журнале: слово, фраза, вопрос — что есть */
 const stepLabel = (s: Record<string, unknown>) => {
@@ -46,7 +73,7 @@ const stepLabel = (s: Record<string, unknown>) => {
   if (Array.isArray(s.pairs)) return (s.pairs as { a?: unknown }[]).map((p) => plain(p.a)).filter(Boolean).join(', ').slice(0, 90)
   return ''
 }
-export interface LearnDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'>; get: (id: unknown) => Promise<Course & { assigned?: string[] }>; filesOf: (c: Course) => string[]; now?: () => number }
+export interface LearnDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'increment' | 'arrayUnion'>; get: (id: unknown) => Promise<Course & { assigned?: string[] }>; filesOf: (c: Course) => string[]; now?: () => number }
 
 const tasksOf = (c: Pick<Course, 'items'>) => c.items.filter((x) => x.type !== 'unit')
 /** «Повторение» (rv-…) и «Повторить навыки» (sk-…) — виртуальные уроки плеера: в курсе их нет, но заход в журнал пишется (30.11.2026) */
@@ -72,7 +99,30 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
   // Правки журнала идут только отсюда: writeLog дописывает заход в кэш, остальное — сбрасывает его (logsDrop)
   const logKey = (who: string) => 'logs:' + who
   const logsOf = async (who: string): Promise<RunLog[]> => (await cached(db, logKey(who), async () => (await logs().where('who', '==', who).get()).docs.map((d) => d.data() as RunLog))).map((r) => ({ ...r }))
-  const logsDrop = (who: string) => dropCache(db, logKey(who))
+  const logsDrop = (who: string) => dropCache(db, logKey(who), `logr:${who}:`)
+  // Строки нескольких дней — запросом по диапазону who + upd (нужен индекс из firestore.indexes.json), а не весь журнал
+  const logsSince = async (who: string, from: number, to: number): Promise<RunLog[]> => (await cached(db, `logr:${who}:${from}:${to}`, async () => (await logs().where('who', '==', who).where('upd', '>=', from).where('upd', '<=', to).get()).docs.map((d) => d.data() as RunLog))).map((r) => ({ ...r }))
+  const stats = () => db.collection('logStats')
+  /** разница двух состояний захода в суммах: месяц → поле → на сколько изменилось (before нет — заход новый, after нет — удалён) */
+  type Delta = Map<string, Record<string, number>>
+  const statDelta = (before?: RunLog, after?: RunLog, into: Delta = new Map()): Delta => {
+    const a = contrib(before), b = contrib(after)
+    for (const k of new Set([...a.keys(), ...b.keys()])) for (const [f, l] of AGG) {
+      const d = (b.get(k)?.[f] ?? 0) - (a.get(k)?.[f] ?? 0); if (!d) continue
+      const p = into.get(ymOf(k)) ?? into.set(ymOf(k), {}).get(ymOf(k))!
+      p[l + k] = (p[l + k] ?? 0) + d
+    }
+    return into
+  }
+  /** записать разницу в документы сумм (в транзакции или пачке) — через increment, документы создаются сами */
+  const statSet = (w: { set(ref: DocumentReference, data: Record<string, unknown>, o: SetOptions): unknown }, who: string, delta: Delta) => {
+    for (const [ym, p] of delta) w.set(stats().doc(`${who}_${ym}`), { who, ym, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, FieldValue.increment(v)])) }, { merge: true })
+  }
+  /** стереть суммы who целиком (вместе с «Очистить журнал») */
+  async function dropStats(who: string) {
+    try { const docs = (await stats().where('who', '==', who).get()).docs; for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit() } }
+    finally { dropCache(db, `lstat:${who}:`) }
+  }
   /** день в поясе клиента: tz — Date.getTimezoneOffset() (минуты, к западу от UTC положительные) */
   const dayKey = (t: number, tz: number) => new Date(t - tz * 60000).toISOString().slice(0, 10)
   /** курс, глава и урок захода (курса или урока уже нет — null); курсы берутся один раз на запрос */
@@ -87,6 +137,20 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
     if (!item && virtualItem(r.item)) item = virtualItem(r.item) as typeof item
     return item ? { c, item, unit } : null
   }
+  // «С места» (07.12.2026): один документ resume/<кто>_<курс> — по каждому уроку: a_<урок> когда начат последний заход, f_<урок> закончен ли, d_<урок> какие экраны сделаны
+  // (с последнего законченного захода). Пишется вместе с заходом, читается одним документом — журнал для «С места» не читается совсем
+  const resumes = () => db.collection('resume')
+  const resumeRef = (who: string, cid: string) => resumes().doc(`${who}_${cid}`)
+  const RS_ITEM = /^[\w-]{1,64}$/
+  /** стереть «С места» who (одного курса или всё): правка журнала задним числом — место заново копится с новых заходов */
+  async function dropResume(who: string, course?: string) {
+    try {
+      if (course) await resumeRef(who, course).delete()
+      else { const docs = (await resumes().where('who', '==', who).get()).docs; for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit() } }
+    } finally { dropCache(db, `rs:${who}:`) }
+  }
+  /** Суммы нужных месяцев: 1 документ на месяц (нет документа — в месяце ничего не было) */
+  const monthSums = (who: string, yms: string[]) => Promise.all(yms.map((ym) => cached(db, `lstat:${who}:${ym}`, async () => { const d = await stats().doc(`${who}_${ym}`).get(); return (d.exists ? d.data() : {}) as Record<string, number> })))
   /** чей прогресс смотрим: свой; преподаватель с studentId — ученика, без — своё прохождение (teacher_<uid>) */
   const whoOf = async (user: TokenUser, studentId?: unknown) => studentId != null && studentId !== ''
     ? (user.role === 'teacher' ? cleanId(studentId, 'student id') : (() => { throw fail(403, 'forbidden') })())
@@ -94,7 +158,12 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
   /** стереть журнал who (весь или одного курса) — вместе со сбросом прогресса */
   async function dropLogs(who: string, course?: string) {
     const docs = (await logs().where('who', '==', who).get()).docs.filter((d) => !course || d.data().course === course)
-    try { for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit() } } finally { logsDrop(who) }
+    try {
+      for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit() }
+      await dropResume(who, course)                                      // «С места» — тоже
+      if (!course) await dropStats(who)                                  // журнал стёрт весь — суммы тоже
+      else if (docs.length) { const delta: Delta = new Map(); docs.forEach((d) => statDelta(d.data() as RunLog, undefined, delta)); const b = db.batch(); statSet(b, who, delta); await b.commit() }          // курса — вычитаем его заходы
+    } finally { logsDrop(who); dropCache(db, `lstat:${who}:`) }
   }
 
   /** Записать заход в урок в журнал (весь заход целиком — повтор той же пачки ничего не портит) */
@@ -122,12 +191,21 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
     const doc: RunLog = { who, course: c.id, item: itemId, run: runId, at, upd: t, sec: int(b.sec, 24 * 3600), n: int(b.n, 1000),
       ok: vals.filter((x) => x.ok === true).length, all: vals.filter((x) => x.ok !== null).length, fin: b.fin === true, steps }
     const ref = logs().doc(`${who}_${runId}`)
+    let yms: string[] = []
     await db.runTransaction(async (tx) => {
       const old = (await tx.get(ref)).data() as RunLog | undefined
       if (old && (old.who !== who || old.course !== c.id || old.item !== itemId)) throw fail(409, 'run taken')
       if (old?.fin) doc.fin = true                                       // законченный заход назад «в процессе» не становится
       tx.set(ref, doc)
+      const delta = statDelta(old, doc)                                  // суммы журнала: только разница с прошлой записью этого захода (повтор пачки — 0)
+      statSet(tx, who, delta)
+      yms = [...delta.keys()]
+      if (RS_ITEM.test(itemId)) {                                        // «С места»: законченный заход — экраны с нуля, иначе добавляем сделанные в этом заходе
+        const done = Object.entries(steps).filter(([, e]) => answered(e)).map(([id]) => id)
+        tx.set(resumeRef(who, c.id), { who, course: c.id, ['a_' + itemId]: at, ['f_' + itemId]: doc.fin, ...(doc.fin ? { ['d_' + itemId]: [] } : done.length ? { ['d_' + itemId]: FieldValue.arrayUnion(...done) } : {}) }, { merge: true })
+      }
     })
+    dropCache(db, `logr:${who}:`, `rs:${who}:${c.id}`, ...yms.map((ym) => `lstat:${who}:${ym}`))
     patchCache<RunLog[]>(db, logKey(who), (rows) => [...rows.filter((r) => r.run !== runId), doc])          // заход в кэше — на месте, без перечитывания журнала
     return { ok: true }
   }
@@ -216,19 +294,17 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
     },
 
     /** Ученик: заход в урок — в журнал (по ходу урока) */
-    /** «С места» (26.11.2026): по каждому уроку курса — последний заход: закончен ли и какие экраны в нём сделаны (свой журнал; преподаватель — свой) */
+    /** «С места» (26.11.2026): по каждому уроку курса — последний заход: закончен ли и какие экраны сделаны (свой журнал; преподаватель — свой).
+     *  26.11.2026: «Продолжить с N-го» — новый заход, в нём только экраны с N-го. Поэтому сделанное — из всех заходов после последнего законченного (fin).
+     *  07.12.2026: из одного документа resume/<кто>_<курс>, который пишет writeLog вместе с заходом; журнал не читается (раньше — все заходы ученика). */
     async resume(user: TokenUser, rawId: unknown) {
       const who = await whoOf(user), cid = String(rawId ?? '')
+      const d = await cached(db, `rs:${who}:${cid}`, async () => { const x = await resumeRef(who, cid).get(); return (x.exists ? x.data() : {}) as Record<string, unknown> })
       const items: Record<string, { at: number; fin: boolean; done: string[] }> = {}
-      // 26.11.2026: «Продолжить с N-го» — новый заход, в нём только экраны с N-го. Поэтому сделанное берём из всех заходов после последнего
-      // законченного (fin), а не из одного последнего: открыл и сразу вышел — место не теряется
-      const runs = (await logsOf(who)).filter((r) => r.course === cid).sort((a, b) => b.at - a.at)
-      const stop = new Set<string>()
-      for (const r of runs) {
-        if (stop.has(r.item)) continue
-        const p = items[r.item] ??= { at: r.at, fin: !!r.fin, done: [] }
-        if (r.fin) { stop.add(r.item); continue }
-        for (const [id, s] of Object.entries(r.steps ?? {})) if ((s.ok === true || s.ok === false || !!s.x || s.sc != null || (s.t ?? 0) > 0) && !p.done.includes(id)) p.done.push(id)
+      for (const [k, v] of Object.entries(d)) {
+        if (!k.startsWith('a_')) continue
+        const id = k.slice(2), dn = d['d_' + id]
+        items[id] = { at: Number(v), fin: d['f_' + id] === true, done: Array.isArray(dn) ? dn.map(String) : [] }
       }
       return { items }
     },
@@ -254,26 +330,34 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
           if (!old || !(sid in old.steps)) return
           const steps = { ...old.steps }; delete steps[sid]
           const vals = Object.values(steps), answered = vals.some((x) => x.ok !== null || !!x.x || x.sc != null || x.t > 0)
-          if (!answered) { tx.delete(ref); return }          // отвеченных экранов не осталось — заход пустой
-          tx.set(ref, { ...old, steps, sec: vals.reduce((a, x) => a + (x.sec || 0), 0), ok: vals.filter((x) => x.ok === true).length, all: vals.filter((x) => x.ok !== null).length })
-        }) } finally { logsDrop(who) }
+          const next: RunLog | undefined = answered ? { ...old, steps, sec: vals.reduce((a, x) => a + (x.sec || 0), 0), ok: vals.filter((x) => x.ok === true).length, all: vals.filter((x) => x.ok !== null).length } : undefined
+          if (next) tx.set(ref, next); else tx.delete(ref)          // отвеченных экранов не осталось — заход пустой
+          statSet(tx, who, statDelta(old, next))
+          tx.delete(resumeRef(who, old.course))          // что делал в этом заходе — из «С места» не вычесть: место курса копится заново
+        }) } finally { logsDrop(who); dropCache(db, `lstat:${who}:`, `rs:${who}:`) }
         return { ok: true }
       }
       if (b.runs == null) { await dropLogs(who); return { ok: true } }
       if (!Array.isArray(b.runs) || !b.runs.length || b.runs.length > 300) throw fail(400, 'bad runs')
       const ids = [...new Set(b.runs.map(String))]
       if (ids.some((r) => !RUN_RE.test(r))) throw fail(400, 'bad run')
-      const batch = db.batch()
+      const olds = (await Promise.all(ids.map((r) => logs().doc(`${who}_${r}`).get()))).filter((d) => d.exists).map((d) => d.data() as RunLog)          // что вычесть из сумм
+      const batch = db.batch(), delta: Delta = new Map()
       for (const r of ids) batch.delete(logs().doc(`${who}_${r}`))      // id начинается с who — чужой заход так не удалить
-      try { await batch.commit() } finally { logsDrop(who) }
+      olds.forEach((o) => statDelta(o, undefined, delta)); statSet(batch, who, delta)
+      new Set(olds.map((o) => o.course)).forEach((cid) => batch.delete(resumeRef(who, cid)))          // «С места» этих курсов — заново
+      try { await batch.commit() } finally { logsDrop(who); dropCache(db, `lstat:${who}:`, `rs:${who}:`) }
       return { ok: true }
     },
     /** «Журнал» (Review): заходы в уроки — новые сверху, до 300; свой, преподаватель с studentId — ученика.
      *  06.12.2026: opts.days — только эти дни (YYYY-MM-DD в поясе клиента, opts.tz = Date.getTimezoneOffset()): в заходах остаются
      *  пройденные экраны этих дней и без текста ответа — раскрытие дня в «Журнале» не тянет весь журнал. Без opts — как раньше. */
     async runLogs(user: TokenUser, studentId?: unknown, opts: { days?: string[]; tz?: number } = {}) {
-      const who = await whoOf(user, studentId)
-      const all = await logsOf(who)
+      const who = await whoOf(user, studentId), tz0 = opts.tz ?? 0
+      // дни заданы — только заходы, обновлённые от начала самого раннего дня (экран отвечен ≤ upd; 2 минуты запаса на часы клиента)
+      // до конца самого позднего дня + 24 ч (заход мог остаться открытым); иначе весь журнал
+      const ds = (opts.days ?? []).map((d) => Date.parse(d + 'T00:00:00Z') + tz0 * 60_000), first = Math.min(...ds) - 2 * 60_000, last = Math.max(...ds) + 2 * 86_400_000
+      const all = ds.length && Number.isFinite(first) && Number.isFinite(last) ? await logsSince(who, first, last) : await logsOf(who)
       const tries: Record<string, number> = {}
       for (const r of [...all].sort((a, b) => a.at - b.at)) (r as RunLog & { try?: number }).try = tries[`${r.course}/${r.item}`] = (tries[`${r.course}/${r.item}`] ?? 0) + 1
       const want = opts.days ? new Set(opts.days) : null, tz = opts.tz ?? 0
@@ -295,23 +379,19 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       return { runs: out }
     },
     /** Сводка «Журнала» по дням (06.12.2026): по каждому дню — упражнений n, время sec, зачтено ok, не зачтено bad, сумма баллов ss по sn оценённым.
-     *  Строк упражнений нет — они приходят отдельно (runLogs с days). Новые дни сверху. Графики и «За 7 дней» считаются по ней. */
-    async runDays(user: TokenUser, studentId?: unknown, opts: { tz?: number } = {}) {
+     *  Строк упражнений нет — они приходят отдельно (runLogs с days). Новые дни сверху. Графики и «За 7 дней» считаются по ней.
+     *  07.12.2026: из сумм (logStats, 1 документ на месяц), за последние 92 дня — журнал не читается; нет документа месяца — в нём ничего не было. */
+    async runDays(user: TokenUser, studentId?: unknown, opts: { tz?: number; span?: number } = {}) {
       const who = await whoOf(user, studentId), tz = opts.tz ?? 0
-      const recent = (await logsOf(who)).sort((a, b) => b.at - a.at).slice(0, 300), cs = new Map<string, Course | null>()
-      const m = new Map<string, { day: string; n: number; sec: number; ok: number; bad: number; ss: number; sn: number }>()
-      for (const r of recent) {
-        if (!(await locate(r, cs))) continue
-        for (const s of Object.values(r.steps)) {
-          if (!answered(s)) continue
-          const day = dayKey(s.at ?? r.at, tz), g = m.get(day) ?? m.set(day, { day, n: 0, sec: 0, ok: 0, bad: 0, ss: 0, sn: 0 }).get(day)!
-          g.n++; g.sec += s.sec || 0
-          if (s.ok === true) g.ok++; else if (s.ok === false) g.bad++
-          const sc = s.sc != null ? s.sc : s.ok === true ? 100 : s.ok === false ? 0 : null
-          if (sc != null) { g.ss += sc; g.sn++ }
-        }
+      const t = now(), span = Math.min(Math.max(Math.round(opts.span ?? DAYS_SPAN), 1), 400), from = t - span * 86_400_000
+      const fromDay = dayKey(from, tz), m = new Map<string, Agg & { day: string }>()
+      for (const doc of await monthSums(who, ymsBetween(from, t + 86_400_000))) for (const [k, v] of Object.entries(doc)) {
+        const f = FIELD_RE.exec(k); if (!f) continue
+        const day = dayKey(Number(f[2]) * BUCKET, tz); if (day < fromDay) continue
+        const g = m.get(day) ?? m.set(day, { day, n: 0, sec: 0, ok: 0, bad: 0, ss: 0, sn: 0 }).get(day)!
+        g[AGG_OF[f[1]]] += Number(v)
       }
-      return { days: [...m.values()].sort((a, b) => (a.day < b.day ? 1 : -1)) }
+      return { days: [...m.values()].filter((g) => g.n > 0).sort((a, b) => (a.day < b.day ? 1 : -1)) }
     },
 
     /** Ученик: может ли он смотреть эти файлы (только файлы своих курсов) */

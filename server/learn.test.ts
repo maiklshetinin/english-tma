@@ -3,7 +3,7 @@ import { store, db, FieldValue } from './fake-db.js'
 import { makeCourses } from './courses.js'
 import { makeLearn } from './learn.js'
 import type { TokenUser } from './types.js'
-import { cacheStats } from './cache.js'
+import { cacheStats, dropCache } from './cache.js'
 
 const C = makeCourses({ db, FieldValue })
 const L = makeLearn({ db, FieldValue, get: (id) => C.get(id), filesOf: (c) => C.filesOf(c), now: () => 1000 })
@@ -142,7 +142,7 @@ ok('сброс всего: прохождение и словарь ученик
 // --- кэш журнала: повторные чтения не ходят в базу, запись видна сразу ---
 {
   await L.log(masha, 'k1', { run: 'cache001', itemId: 'a', at: 900, sec: 1, n: 1, steps: {} })
-  await L.runLogs(masha); const r0 = cacheStats.reads
+  await L.runLogs(masha); await L.resume(masha, 'k1'); const r0 = cacheStats.reads
   await L.runLogs(masha); await L.resume(masha, 'k1'); await L.exercisesDone(masha); await L.runLogs(masha)
   ok('кэш журнала: журнал, «С места» и аналитика повторно — 0 чтений базы', cacheStats.reads === r0)
   await L.log(masha, 'k1', { run: 'cache002', itemId: 'a', at: 901, sec: 1, n: 1, steps: {} })
@@ -160,4 +160,100 @@ ok('сброс всего: прохождение и словарь ученик
   await L.log(masha, 'k1', { run: 'virt0002', itemId: 'sk-a', at: 971, sec: 1, n: 1, steps: {} })
   ok('журнал: «Повторить навыки» (sk-…) принимается', (await L.runLogs(masha)).runs.find((r) => r.run === 'virt0002')?.title === 'Повторить навыки')
   ok('журнал: выдуманный id по-прежнему 400', (await code(L.log(masha, 'k1', { run: 'virt0003', itemId: 'zzz', at: 972, sec: 1, n: 1, steps: {} }))) === 400 && (await code(L.log(masha, 'k1', { run: 'virt0004', itemId: 'rv-a b', at: 972, sec: 1, n: 1, steps: {} }))) === 400) }
+// --- суммы журнала (07.12.2026): logStats по месяцам, только дельта при записи; строки дня — запросом по диапазону ---
+{
+  const sums = async () => JSON.stringify((await L.runDays(masha)).days)
+  const total = (d: { days: { n: number }[] }) => d.days.reduce((a, x) => a + x.n, 0)
+  const statKeys = () => [...store.keys()].filter((k) => k.startsWith('logStats/s1_'))
+  await L.reset('s1', { what: 'all' })
+  ok('суммы: сброс всего — документы сумм стёрты', statKeys().length === 0 && total(await L.runDays(masha)) === 0)
+  const base = { run: 'sum00001', itemId: 'a', at: 900, sec: 30, n: 2 }
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: false, sec: 12, t: 1, at: 905 } } })
+  const a1 = await sums()
+  ok('суммы: заход записан — день с одним упражнением', total(await L.runDays(masha)) === 1 && statKeys().length === 1)
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: false, sec: 12, t: 1, at: 905 } } })
+  ok('суммы: та же пачка ещё раз — ничего не прибавилось', (await sums()) === a1)
+  await L.log(masha, 'k1', { ...base, fin: true, steps: { s1: { ok: true, sec: 20, t: 2, at: 910 } } })
+  { const d = (await L.runDays(masha)).days[0]
+    ok('суммы: заход изменился — прибавилась только разница (ошибка стала верным, время 20)', d.n === 1 && d.ok === 1 && d.bad === 0 && d.sec === 20 && d.ss === 100 && d.sn === 1) }
+  await L.log(masha, 'k1', { run: 'sum00002', itemId: 'a', at: 950, sec: 5, n: 2, steps: { s1: { ok: null, sec: 3, t: 0, x: 'odpowiedź', sc: 40, at: 960 } } })
+  { const d = (await L.runDays(masha)).days[0]
+    ok('суммы: два захода в одном отрезке складываются, балл ИИ учтён', d.n === 2 && d.sec === 23 && d.ss === 140 && d.sn === 2) }
+  ok('суммы: число упражнений в суммах = в полном журнале', total(await L.runDays(masha)) === (await L.runLogs(masha)).runs.filter((r) => r.run.startsWith('sum')).reduce((a, r) => a + r.steps.filter((x) => x.ok !== undefined || (x.t ?? 0) > 0 || x.sc != null || !!(x as { x?: string }).x).length, 0))
+  await L.removeLogs(teacher, { studentId: 's1', run: 'sum00002', step: 's1' })
+  { const d = (await L.runDays(masha)).days[0]
+    ok('суммы: удалена одна запись — вычлась из сумм', d.n === 1 && d.sec === 20 && d.ss === 100) }
+  await L.log(masha, 'k1', { run: 'sum00004', itemId: 'a', at: 970, sec: 2, n: 1, steps: { s1: { ok: true, sec: 2, t: 1, at: 971 } } })
+  await L.removeLogs(teacher, { studentId: 's1', runs: ['sum00004'] })
+  ok('суммы: удалён заход целиком — его упражнение вычлось', (await L.runDays(masha)).days[0]?.n === 1)
+  await L.log(masha, 'k1', { run: 'sum00005', itemId: 'a', at: 975, sec: 2, n: 1, steps: { s1: { ok: true, sec: 2, t: 1, at: 976 } } })
+  await L.reset('s1', { what: 'course', courseId: 'k1' })
+  ok('суммы: сброс курса вычел его заходы', total(await L.runDays(masha)) === 0)
+  await L.log(masha, 'k1', { run: 'sum00006', itemId: 'a', at: 980, sec: 2, n: 1, steps: { s1: { ok: true, sec: 2, t: 1, at: 981 } } })
+  await L.removeLogs(teacher, { studentId: 's1' })
+  ok('суммы: «Очистить журнал» стёрло и суммы', statKeys().length === 0 && total(await L.runDays(masha)) === 0)
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: true, sec: 4, t: 1, at: 920 } } })
+  { const r0 = cacheStats.reads; dropCache(db, 'lstat:'); await L.runDays(masha)
+    ok('суммы: открытие журнала — только документы сумм (по одному на месяц за 92 дня), не заходы', cacheStats.reads - r0 <= 5) }
+  // строки дня — по диапазону: заход давнего дня не читается
+  const old = -12 * 86_400_000
+  store.set('lessonLogs/s1_old00001', { who: 's1', course: 'k1', item: 'a', run: 'old00001', at: old, upd: old, sec: 5, ok: 1, all: 1, n: 1, fin: true, steps: { s1: { ok: true, sec: 5, t: 1, at: old } } })
+  dropCache(db, 'logs:', 'logr:')
+  { const r0 = cacheStats.reads, today = (await L.runLogs(masha, undefined, { days: ['1970-01-01'], tz: 0 })).runs
+    ok('строки дня: берутся только заходы дня (давний — не прочитан и не показан)', today.length === 1 && today[0].run === 'sum00001' && cacheStats.reads - r0 === 1)
+    const was = (await L.runLogs(masha, undefined, { days: ['1969-12-20'], tz: 0 })).runs
+    ok('строки дня: давний день раскрывается тем же запросом, свежие заходы не читаются', was.length === 1 && was[0].run === 'old00001') }
+  store.delete('lessonLogs/s1_old00001')
+}
+
+// --- «С места» (07.12.2026): один документ resume/<кто>_<курс>, пишется вместе с заходом ---
+{
+  // как считал старый resume по всему журналу — для сверки
+  const oldWay = (who: string, cid: string) => {
+    const runs = [...store.entries()].filter(([k, v]) => k.startsWith('lessonLogs/') && v.who === who && v.course === cid).map(([, v]) => v).sort((a, b) => b.at - a.at)
+    const items: Record<string, { at: number; fin: boolean; done: string[] }> = {}, stop = new Set<string>()
+    for (const r of runs) {
+      if (stop.has(r.item)) continue
+      const p = items[r.item] ??= { at: r.at, fin: !!r.fin, done: [] }
+      if (r.fin) { stop.add(r.item); continue }
+      for (const [id, e] of Object.entries(r.steps as Record<string, any>)) if ((e.ok === true || e.ok === false || !!e.x || e.sc != null || (e.t ?? 0) > 0) && !p.done.includes(id)) p.done.push(id)
+    }
+    return items
+  }
+  const same = async () => JSON.stringify(Object.entries((await L.resume(masha, 'k1')).items).map(([k, v]) => [k, v.fin, [...v.done].sort()]).sort()) === JSON.stringify(Object.entries(oldWay('s1', 'k1')).map(([k, v]) => [k, v.fin, [...v.done].sort()]).sort())
+  await L.reset('s1', { what: 'all' })
+  ok('«С места»: пусто, пока заходов нет', Object.keys((await L.resume(masha, 'k1')).items).length === 0)
+  await L.log(masha, 'k1', { run: 'rs000001', itemId: 'a', at: 900, sec: 5, n: 1, steps: { s1: { ok: true, sec: 2, t: 1, at: 905 }, s2: { ok: null, sec: 1, t: 0 } } })
+  { const a = (await L.resume(masha, 'k1')).items.a
+    ok('«С места»: заход не закончен — отвеченные экраны (без пропущенных)', a && a.fin === false && a.done.join() === 's1' && a.at === 900) }
+  ok('«С места»: совпадает со старым подсчётом по журналу (1)', await same())
+  await L.log(masha, 'k1', { run: 'rs000002', itemId: 'a', at: 950, sec: 5, n: 1, steps: { s2: { ok: false, sec: 1, t: 1, at: 955 } } })
+  ok('«С места»: новый заход без законченного — экраны складываются из заходов', (await L.resume(masha, 'k1')).items.a.done.slice().sort().join() === 's1,s2' && await same())
+  await L.log(masha, 'k1', { run: 'rs000002', itemId: 'a', at: 950, sec: 5, n: 1, steps: { s2: { ok: false, sec: 1, t: 1, at: 955 } } })
+  ok('«С места»: та же пачка ещё раз — без изменений', (await L.resume(masha, 'k1')).items.a.done.length === 2 && await same())
+  await L.log(masha, 'k1', { run: 'rs000002', itemId: 'a', at: 950, sec: 5, n: 1, fin: true, steps: { s2: { ok: true, sec: 1, t: 2, at: 957 } } })
+  { const a = (await L.resume(masha, 'k1')).items.a
+    ok('«С места»: заход закончен — fin и экраны с нуля', a.fin === true && a.done.length === 0 && await same()) }
+  await L.log(masha, 'k1', { run: 'rs000003', itemId: 'a', at: 980, sec: 2, n: 1, steps: { s2: { ok: true, sec: 1, t: 1, at: 981 } } })
+  { const a = (await L.resume(masha, 'k1')).items.a
+    ok('«С места»: после законченного — только экраны нового захода', a.fin === false && a.done.join() === 's2' && await same()) }
+  await L.log(masha, 'k1', { run: 'rs000004', itemId: 'b', at: 990, sec: 2, n: 1, steps: {} })
+  ok('«С места»: у каждого урока своё место, заход без ответов тоже виден', (await L.resume(masha, 'k1')).items.b?.fin === false && await same())
+  { const r0 = cacheStats.reads; dropCache(db, 'rs:'); await L.resume(masha, 'k1'); const r1 = cacheStats.reads; await L.resume(masha, 'k1')
+    ok('«С места»: читается одним документом, повтор — из памяти', r1 - r0 === 1 && cacheStats.reads === r1) }
+  ok('«С места»: чужой курс (другой ученик) — пусто', Object.keys((await L.resume(petya, 'k1')).items).length === 0)
+  await L.removeLogs(teacher, { studentId: 's1', run: 'rs000003', step: 's2' })
+  ok('«С места»: удалена запись журнала — место курса сброшено (копится заново)', Object.keys((await L.resume(masha, 'k1')).items).length === 0)
+  await L.log(masha, 'k1', { run: 'rs000005', itemId: 'a', at: 1000, sec: 2, n: 1, steps: { s1: { ok: true, sec: 1, t: 1, at: 1001 } } })
+  ok('«С места»: после сброса копится с новых заходов', (await L.resume(masha, 'k1')).items.a?.done.join() === 's1')
+  await L.removeLogs(teacher, { studentId: 's1', runs: ['rs000005'] })
+  ok('«С места»: удалён заход — место курса сброшено', Object.keys((await L.resume(masha, 'k1')).items).length === 0)
+  await L.log(masha, 'k1', { run: 'rs000006', itemId: 'a', at: 1000, sec: 2, n: 1, steps: { s1: { ok: true, sec: 1, t: 1, at: 1001 } } })
+  await L.reset('s1', { what: 'course', courseId: 'k1' })
+  ok('«С места»: сброс курса стёр место', Object.keys((await L.resume(masha, 'k1')).items).length === 0 && ![...store.keys()].some((k) => k.startsWith('resume/s1_k1')))
+  await L.log(masha, 'k1', { run: 'rs000007', itemId: 'a', at: 1000, sec: 2, n: 1, steps: { s1: { ok: true, sec: 1, t: 1, at: 1001 } } })
+  await L.removeLogs(teacher, { studentId: 's1' })
+  ok('«Очистить журнал» стёрло и «С места»', ![...store.keys()].some((k) => k.startsWith('resume/s1_')))
+}
+
 if (bad) { console.log(`\n${bad} FAIL`); process.exit(1) } else console.log('\nall passed')
