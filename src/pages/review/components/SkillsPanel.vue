@@ -8,14 +8,14 @@
 //    Над ними: упражнений за месяц, разница с прошлым, время и сколько ответов зачтено.
 //  • «По навыкам» — круг по тегам: сколько упражнений каждого навыка в уроках месяца.
 //  • Темы грамматики — шанс вспомнить, разница с прошлым месяцем, сколько помнит; сначала слабые. Нажал — кривая памяти.
-// Расчёты — utils/progress.ts; данные — словарь Review (items) и GET /progress/stats (пройденные уроки и снимки по месяцам).
+// Расчёты — pages/review/progress.ts; данные — словарь Review (items) и GET /progress/stats (пройденные уроки и снимки по месяцам).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { SKILL_C } from '../utils/lesson'
-import { SKILLS, topicById } from '../utils/skills'
-import { TAGS, monthOf, prevMonth, monthName, monthIn, monthTo, monthsOf, lessonsIn, tagCount, stateAt, topicTags, memText, hm } from '../utils/progress'
-import { exWord } from '../utils/runlog'
-import { apiRequest, isDemo, API, fb } from '../firebase'
-import WordCurve from './WordCurve.vue'
+import { SKILL_C } from '../../../utils/lesson'
+import { SKILLS, topicById } from '../../../utils/skills'
+import { TAGS, monthOf, prevMonth, monthName, monthIn, monthTo, monthsOf, lessonsIn, tagCount, stateAt, topicTags, memText, hm } from '../progress'
+import { exWord } from '../../../utils/runlog'
+import { apiRequest, isDemo, API, fb } from '../../../firebase'
+import WordCurve from '../../../components/WordCurve.vue'
 
 const props = defineProps({
   items: { type: Object, required: true },             // навыки и темы из словаря Review { ключ: RItem }

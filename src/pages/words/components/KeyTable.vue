@@ -3,8 +3,8 @@
 // (и сколько секунд ждём), у какого лимит этой модели и до какого времени, какой с ошибкой (текст ошибки — в строке),
 // сколько запросов сегодня. Ключи пробуются сверху вниз; можно добавить, поднять, убрать.
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { ai, addKey, removeKey, moveKey, mask, countToday } from '../utils/gemini'
-import { quotaUntil } from '../utils/tts'
+import { ai, addKey, removeKey, moveKey, mask, countToday } from '../../../utils/gemini'
+import { quotaUntil } from '../../../utils/tts'
 
 const props = defineProps({ model: { type: String, required: true }, cur: { type: String, default: '' }, sec: { type: Number, default: 0 }, busy: Boolean })
 const now = ref(Date.now()); let clock = 0

@@ -20,10 +20,10 @@ import { modelName } from '../../utils/tts'
 import { sttModel, sttModels, STT_MODEL, firstKey, startTalk, liveModels, liveName, startDictation, dicChoices, dicName, dicKind } from '../../utils/live'
 import { checkModels, checkName, limitOf, getPick, setPick } from '../../utils/kpcheck'
 import { kpLive } from '../../utils/kplive'
-import { recordMic, transcribeFile } from '../../utils/sttfile'
+import { recordMic, transcribeFile } from '../stt/sttfile'
 import { startBallDictation, ballLiveOf } from '../../utils/kpball'
 import { reqOf } from '../../utils/overlay'
-import VoiceNote from '../../components/VoiceNote.vue'
+import VoiceNote from '../parts/VoiceNote.vue'
 import KpBall from './KpBall.vue'          // «· шар» (24.11.2026, тест; step.ball) — шар смысловых блоков над ответом
 import { ballNet, txShow } from '../../utils/kpball'
 import { kpCfg, fill, kpReady, langHow } from './defaults'
@@ -168,7 +168,7 @@ async function dictate() {
 }
 watch(() => p.st.busy || p.st.done, (v) => { if (v) { dicS?.stop(); if (recS) { recS.cancel(); recS = null; clearInterval(dicTm); dic.value = 'idle' } } })
 // «· целым аудио» (21.11.2026, тест; step.dic === 'file'): голос пишем целиком, после «Стоп» вся запись ОДНИМ запросом уходит в Gemini
-// (utils/sttfile.js — текстовая модель Flash Lite слушает аудио; не Transcribe Live, та только потоком). Запись — голосовым сообщением
+// (exercises/stt/sttfile.js — текстовая модель Flash Lite слушает аудио; не Transcribe Live, та только потоком). Запись — голосовым сообщением
 // «как в Telegram» (VoiceNote: переслушать, ⏱ отправляю → ✓✓ распознано), ответ модели «впечатывается» в поле. Облачка нет
 const fileMode = computed(() => props.step.dic === 'file')
 const note = ref(null)

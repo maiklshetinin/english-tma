@@ -1,7 +1,7 @@
-// «Live · текст под блюром · поток + Transcribe» (02.12.2026): у Live кириллица — берём Transcribe, иначе Live — utils/kpstt.js
+// «Live · текст под блюром · поток + Transcribe» (02.12.2026): у Live кириллица — берём Transcribe, иначе Live — exercises/kp/kpstt.js
 import { describe, it, expect } from 'vitest'
 import { pickSaid, pickTr, hasForeign } from './kpstt'
-import { saidCover } from './kpball'
+import { saidCover } from '../../utils/kpball'
 
 const LIVE_CYR = 'Миколайки обходимо 6 грудня'
 const STT_PL = 'Mikołajki obchodzimy 6 grudnia na cześć świętego Mikołaja, biskupa Miry.'

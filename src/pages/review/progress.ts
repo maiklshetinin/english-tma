@@ -4,9 +4,9 @@
 //    в том месяце; память меняется только от ответов, поэтому на конец месяца считается точно).
 //  • Темп — пройденные уроки (сервер: GET /progress/stats → lessons: когда, сколько верно, сколько времени, экраны коротко);
 //    теги — по экранам урока (utils/lesson.ts), темы — по уроку (его тема или по названию, utils/skills.ts).
-import type { Step } from './lesson'
-import { skillsOf, SKILLS, topicById, detectTopic, type SkillId } from './skills'
-import { stateOf, type RItem, type RState } from '../pages/review/utils'
+import type { Step } from '../../utils/lesson'
+import { skillsOf, SKILLS, topicById, detectTopic, type SkillId } from '../../utils/skills'
+import { stateOf, type RItem, type RState } from './utils'
 
 export interface StepBrief { id: string; kind: string; show?: string; bk?: string; bs?: string; phrase?: string; o?: number; tn?: 1; m?: 1 }
 export interface LessonDone { course: string; courseTitle: string; id: string; title: string; unit: string; topic?: string; at: number; ok: number; all: number; sec: number; miss: string[]; steps: StepBrief[] }

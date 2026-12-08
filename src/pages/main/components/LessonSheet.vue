@@ -15,7 +15,7 @@ import AppIcon from '../../../components/AppIcon.vue'
 import { useStudentsStore } from '../../students/stores/students'
 import { priceAt } from '../../../utils/price'
 import { useGroups } from '../../../composables/useGroups'
-import StudentGrid from '../../../components/StudentGrid.vue'
+import StudentGrid from './StudentGrid.vue'
 const MAX_GROUP = 12                                              // как на сервере (server/schedule.ts)
 const studentStore = useStudentsStore()
 const props = defineProps({ lesson: Object, slot: Object })

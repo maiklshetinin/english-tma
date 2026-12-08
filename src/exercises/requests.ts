@@ -9,7 +9,7 @@ import { checkBody, checkText } from '../utils/kpcheck'
 import { bridgeBody, bridgeChat, kpPlain } from '../utils/ai'
 import { liveCheckText, gradeTool } from '../utils/kplive'
 import { evalBody } from '../utils/speech'
-import { sttBody } from '../utils/sttfile'
+import { sttBody } from './stt/sttfile'
 import { reqOf } from '../utils/overlay'
 import { ballTools } from '../utils/kpball'
 

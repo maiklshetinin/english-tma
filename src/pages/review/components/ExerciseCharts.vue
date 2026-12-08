@@ -6,7 +6,7 @@
 //  • «Зачтено» — столбики: зачтено (зелёный) и не зачтено (красный) за день, с легендой.
 // Наведение — вертикальная линия и подсказка с датой и значением. Данные — тот же журнал (utils/runlog.js exList), ничего нового с сервера.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { exWord, dur } from '../utils/runlog'
+import { exWord, dur } from '../../../utils/runlog'
 
 const props = defineProps({ sums: { type: Array, required: true } })          // сводка по дням (utils/runlog.js daySums; с сервера — GET /progress/log/days): строк упражнений графикам не нужно (06.12.2026)
 

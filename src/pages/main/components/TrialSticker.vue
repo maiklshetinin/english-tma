@@ -4,9 +4,9 @@
 // Нажал — рядом окошко: пишем текст и выбираем цвет. В базе это урок с trial: true, пустым списком учеников и color.
 // Стикер можно тащить как обычный урок (в другую ячейку или за таблицу — убрать). Сохраняется по «Готово», Esc или нажатию мимо.
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
-import { pressStart, dnd } from '../composables/useDnd'
-import { hh, fmtDate } from '../utils/dates'
-import { STICKERS, stickerVars, setLastSticker } from '../utils/sticker'
+import { pressStart, dnd } from '../../../composables/useDnd'
+import { hh, fmtDate } from '../../../utils/dates'
+import { STICKERS, stickerVars, setLastSticker } from '../../../utils/sticker'
 
 const props = defineProps({
   lesson: { type: Object, required: true },

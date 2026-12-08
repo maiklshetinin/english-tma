@@ -9,7 +9,7 @@
 import { ref, computed, watch } from 'vue'
 import { newId } from '../../../utils/id'
 import { isMediaUrl, imageSrc } from '../../../utils/media'
-import { parseCsv } from '../../../composables/useSheetImport'
+import { parseCsv } from '../useSheetImport'
 import StudySession from './StudySession.vue'
 import AppIcon from '../../../components/AppIcon.vue'
 

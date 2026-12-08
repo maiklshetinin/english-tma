@@ -5,10 +5,10 @@
 // её ученики — pick(id). С selected — режим выбора: у выбранных зелёная галочка, меню не закрывается после нажатия.
 // Используется в «Кого назначить?» (LessonSheet).
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { handle } from '../store/app'
-import { isOnline } from '../utils/online'
-import Avatar from './Avatar.vue'
-import AppIcon from './AppIcon.vue'
+import { handle } from '../../../store/app'
+import { isOnline } from '../../../utils/online'
+import Avatar from '../../../components/Avatar.vue'
+import AppIcon from '../../../components/AppIcon.vue'
 const props = defineProps({
   groups: { type: Array, default: () => [] },           // [{ key, label, members }]
   students: { type: Array, default: () => [] },         // ученики без группы

@@ -8,7 +8,7 @@ import { useEdit } from '../ctx'
 import { kpCfg, kpReady, fill as fillT } from './defaults'
 import { kpPlain } from '../../utils/ai'
 import { reqOf } from '../../utils/overlay'
-import { pickSaid, pickTr, directCover } from '../../utils/kpstt'
+import { pickSaid, pickTr, directCover } from './kpstt'
 import { ballEn, quickBlocks, matchLocal, splitBlocks, coverBlocks, netOf, openBallLive, refCover, saidCover, stem, fixDiff, ballLog, ballNet, txShow as txOpen } from '../../utils/kpball'
 const props = defineProps({ step: { type: Object, required: true }, text: { type: String, default: '' }, final: { type: String, default: '' }, done: Boolean, edit: Boolean, idle: Boolean })          // text — всё сказанное (с черновиком), final — только готовые («чёрные») куски
 const ed = useEdit()
@@ -43,7 +43,7 @@ const missing = computed(() => isLive.value ? missedL.value : blocks.value.map((
 // непокрытые куски эталона — красным. Под шаром: «Засчитано» сразу, «Не прозвучало» — только после «Готово»
 const found = ref([])          // [{ ref, said, at }]
 // «· + Transcribe» (ballStt, kpblurtext4, 02.12.2026): для каждого найденного куска — какой текст считать «сказанным». Live пишет польскую речь кириллицей,
-// Transcribe Live — польскими буквами (utils/kpball.js держит его текст в netOf(id).tr). Выбирает pickSaid (utils/kpstt.js): у Live кириллица, а у Transcribe польский — берём Transcribe;
+// Transcribe Live — польскими буквами (utils/kpball.js держит его текст в netOf(id).tr). Выбирает pickSaid (exercises/kp/kpstt.js): у Live кириллица, а у Transcribe польский — берём Transcribe;
 // оба польские — где совпало больше слов эталона. Пересчитывается само, когда Transcribe дописал. Без ballStt — found как есть
 const stt = computed(() => props.step.ballStt === true)
 const trOnly = computed(() => props.step.ballTr === true)          // kpblurtext5 (05.12.2026): без Live-текста — «сказано» только из Transcribe, строки L нет

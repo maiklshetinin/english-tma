@@ -3,7 +3,7 @@
 // и хранится в браузере (utils/tts.js, отдельно для модели и языка — PL / EN) — дальше играет бесплатно. Синяя ▶ — уже сохранён.
 // Тот же вид, что в окне одиночной озвучки (TtsDialog). v-model — имя голоса; model — для какой модели образцы.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { VOICES, speak, SAMPLES, getSampleLang, setSampleLang, sampleGet, samplePut, sampleKeys, modelName } from '../utils/tts'
+import { VOICES, speak, SAMPLES, getSampleLang, setSampleLang, sampleGet, samplePut, sampleKeys, modelName } from '../../../utils/tts'
 const props = defineProps({ modelValue: { type: String, required: true }, model: { type: String, required: true }, text: { type: String, default: '' }, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const GROUPS = [['Женские', VOICES.filter((v) => v[1] === 'женский')], ['Мужские', VOICES.filter((v) => v[1] === 'мужской')]]

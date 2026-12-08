@@ -7,12 +7,12 @@
 // «За 7 дней» и графики. Строки упражнений дня (GET /progress/log?days=…) подгружаются, когда день появляется на экране; несколько дней сразу — одним запросом.
 // Данные — server/learn.ts (runDays, runLogs); пишет просмотр курса по ходу урока (utils/runlog.js). Без сервера — этот браузер: всё сразу, из памяти.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { apiRequest, isDemo, API, fb } from '../firebase'
-import { readLocal, removeLocal, saveLocal, isDone, durExact, exList, exWord, daySums, dayOf } from '../utils/runlog'
-import { useAuthStore } from '../stores/auth'
-import { ask } from '../composables/useDialog'
-import { showToast } from '../composables/useToast'
-import { exName } from '../pages/review/utils'
+import { apiRequest, isDemo, API, fb } from '../../../firebase'
+import { readLocal, removeLocal, saveLocal, isDone, durExact, exList, exWord, daySums, dayOf } from '../../../utils/runlog'
+import { useAuthStore } from '../../../stores/auth'
+import { ask } from '../../../composables/useDialog'
+import { showToast } from '../../../composables/useToast'
+import { exName } from '../utils'
 import ExerciseCharts from './ExerciseCharts.vue'
 
 const props = defineProps({ studentId: { type: [String, Number], default: null } })   // карточка ученика у преподавателя; нет — свой журнал

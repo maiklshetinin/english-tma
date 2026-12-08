@@ -2,8 +2,8 @@
 // Колода из Google Таблицы: вставляете ссылку → слова подтягиваются. Повторная синхронизация добавляет новые слова
 // и обновляет переводы, прогресс учеников сохраняется. Запасной путь — вставить скопированные ячейки.
 import { ref, onMounted } from 'vue'
-import { fetchSheetCsv, parseCards, mergeCards } from '../composables/useSheetImport'
-import AppIcon from './AppIcon.vue'
+import { fetchSheetCsv, parseCards, mergeCards } from '../useSheetImport'
+import AppIcon from '../../../components/AppIcon.vue'
 const props = defineProps({ deck: { type: Object, required: true }, auto: Boolean })
 const url = ref(props.deck.source?.url || ''), raw = ref(''), msg = ref(''), bad = ref(false), busy = ref(false), help = ref(false), paste = ref(false)
 

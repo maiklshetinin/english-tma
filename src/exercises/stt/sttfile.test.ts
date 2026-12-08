@@ -1,9 +1,9 @@
 // @ts-nocheck — поддельный fetch
 import { describe, it, expect, vi } from 'vitest'
-vi.mock('../firebase', () => ({ apiRequest: async () => ({ ok: false, json: async () => ({}) }) }))
+vi.mock('../../firebase', () => ({ apiRequest: async () => ({ ok: false, json: async () => ({}) }) }))
 import { bars, transcribeFile } from './sttfile'
-import { ai } from './gemini'
-import { stepJson, applyStepJson, tplOf, TEMPLATES } from './lesson'
+import { ai } from '../../utils/gemini'
+import { stepJson, applyStepJson, tplOf, TEMPLATES } from '../../utils/lesson'
 
 // «Ответ по смыслу · целым аудио» (21.11.2026): запись целиком → один запрос в Gemini → текст
 describe('диктовка целым аудио', () => {

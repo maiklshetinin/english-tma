@@ -4,7 +4,7 @@
 // Если файл с чужого сайта и скачать нельзя (браузер не даёт) — вместо волны ровная полоска, длительность всё равно видна.
 // Посчитанное хранится в карточке (meta: «длительность|высоты столбиков»), чтобы не считать каждый раз.
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { waveOf } from '../utils/wave'
+import { waveOf } from '../../../utils/wave'
 const props = defineProps({ src: { type: String, required: true }, meta: { type: String, default: '' }, small: Boolean })
 const emit = defineEmits(['meta'])
 const peaks = ref(null), dur = ref(0), pos = ref(0), playing = ref(false)

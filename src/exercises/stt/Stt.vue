@@ -9,7 +9,7 @@ import { usePlay, useEdit } from '../ctx'
 import { startTranscribe, sttModel, firstKey, liveName } from '../../utils/live'
 import { ai } from '../../utils/gemini'
 import { aiIcon } from '../../utils/ai'
-import SpeechReport from '../../components/SpeechReport.vue'
+import SpeechReport from '../parts/SpeechReport.vue'
 import J from './stt.json'
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
 const p = usePlay(), ed = useEdit()

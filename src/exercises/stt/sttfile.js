@@ -2,12 +2,12 @@
 // после «Стоп» отправляем всю запись ОДНИМ запросом в Gemini (текстовая модель, слушает аудио) — обратно текст.
 // Не Transcribe Live: та работает только потоком (кусками по 100 мс, черновик на лету), целый файл не принимает.
 // Модель — свежая Flash Lite ключа (как у «Теста речи» и проверки «· Gemini API»), ключи — из профиля по очереди (квота — следующий).
-import { overlay } from './overlay'
-import { WORKLET } from './live'
-import { wavOf, LANG_NAME } from './speech'
-import { ai, mark, retryMs, errText, mask } from './gemini'
-import { checkModels } from './kpcheck'
-import { STT, fill } from '../exercises/kp/defaults'
+import { overlay } from '../../utils/overlay'
+import { WORKLET } from '../../utils/live'
+import { wavOf, LANG_NAME } from '../../utils/speech'
+import { ai, mark, retryMs, errText, mask } from '../../utils/gemini'
+import { checkModels } from '../../utils/kpcheck'
+import { STT, fill } from '../kp/defaults'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models'
 export const FILE_MAX_SEC = 180          // дольше — запись останавливается сама

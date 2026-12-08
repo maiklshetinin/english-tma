@@ -4,7 +4,7 @@
 // Листать — большие стрелки по бокам или ← → (если открыто из списка), Esc — закрыть.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import AppIcon from '../../../components/AppIcon.vue'
-import AudioWave from '../../../components/AudioWave.vue'
+import AudioWave from './AudioWave.vue'
 import TtsDialog from '../../../components/TtsDialog.vue'
 import { aiIcon } from '../../../utils/ai'
 import { cardJson } from '../cardsJson'

@@ -3,9 +3,9 @@
 // критерии, ошибки с исправлениями, произношение, сильные стороны, советы). Встраивается куда угодно:
 //   <SpeechReport :chunks="записанные куски Int16Array 16 кГц" :transcript="текст" lang="pl-PL" />
 import { ref, computed, onMounted } from 'vue'
-import { assessSpeech, wavOf, CRIT, MIN_SEC, LANG_NAME, getSpeechPick, setSpeechPick, checkName } from '../utils/speech'
-import { checkModels, limitOf } from '../utils/kpcheck'
-import { ai } from '../utils/gemini'
+import { assessSpeech, wavOf, CRIT, MIN_SEC, LANG_NAME, getSpeechPick, setSpeechPick, checkName } from '../../utils/speech'
+import { checkModels, limitOf } from '../../utils/kpcheck'
+import { ai } from '../../utils/gemini'
 const props = defineProps({ chunks: { type: Array, default: () => [] }, transcript: { type: String, default: '' }, lang: { type: String, default: 'pl-PL' }, report: { type: Object, default: null }, bare: Boolean })          // report — готовый отчёт (оценка шла в фоне); bare — без кнопки и выбора модели
 const st = ref('idle'), err = ref(''), own = ref(null), models = ref([]), pick = ref(getSpeechPick())
 const sec = computed(() => props.chunks.reduce((a, c) => a + c.length, 0) / 16000)

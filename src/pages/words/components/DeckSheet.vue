@@ -5,7 +5,7 @@ import { ask } from '../../../composables/useDialog'
 import { ref } from 'vue'
 import { showToast } from '../../../composables/useToast'
 import AppIcon from '../../../components/AppIcon.vue'
-import SheetLink from '../../../components/SheetLink.vue'
+import SheetLink from './SheetLink.vue'
 import { useDecksStore } from '../stores/decks'
 const deckStore = useDecksStore()
 const props = defineProps({ deck: { type: Object, required: true } })

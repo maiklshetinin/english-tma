@@ -2,16 +2,16 @@
 // Пакетная озвучка (20.11.2026): табличка «что озвучить» (карточки колоды: слово и пример; потом — экраны уроков),
 // галочками отмечаешь, выбираешь голос, модель и размер пачки — «Озвучить»: фразы идут пачками (одна пачка = один запрос TTS,
 // у бесплатного проекта 10 в сутки на модель), между пачками пауза (3 запроса в минуту). Звук пачки режется на куски
-// (utils/ttssplit.js — как в «Gemini TTS Studio»); кусок сразу в своей строке — послушать; съехала граница — потянуть ползунок
+// (pages/words/ttssplit.js — как в «Gemini TTS Studio»); кусок сразу в своей строке — послушать; съехала граница — потянуть ползунок
 // на волне пачки или переозвучить одну строку (↻). «Сохранить» — готовые куски в карточки (родитель: @save).
 //   items: [{ key, id, field, label, kind, text, has, by }]
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
-import { VOICES, getVoice, setVoice, speak, getModel, setModel, ttsModels, knownModels, modelName, pcmToWav } from '../utils/tts'
-import { batchText, splitPcm, rangesOf, peaks } from '../utils/ttssplit'
-import { ai } from '../utils/gemini'
+import { VOICES, getVoice, setVoice, speak, getModel, setModel, ttsModels, knownModels, modelName, pcmToWav } from '../../../utils/tts'
+import { batchText, splitPcm, rangesOf, peaks } from '../ttssplit'
+import { ai } from '../../../utils/gemini'
 import VoicePicker from './VoicePicker.vue'
 import KeyTable from './KeyTable.vue'
-import { aiIcon } from '../utils/ai'
+import { aiIcon } from '../../../utils/ai'
 
 const props = defineProps({ title: { type: String, default: 'Озвучить' }, items: { type: Array, required: true } })
 const emit = defineEmits(['close', 'save'])

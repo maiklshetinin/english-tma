@@ -1,6 +1,6 @@
-import { apiFetch } from '../firebase'
-import { newId } from '../utils/id'
-import { isMediaUrl } from '../utils/media'
+import { apiFetch } from '../../firebase'
+import { newId } from '../../utils/id'
+import { isMediaUrl } from '../../utils/media'
 // Колонки таблицы: A — слово, B — перевод, C — пример, D — перевод примера, E — ссылка на фото, F — ссылка на озвучку (C–F необязательны).
 // Первая строка-заголовок пропускается.
 export function sheetUrlToCsv(url) {
