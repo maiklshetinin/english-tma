@@ -6,18 +6,18 @@
 //    пример — текстом; видео / фото / звук — нажать на место под файл или перетащить файл; «из карточек» — слова из колод.
 //  • Переставить экран — тянуть за шапку карточки вдоль рельса. Удалить — корзина в шапке или Delete.
 // Координаты — холста (родитель масштабирует .world); x, y — центр бусины урока на вертикальном рельсе.
-import { say } from '../composables/useDialog'
+import { say } from '../../composables/useDialog'
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
-import LessonPlayer from '../components/LessonPlayer.vue'
-import { exOf } from '../exercises'
-import { provideEdit } from '../exercises/ctx'
-import { useDecksStore } from '../pages/words/stores/decks'
-import { stepJson, applyStepJson, tplOf, tplTitle, tplDesc, SKILL_T, skillsOf, BOOK } from '../utils/lesson'
-import { assemble } from '../exercises/assemble'
-import { requests } from '../exercises/requests'
+import LessonPlayer from '../../components/LessonPlayer.vue'
+import { exOf } from '../../exercises'
+import { provideEdit } from '../../exercises/ctx'
+import { useDecksStore } from '../words/stores/decks'
+import { stepJson, applyStepJson, tplOf, tplTitle, tplDesc, SKILL_T, skillsOf, BOOK } from '../../utils/lesson'
+import { assemble } from '../../exercises/assemble'
+import { requests } from '../../exercises/requests'
 import JsonModal from './JsonModal.vue'
-import { stepSchema } from '../exercises/schema'          // «Что принимает» в окне JSON экрана (23.11.2026)          // правка JSON — большое окно «как в VS Code» (21.11.2026)
-import { KINDS, FINAL, STEPS_MAX, OPTS_MAX, PAIRS_MAX, stepIssue, stepRefs, cardToIntro, cardToOpt, cardToPair, stepMin, fmtMin, MIN_CHOICES, KIND_MIN, RAIL_X0, PHONE_W, SCR_SCALE, SCR_W, SCR_GAP, SCR_MIN_H } from '../utils/lesson'
+import { stepSchema } from '../../exercises/schema'          // «Что принимает» в окне JSON экрана (23.11.2026)          // правка JSON — большое окно «как в VS Code» (21.11.2026)
+import { KINDS, FINAL, STEPS_MAX, OPTS_MAX, PAIRS_MAX, stepIssue, stepRefs, cardToIntro, cardToOpt, cardToPair, stepMin, fmtMin, MIN_CHOICES, KIND_MIN, RAIL_X0, PHONE_W, SCR_SCALE, SCR_W, SCR_GAP, SCR_MIN_H } from '../../utils/lesson'
 
 const props = defineProps({
   item: { type: Object, required: true },

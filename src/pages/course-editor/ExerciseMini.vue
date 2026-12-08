@@ -4,8 +4,8 @@
 // Поменяли шаблон или плеер — поменялся и значок (18.11.2026). Нажатия выключены, звук и видео не грузятся.
 // size: 'tray' / 'rail' — 124×156, как в меню «Exercise». idle (23.11.2026) — таймеры и анимации шаблона в значке стоят. Не шаблон экрана (например, «Готовый урок») — стопка карточек.
 import { computed } from 'vue'
-import LessonPlayer from '../components/LessonPlayer.vue'
-import { TEMPLATES, PHONE_W, MINI_W, MINI_H } from '../utils/lesson'
+import LessonPlayer from '../../components/LessonPlayer.vue'
+import { TEMPLATES, PHONE_W, MINI_W, MINI_H } from '../../utils/lesson'
 const props = defineProps({ id: { type: String, required: true }, size: { type: String, default: 'tray' } })
 const ALIAS = { spell: 'order', speak: 'sayword' }          // старые id шаблонов
 const bid = computed(() => { const b = props.id.replace(/^pg_/, ''); return ALIAS[b] ?? b })

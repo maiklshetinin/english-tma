@@ -9,9 +9,9 @@
 // readonly — только посмотреть (экран чужого курса). how — { parts: [{ to, text }], warn: [], own?: [] } или null (нет панели); note — строка над сборкой; error — ошибка от родителя.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import JsonEdit from './JsonEdit.vue'
-import { checkKeys, blankOf } from '../exercises/schema'
+import { checkKeys, blankOf } from '../../exercises/schema'
 import { jsonTheme, setJsonTheme, JSON_THEMES } from './jsonTheme.js'
-import { TEMPLATES, typeId } from '../utils/lesson'
+import { TEMPLATES, typeId } from '../../utils/lesson'
 
 const props = defineProps({
   modelValue: { type: String, default: '' }, title: { type: String, default: 'JSON' }, sub: { type: String, default: '' },

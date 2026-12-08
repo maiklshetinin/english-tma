@@ -8,6 +8,7 @@
 |---|---|---|
 | Главная (преподаватель) | `main/` | расписание-сетка, ученики на панели, деньги недели |
 | Курсы / Путь | `courses/` | `TeacherPath` и `StudentPath`, просмотр курса, стор пути (`stores/path.ts`) |
+| Редактор курсов (`/courses`, открывается из «Курсы») | `course-editor/` | холст глав и уроков, ветка урока, окно JSON; свой `README.md` внутри |
 | Review | `review/` | словарь ученика, алгоритм повторений (`/review/algo`), навыки, журнал |
 | Ученики (преподаватель) | `students/` | список и карточка ученика, редактор пути ученика, стор учеников |
 | Слова (у ученика «cards») | `words/` | колоды и карточки, повторения (FSRS), `CardStudio` (`/cards-studio`), сторы `decks` и `srs` |
@@ -38,7 +39,6 @@
 
 ## Что пока вне `pages/`
 
-- `course-editor/` — редактор курсов (маршрут `/courses`).
 - `exercises/` — типы упражнений, у них своя схема «одна папка — один тип» (см. `exercises/README.md` и `exercises/MIGRATION.md`).
 - общие `components/`, `composables/`, `utils/`, `stores/`, `store/`, `App.vue`, `router.ts`.
 
@@ -56,6 +56,13 @@ node src/pages/update-tree.mjs --tests    # вместе с тестами
 <!-- tree:start -->
 ```
 pages/
+├── course-editor/
+│   ├── CourseEditor.vue
+│   ├── ExerciseMini.vue
+│   ├── JsonEdit.vue
+│   ├── JsonModal.vue
+│   ├── jsonTheme.js
+│   └── LessonRail.vue
 ├── courses/
 │   ├── components/
 │   │   ├── CourseList.vue
