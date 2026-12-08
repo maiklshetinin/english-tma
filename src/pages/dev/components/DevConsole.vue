@@ -2,9 +2,9 @@
 // Консоль сервера — для разработчика: те же строки, что в логах Render (server/devops.ts), новые приходят сразу по живому соединению.
 // Фильтры «все / ошибки / медленные», поиск, пауза (новые копятся и не двигают список), «копировать» видимое — скинуть кусок лога.
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { request } from '../stores/api'
-import { liveSend, onLive, live } from '../composables/useLive'
-import { showToast } from '../composables/useToast'
+import { request } from '../../../stores/api'
+import { liveSend, onLive, live } from '../../../composables/useLive'
+import { showToast } from '../../../composables/useToast'
 
 defineProps({ fill: Boolean })          // fill — во всю высоту (вкладка «Консоль» панели разработчика)
 const MAX = 1500

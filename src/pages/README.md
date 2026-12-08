@@ -15,6 +15,7 @@
 | Уроки (ученик) | `lessons/` | календарь, чеки, стор расписания (`stores/schedule.ts`) |
 | Инфо (преподаватель) | `info/` | доходы по месяцам |
 | Профиль | `profile/` | `TeacherProfile`, `StudentProfile`, «Как работает курс» (`/profile/course-how`) |
+| Панель разработчика (оверлей, подключается в `App.vue`) | `dev/` | `DevTools` и вкладки: активность, ИИ, консоль, сервер, расход, визиты |
 
 Вкладки и маршруты — `src/store/app.ts` (`TABS`) и `src/router.ts`.
 
@@ -78,6 +79,17 @@ pages/
 │   ├── path.ts
 │   ├── StudentPath.vue
 │   └── TeacherPath.vue
+├── dev/
+│   ├── components/
+│   │   ├── DevActivity.vue
+│   │   ├── DevAi.vue
+│   │   ├── DevConsole.vue
+│   │   ├── DevDeploy.vue
+│   │   ├── DevServer.vue
+│   │   ├── DevUsage.vue
+│   │   ├── DevVisits.vue
+│   │   └── MiniChart.vue
+│   └── DevTools.vue
 ├── info/
 │   └── TeacherInfo.vue
 ├── lessons/

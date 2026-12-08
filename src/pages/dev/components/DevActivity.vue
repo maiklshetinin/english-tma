@@ -3,11 +3,11 @@
 // День: заходы, «активен» (были действия) и «открыто» (просто на экране), лента по времени и таблица по вкладкам.
 // Неделя: активное время по дням у каждого; нажать на день — открыть его. Включается в «Профиле → Для разработчика».
 import { ref, computed, watch, onMounted } from 'vue'
-import { request } from '../stores/api'
-import { TABS } from '../store/app'
-import Avatar from './Avatar.vue'
-import AppIcon from './AppIcon.vue'
-import { devJump } from '../composables/useNetLog'
+import { request } from '../../../stores/api'
+import { TABS } from '../../../store/app'
+import Avatar from '../../../components/Avatar.vue'
+import AppIcon from '../../../components/AppIcon.vue'
+import { devJump } from '../../../composables/useNetLog'
 
 const pad = (n) => String(n).padStart(2, '0')
 const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`

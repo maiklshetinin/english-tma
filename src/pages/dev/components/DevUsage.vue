@@ -2,7 +2,7 @@
 // Нагрузка на базу — для разработчика, в стиле графика Usage в Firebase: свой счётчик сервера (server/metrics.ts) — чтения и записи,
 // которые делает наш сервер, и «откуда чтения» по запросам. Чтений из консоли Firebase тут нет (точные цифры — Firebase → Usage).
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { request } from '../stores/api'
+import { request } from '../../../stores/api'
 
 const RANGES = [['hour', 'Час'], ['day', 'Сутки'], ['month', 'Месяц']]
 const range = ref('day')

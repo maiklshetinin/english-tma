@@ -13,7 +13,7 @@ import GlobalCursors from './components/GlobalCursors.vue'
 import ScreenNotes from './components/ScreenNotes.vue'
 import BlockGate from './components/BlockGate.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
-import DevTools from './components/DevTools.vue'
+import DevTools from './pages/dev/DevTools.vue'
 import './composables/useUpdate'      // «Обновить у всех» от разработчика
 import { useTabBadge } from './composables/useTabBadge'
 import { startLive, stopLive, setWhere, onLive, liveSend } from './composables/useLive'

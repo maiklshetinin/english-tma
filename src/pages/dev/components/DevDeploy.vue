@@ -4,9 +4,9 @@
 //  • без ключа — Deploy Hook и завершение процесса: «готово» понимаем по тому, что сервер вернулся с новым временем старта.
 // Карточка прогресса появляется и когда сборку запустили не отсюда (из Render или автодеплоем) — по статусу последней сборки.
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { request, post } from '../stores/api'
-import { ask } from '../composables/useDialog'
-import { showToast } from '../composables/useToast'
+import { request, post } from '../../../stores/api'
+import { ask } from '../../../composables/useDialog'
+import { showToast } from '../../../composables/useToast'
 
 const info = ref(null)          // { via: 'api' | 'hook' | '', deploys, commit, startedAt }
 const op = ref(null)            // что запустили отсюда: { kind: 'deploy' | 'restart', t0, start0, down, done, fail, commit }

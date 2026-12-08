@@ -2,7 +2,7 @@
 // Сервер — для разработчика: запросы и ошибки, время ответа, память и CPU по минутам (server/devops.ts), самые тяжёлые запросы,
 // пересборка и перезапуск с прогрессом — DevDeploy.vue.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { request } from '../stores/api'
+import { request } from '../../../stores/api'
 import MiniChart from './MiniChart.vue'
 import DevDeploy from './DevDeploy.vue'
 

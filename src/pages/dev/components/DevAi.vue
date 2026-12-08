@@ -3,11 +3,11 @@
 // Ключей Gemini больше нет: проверку делает открытый чат (ChatGPT / Gemini / Claude) в браузере преподавателя — скрипт Tampermonkey
 // public/ai-bridge.user.js забирает задания с сервера (server/ai.ts) и отдаёт ответ чата. Здесь — в сети ли мост и строка подключения.
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { request, post } from '../stores/api'
-import { API } from '../firebase'
-import { showToast } from '../composables/useToast'
-import { ask } from '../composables/useDialog'
-import { aiIcon } from '../utils/ai'
+import { request, post } from '../../../stores/api'
+import { API } from '../../../firebase'
+import { showToast } from '../../../composables/useToast'
+import { ask } from '../../../composables/useDialog'
+import { aiIcon } from '../../../utils/ai'
 
 const st = ref(null), err = ref(''), show = ref(false), now = ref(Date.now())
 const SCRIPT = location.origin + import.meta.env.BASE_URL + 'ai-bridge.user.js'

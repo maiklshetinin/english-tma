@@ -4,14 +4,14 @@
 // #app на время панели становится своим «окном» (position: fixed + transform — фиксированные элементы приложения живут внутри него).
 // Вкладки: Консоль сервера, Нагрузка на базу, Сервер, Логи (журнал заходов: кто, когда, с чего), ИИ (ключи Gemini для «Ответа по смыслу», 19.11.2026) и Активность (учёт по людям, 19.11.2026; вкладку «Сеть» убрали 18.11.2026 — дубль Network в Chrome DevTools). Ширина, высота, вкладка — запоминаются.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { devtools } from '../composables/useNetLog'
-import DevConsole from './DevConsole.vue'
-import DevUsage from './DevUsage.vue'
-import DevServer from './DevServer.vue'
-import DevActivity from './DevActivity.vue'
-import DevVisits from './DevVisits.vue'
-import DevAi from './DevAi.vue'
-import { theme } from '../composables/useTelegram'
+import { devtools } from '../../composables/useNetLog'
+import DevConsole from './components/DevConsole.vue'
+import DevUsage from './components/DevUsage.vue'
+import DevServer from './components/DevServer.vue'
+import DevActivity from './components/DevActivity.vue'
+import DevVisits from './components/DevVisits.vue'
+import DevAi from './components/DevAi.vue'
+import { theme } from '../../composables/useTelegram'
 // Вид — как панель «Графики» в уроке (CourseViewer.vue): перегородка с «ручкой», размер «ширина × высота» пока тянешь,
 // вкладки как в DevTools и свой выключатель «Тёмная» (общий с «Графиками»: tma.graphsTheme; не трогали — как у приложения)
 const gStored = ref((() => { try { const v = localStorage.getItem('tma.graphsTheme'); return v === 'dark' || v === 'light' ? v : null } catch { return null } })())

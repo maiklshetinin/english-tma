@@ -3,11 +3,11 @@
 // Пишется всегда, даже при выключенном учёте активности. Новые сверху, разделители по дням со счётчиком.
 // Строка на высоту кружка: время, аватар, имя, роль, тег «Сайт» / «Telegram», справа устройство. Нажатие — человек в «Активности» за этот день.
 import { ref, computed, watch, onMounted } from 'vue'
-import { request, post } from '../stores/api'
-import { ask } from '../composables/useDialog'
-import { showToast } from '../composables/useToast'
-import Avatar from './Avatar.vue'
-import { devtools, devJump } from '../composables/useNetLog'
+import { request, post } from '../../../stores/api'
+import { ask } from '../../../composables/useDialog'
+import { showToast } from '../../../composables/useToast'
+import Avatar from '../../../components/Avatar.vue'
+import { devtools, devJump } from '../../../composables/useNetLog'
 
 const pad = (n) => String(n).padStart(2, '0')
 const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
