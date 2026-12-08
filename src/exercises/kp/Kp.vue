@@ -14,7 +14,7 @@ import TtsDialog from '../../components/TtsDialog.vue'
 import { modelName } from '../../utils/tts'
 import { firstKey, liveName } from '../../utils/live'
 import KpText from './KpText.vue'
-import { kpNet, startDictate, txShow } from './session'
+import { kpEn, kpNet, startDictate, txShow } from './session'
 import { kpCfg } from './defaults'
 import J from './kp.json'
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
@@ -80,6 +80,9 @@ onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); clearInterval(thinkT
 // ---------- Вторая расшифровка (Transcribe Live): что она слышит, пока микрофон включён ----------
 const trSt = computed(() => net.value?.tr ?? null)
 const trTag = computed(() => { const t = trSt.value; const nm = t?.model ? liveName(t.model) : 'Transcribe Live'; return !t ? '' : t.st === 'err' ? nm + ': ' + t.err : t.st === 'on' ? nm + ' ✓' : nm + ': подключаюсь…' })
+const trName = computed(() => { const m = trSt.value?.model; return m ? liveName(m) : 'Transcribe Live' })          // подпись над строкой Transcribe, напр. «Gemini 3.5 Transcribe Live»
+const lvName = computed(() => String(net.value?.model || 'Gemini Live').replace(/ · Live$/, ''))          // подпись над строкой Live
+const liveDraft = computed(() => (kpEn.live ? dicDraft.value : ''))          // Live выключен — в dicDraft идёт черновик Transcribe (session.js: hearH.interim), он уже показан в строке Transcribe
 const trMark = ref(0)
 watch(dic, (v) => { if (v === 'live') trMark.value = (trSt.value?.text || '').length })          // окно прячется сразу, как микрофон выключили
 const trShow = computed(() => { const t = trSt.value; if (!t || dic.value !== 'live') return ''; const x = ((t.text || '').slice(trMark.value) + ' ' + (t.interim || '')).trim(); if (!x) return ''; return x.length > 140 ? '…' + x.slice(-140) : x })
@@ -92,6 +95,7 @@ const liveLine = computed(() => { const x = liveLine0(); return x && x.st !== 'e
 function liveLine0() {
   const n = net.value; if (!n) return null
   const name = String(n.model || 'Gemini Live').replace(/ · Live$/, '')
+  if (!kpEn.live && n.cover.st !== 'err') return { st: dic.value === 'live' ? 'rec' : 'open', t: name + ' выключен · ' + (kpEn.tr ? 'слушает только Transcribe' : 'обе нейросети выключены') }
   if (n.cover.st === 'err') return { st: 'error', t: name + ' · ' + n.cover.txt }
   const L = n.lv, last = L?.last ? (L.last.n ? `засчитано ${L.last.n}` : 'нового нет') + ' за ' + sec1(L.last.ms) + ' с' : ''
   if (L?.ph === 'think') return { st: 'connecting', t: name + ' · Gemini ищет совпадения… ' + sec1(lvNow.value - L.at) + ' с' }
@@ -191,11 +195,8 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 
     <KpText :step="step" :edit="!!p.edit" :done="!!p.st.done" :idle="idle" />
     <div class="kth">
-      <div v-if="p.edit || thinking" class="kl pdf"><label>Ваш ответ</label><span>{{ p.edit ? `зачёт от ${pass}%` : '' }}</span></div>
+      <div v-if="p.edit" class="kl pdf"><label>Ваш ответ</label><span>{{ p.edit ? `зачёт от ${pass}%` : '' }}</span></div>
       <div v-if="p.edit" class="ka ro" title="Тут ученик отвечает голосом по-польски">Mikołajki obchodzimy…</div>
-      <div v-else-if="thinking" class="ka done">{{ p.st.text }}<span v-if="spokeS >= 1" class="kmeta" title="Сколько вы говорили — сумма записей">🎙 {{ mmss(spokeS) }}</span></div>          <!-- ответ «уходит вверх» пузырём -->
-      <div v-if="thinking" class="kthink" aria-live="polite"><span class="kthi"><img v-if="gIcon" :src="gIcon" alt="" /></span>
-        <span class="kthx">Gemini проверяет ответ</span><span class="kths">{{ thinkSec ? thinkSec + ' с' : '' }}</span></div>
       <div v-if="p.edit" class="kb ref pdf">
         <div class="kh"><span class="kht">Эталон</span></div>
         <ExText v-model="step.ideal" tag="p" class="kr raw" ph="Полный «идеальный» ответ. Слова из него проявляются, когда ученик их сказал" multi />
@@ -208,8 +209,8 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   <!-- строка ввода в подвале: «рация» (нажал — говоришь, нажал ещё раз — выключил) и «Готово»; под ней — тихо: состояние Live и расшифровки -->
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
     <div class="kpt" :class="[dic, { off: idle }]" @pointerdown.stop>
-      <div v-if="trShow" class="kcd kct" aria-live="polite">{{ trShow }}</div>
-      <div v-if="dicDraft || dicErr" class="kcd" :class="{ er: dicErr && !dicDraft }" aria-live="polite"><small v-if="dicDraft" class="kcl">Live слышит</small>{{ dicDraft || dicErr }}</div>
+      <div v-if="trShow" class="kcd kct" aria-live="polite"><small class="kcl">{{ trName }} слышит</small>{{ trShow }}</div>
+      <div v-if="liveDraft || dicErr" class="kcd" :class="{ er: dicErr && !liveDraft }" aria-live="polite"><small v-if="liveDraft" class="kcl">{{ lvName }} слышит</small>{{ liveDraft || dicErr }}</div>
       <div class="kpr">
         <button type="button" class="kptt" :class="dic" :disabled="idle || p.st.busy" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, Live сразу засчитает слова' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
           <svg v-if="dic === 'live'" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
@@ -306,7 +307,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 @media (prefers-reduced-motion: reduce) { .kdd { animation: none } }
 .kl.pdf label, .pdf .kht { padding: 2px 10px; border-radius: 7px; background: #f2dab5; font-family: 'PT Serif', Georgia, serif; font-size: 14px; font-style: italic; font-weight: 700; color: #7b4224; text-transform: none; letter-spacing: 0 }
 .kh { display: flex; align-items: center; gap: 4px; font-family: var(--font); font-size: 12px; font-weight: 800; color: #6b5a48; text-transform: uppercase; letter-spacing: .3px }
-.kct { color: #351a05; font-style: normal; font-weight: 600 } .kct small, .kcl { display: block; font-size: 11px; font-style: normal; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: #b9a58d }          /* «· + Transcribe»: окно слышит */
+.kct { color: #351a05; font-style: normal; font-weight: 600 } .kct small, .kcl { display: block; font-size: 12px; font-style: normal; font-weight: 700; margin-bottom: 1px; color: #9a8268 }          /* «· + Transcribe»: окно слышит */
 .kcd { color: #6f6f6f; font-family: var(--font); font-size: 15px; font-style: italic; font-weight: 500; line-height: 1.55 } .kcd.er { color: #b3261e; font-size: 12.5px; font-style: normal; font-weight: 700 }
 .kpt { display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid rgba(0, 0, 0, .1); border-radius: 20px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .04) } .kpt.off { opacity: .55; pointer-events: none }
 .kpr { display: flex; align-items: center; gap: 8px }
