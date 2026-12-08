@@ -9,7 +9,7 @@ import { createMemoryHistory } from 'vue-router'
 import { TABS } from './store/app'
 import { createAppRouter } from './router'
 import { useAuthStore } from './stores/auth'
-import { useDecksStore } from './stores/decks'
+import { useDecksStore } from './pages/words/stores/decks'
 
 describe('все экраны в демо-режиме', () => {
   it('ни одна вкладка и ни одна карточка не выдаёт предупреждений или ошибок', async () => {

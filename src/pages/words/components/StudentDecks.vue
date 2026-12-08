@@ -1,8 +1,8 @@
 <script setup>
 // Блок в профиле ученика: какие колоды ему назначены и сколько у него к повторению.
-import { deckCounts } from '../composables/useSrs'
-import { showToast } from '../composables/useToast'
-import AppIcon from './AppIcon.vue'
+import { deckCounts } from '../useSrs'
+import { showToast } from '../../../composables/useToast'
+import AppIcon from '../../../components/AppIcon.vue'
 import { useDecksStore } from '../stores/decks'
 const deckStore = useDecksStore()
 const props = defineProps({ studentId: { type: [String, Number], required: true } })

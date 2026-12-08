@@ -7,9 +7,9 @@ const apiRequest = vi.fn()
 vi.mock('../firebase', () => ({ isDemo: false, apiRequest: (...a: unknown[]) => apiRequest(...a), apiFetch: vi.fn(), tg: undefined, fb: null }))
 
 import { useContentStore } from './content'
-import { useDecksStore } from './decks'
+import { useDecksStore } from '../pages/words/stores/decks'
 import { usePathStore } from './path'
-import { useSrsStore } from './srs'
+import { useSrsStore } from '../pages/words/stores/srs'
 import { useStudentsStore } from './students'
 import { session } from './session'
 

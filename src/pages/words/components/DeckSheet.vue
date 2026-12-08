@@ -1,11 +1,11 @@
 <script setup>
 // Настройки колоды (окно из редактора колоды): название, лимит новых в день, Google Таблица, удаление.
 // Колода в «Словах» — только база преподавателя: назначают её ученику в его карточке («Путь и слова» → «Колоды», StudentDecks.vue).
-import { ask } from '../composables/useDialog'
+import { ask } from '../../../composables/useDialog'
 import { ref } from 'vue'
-import { showToast } from '../composables/useToast'
-import AppIcon from './AppIcon.vue'
-import SheetLink from './SheetLink.vue'
+import { showToast } from '../../../composables/useToast'
+import AppIcon from '../../../components/AppIcon.vue'
+import SheetLink from '../../../components/SheetLink.vue'
 import { useDecksStore } from '../stores/decks'
 const deckStore = useDecksStore()
 const props = defineProps({ deck: { type: Object, required: true } })

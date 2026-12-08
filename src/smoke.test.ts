@@ -9,7 +9,7 @@ import { useAuthStore } from './stores/auth'
 import { useStudentsStore } from './stores/students'
 import { useScheduleStore } from './stores/schedule'
 import { usePathStore } from './stores/path'
-import { useDecksStore } from './stores/decks'
+import { useDecksStore } from './pages/words/stores/decks'
 
 describe('приложение в демо-режиме', () => {
   it('преподаватель видит учеников и уроки в сетке, ученик — свой экран', async () => {

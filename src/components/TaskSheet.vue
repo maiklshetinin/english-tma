@@ -3,7 +3,7 @@
 import { ref, computed } from 'vue'
 import { relDay, fmtDate, deckOf } from '../store/app'
 import AppIcon from './AppIcon.vue'
-import StudySession from './StudySession.vue'
+import StudySession from '../pages/words/components/StudySession.vue'
 import { useAuthStore } from '../stores/auth'
 const auth = useAuthStore()
 const props = defineProps({ node: { type: Object, required: true } })

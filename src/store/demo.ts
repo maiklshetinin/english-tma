@@ -4,11 +4,11 @@ import type { Card, Deck, PathNode, PathUnit, Preset, SrsUser, Student } from '.
 import { hh, iso, weekDates } from '../utils/dates'
 import { newId } from '../utils/id'
 import { flat } from '../utils/path'
-import { useDecksStore } from '../stores/decks'
+import { useDecksStore } from '../pages/words/stores/decks'
 import { usePathStore } from '../stores/path'
 import { useScheduleStore, slotKey } from '../stores/schedule'
 import { useGroupsStore } from '../stores/groups'
-import { useSrsStore } from '../stores/srs'
+import { useSrsStore } from '../pages/words/stores/srs'
 import { answer } from '../utils/fsrs'
 import { useStudentsStore } from '../stores/students'
 

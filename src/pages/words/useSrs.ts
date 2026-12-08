@@ -1,11 +1,11 @@
 // Интервальные повторения как в Anki: шаги изучения 1 мин → 10 мин, затем FSRS (src/utils/fsrs.ts). Оценки: 0 Снова, 1 Трудно, 2 Хорошо, 3 Легко.
 // Прогресс хранится отдельно у каждого пользователя (stores/srs.ts): userKey — 'teacher' или id ученика, поэтому одну колоду
 // можно назначить многим ученикам без смешения прогресса. Здесь — только алгоритм и подсчёты, без собственного состояния.
-import type { Card, Deck, SrsState } from '../../server/types'
-import { useSrsStore } from '../stores/srs'
-import { ymd, relDay } from '../utils/dates'
-import { answer, label, dueMs, phaseOf, LEARN_AHEAD } from '../utils/fsrs'
-import { deckCfg } from '../stores/algo'           // настройки колод — «Алгоритм повторений»
+import type { Card, Deck, SrsState } from '../../../server/types'
+import { useSrsStore } from './stores/srs'
+import { ymd, relDay } from '../../utils/dates'
+import { answer, label, dueMs, phaseOf, LEARN_AHEAD } from '../../utils/fsrs'
+import { deckCfg } from '../../stores/algo'           // настройки колод — «Алгоритм повторений»
 
 export const LEARNED_DAYS = 21         // слово «выучено» (как «зрелые» в Anki), когда интервал повторения ≥ 21 дня
 export const today = (): string => ymd(new Date())

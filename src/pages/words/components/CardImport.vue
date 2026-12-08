@@ -7,11 +7,11 @@
 //  • Фото и озвучка по ссылке остаются ссылками (как Google Диск сейчас); свои файлы можно бросить потом в таблицу — они уйдут в хранилище колоды.
 //  • Добавить к колоде (совпадающее слово обновляется, прогресс учеников сохраняется) или заменить все карточки.
 import { ref, computed, watch } from 'vue'
-import { newId } from '../utils/id'
-import { isMediaUrl, imageSrc } from '../utils/media'
-import { parseCsv } from '../composables/useSheetImport'
+import { newId } from '../../../utils/id'
+import { isMediaUrl, imageSrc } from '../../../utils/media'
+import { parseCsv } from '../../../composables/useSheetImport'
 import StudySession from './StudySession.vue'
-import AppIcon from './AppIcon.vue'
+import AppIcon from '../../../components/AppIcon.vue'
 
 // auto — сразу добавить в колоду без окна, если всё однозначно (один лист, слово и перевод нашлись, влезает в колоду);
 // иначе — показать окно. Что взяли из каких столбцов — уходит в done (колода показывает это полосой с «Отменить»).

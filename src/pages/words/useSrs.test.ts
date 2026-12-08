@@ -1,13 +1,13 @@
 // Тесты алгоритма повторений как в Anki (шаги 1 мин / 10 мин + FSRS): интервалы, очередь, дневной лимит новых.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type { Deck } from '../../server/types'
+import type { Deck } from '../../../server/types'
 
-vi.mock('../firebase', () => ({ isDemo: true, apiRequest: vi.fn(), apiFetch: vi.fn(), tg: undefined, fb: null }))
+vi.mock('../../firebase', () => ({ isDemo: true, apiRequest: vi.fn(), apiFetch: vi.fn(), tg: undefined, fb: null }))
 
 import { buildQueue, deckCounts, intervalLabel, kindOf, nextSrs, rate, restore, snapshot, srsOf, today, userStats } from './useSrs'
-import { fmtSpan, ymdOf as ymd } from '../utils/fsrs'
-import { useSrsStore } from '../stores/srs'
+import { fmtSpan, ymdOf as ymd } from '../../utils/fsrs'
+import { useSrsStore } from './stores/srs'
 
 const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, front: `w${i}`, back: `п${i}` }))
 const deck = (n: number, o: Partial<Deck> = {}): Deck => ({ id: 'd', title: 'D', forAll: true, assigned: [], newPerDay: 20, source: { url: '', lastSync: null }, cards: cards(n), ...o })

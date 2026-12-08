@@ -9,13 +9,13 @@ vi.mock('./firebase', () => ({ isDemo: false, apiRequest: (path: string, o?: Req
 
 import { loadDemo, DEMO_STUDENTS } from './store/demo'
 import { usePathStore } from './stores/path'
-import { useDecksStore } from './stores/decks'
-import { useSrsStore } from './stores/srs'
+import { useDecksStore } from './pages/words/stores/decks'
+import { useSrsStore } from './pages/words/stores/srs'
 import { useStudentsStore } from './stores/students'
 import { session } from './stores/session'
 import { addNode, addUnit } from './utils/path'
 import { newId } from './utils/id'
-import { nextSrs, rate } from './composables/useSrs'
+import { nextSrs, rate } from './pages/words/useSrs'
 
 const settle = () => vi.advanceTimersByTimeAsync(1500)
 

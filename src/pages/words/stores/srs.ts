@@ -4,11 +4,11 @@
 // Форма данных — SrsState, SrsUser из server/types.ts. Сам алгоритм повторений — composables/useSrs.ts.
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { SrsRateInput, SrsState, SrsUser } from '../../server/types'
-import { isDemo } from '../firebase'
-import { showToast } from '../composables/useToast'
-import { fetchSrs, post } from './api'
-import { session } from './session'
+import type { SrsRateInput, SrsState, SrsUser } from '../../../../server/types'
+import { isDemo } from '../../../firebase'
+import { showToast } from '../../../composables/useToast'
+import { fetchSrs, post } from '../../../stores/api'
+import { session } from '../../../stores/session'
 
 export const useSrsStore = defineStore('srs', () => {
   const users = ref<Record<string, SrsUser>>({})

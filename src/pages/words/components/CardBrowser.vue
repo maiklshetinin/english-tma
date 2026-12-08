@@ -1,14 +1,14 @@
 <script setup>
 // «Обозреватель» карточек колоды (как Browse в Anki): поиск, фильтр по состоянию, статус для данного пользователя.
 // Преподаватель (canManage) может добавлять, править, скрывать и удалять карточки.
-import { ask } from '../composables/useDialog'
+import { ask } from '../../../composables/useDialog'
 import { ref, reactive, computed } from 'vue'
-import { relDay } from '../store/app'
-import { newId } from '../utils/id'
-import { srsOf, kindOf, today } from '../composables/useSrs'
-import { showToast } from '../composables/useToast'
-import AppIcon from './AppIcon.vue'
-import BackButton from './BackButton.vue'
+import { relDay } from '../../../store/app'
+import { newId } from '../../../utils/id'
+import { srsOf, kindOf, today } from '../useSrs'
+import { showToast } from '../../../composables/useToast'
+import AppIcon from '../../../components/AppIcon.vue'
+import BackButton from '../../../components/BackButton.vue'
 import CardEditModal from './CardEditModal.vue'
 const props = defineProps({ deck: { type: Object, required: true }, userKey: { type: [String, Number], required: true }, canManage: Boolean })
 defineEmits(['back'])

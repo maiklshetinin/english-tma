@@ -4,11 +4,11 @@
 // счётчики «новые / изучаю / к повторению». Сверху — общая панель: график колоды и ✏️ правка карточки. Клавиши: Пробел — ответ/«Хорошо», 1–4 — оценка, R — звук.
 // Используется и во вкладке «Слова», и внутри кружка пути (embedded).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { loadAlgo } from '../pages/review/store'
-import { buildQueue, srsOf, kindOf, rate, intervalLabel, nextDueInfo, deckCounts, nextLearnAt } from '../composables/useSrs'
-import { imageSrc, audioSrc } from '../utils/media'
-import AppIcon from './AppIcon.vue'
-import BackButton from './BackButton.vue'
+import { loadAlgo } from '../../review/store'
+import { buildQueue, srsOf, kindOf, rate, intervalLabel, nextDueInfo, deckCounts, nextLearnAt } from '../useSrs'
+import { imageSrc, audioSrc } from '../../../utils/media'
+import AppIcon from '../../../components/AppIcon.vue'
+import BackButton from '../../../components/BackButton.vue'
 import CardEditModal from './CardEditModal.vue'
 import DeckChart from './DeckChart.vue'
 const props = defineProps({ deck: { type: Object, required: true }, userKey: { type: [String, Number], required: true }, canEdit: Boolean, embedded: Boolean })

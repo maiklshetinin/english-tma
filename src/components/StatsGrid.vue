@@ -1,7 +1,7 @@
 <script setup>
 import { student, progressPct } from '../store/app'
 import ProgressRing from './ProgressRing.vue'
-import WordsRing from './WordsRing.vue'
+import WordsRing from '../pages/words/components/WordsRing.vue'
 </script>
 <template>
   <section class="g">

@@ -1,13 +1,13 @@
 // Тесты колод: кому видны, автосохранение правок преподавателя, удаление и отмена удаления.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type { Deck } from '../../server/types'
+import type { Deck } from '../../../../server/types'
 
 const apiRequest = vi.fn()
-vi.mock('../firebase', () => ({ isDemo: false, apiRequest: (...a: unknown[]) => apiRequest(...a), apiFetch: vi.fn(), tg: undefined, fb: null }))
+vi.mock('../../../firebase', () => ({ isDemo: false, apiRequest: (...a: unknown[]) => apiRequest(...a), apiFetch: vi.fn(), tg: undefined, fb: null }))
 
 import { useDecksStore } from './decks'
-import { session } from './session'
+import { session } from '../../../stores/session'
 
 const ok = () => Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) } as Response)
 const deck = (id: string, o: Partial<Deck> = {}): Deck => ({ id, title: id, forAll: false, assigned: [], newPerDay: 20, source: { url: '', lastSync: null }, cards: [{ id: 'c1', front: 'a', back: 'б' }], ...o })

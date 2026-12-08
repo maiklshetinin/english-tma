@@ -3,14 +3,14 @@
 // Как карточка у ученика: всё правится прямо на ней; фото и звук — перетащить на карточку (или на своё место) или нажать.
 // Листать — большие стрелки по бокам или ← → (если открыто из списка), Esc — закрыть.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import AppIcon from './AppIcon.vue'
-import AudioWave from './AudioWave.vue'
-import TtsDialog from './TtsDialog.vue'
-import { aiIcon } from '../utils/ai'
-import { cardJson } from '../utils/cardsJson'
-import { modelName } from '../utils/tts'
-import { showToast } from '../composables/useToast'
-import { useCardMedia, isImg, isAud, isLink, audSrc, imgSrc, removeCard } from '../composables/useCardMedia'
+import AppIcon from '../../../components/AppIcon.vue'
+import AudioWave from '../../../components/AudioWave.vue'
+import TtsDialog from '../../../components/TtsDialog.vue'
+import { aiIcon } from '../../../utils/ai'
+import { cardJson } from '../cardsJson'
+import { modelName } from '../../../utils/tts'
+import { showToast } from '../../../composables/useToast'
+import { useCardMedia, isImg, isAud, isLink, audSrc, imgSrc, removeCard } from '../../../composables/useCardMedia'
 const props = defineProps({
   deck: { type: Object, required: true },
   modelValue: { type: String, default: '' },            // id открытой карточки

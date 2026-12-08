@@ -6,9 +6,9 @@
 import { defineStore } from 'pinia'
 import { isDemo } from '../firebase'
 import { fetchContent, fetchSrs } from './api'
-import { useDecksStore } from './decks'
+import { useDecksStore } from '../pages/words/stores/decks'
 import { usePathStore } from './path'
-import { useSrsStore } from './srs'
+import { useSrsStore } from '../pages/words/stores/srs'
 
 export const useContentStore = defineStore('content', () => {
   /** GET /content: путь, пресеты, колоды. */

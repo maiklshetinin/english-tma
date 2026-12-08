@@ -2,12 +2,12 @@
 // Ученик получает с сервера только доступные ему колоды (для всех или назначенные ему). Форма данных — Deck, Card из server/types.ts.
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import type { Deck } from '../../server/types'
-import { isDemo } from '../firebase'
-import { newId } from '../utils/id'
-import { del, enc, fetchContent, put } from './api'
-import { session } from './session'
-import { createDocSync, onHide } from './sync'
+import type { Deck } from '../../../../server/types'
+import { isDemo } from '../../../firebase'
+import { newId } from '../../../utils/id'
+import { del, enc, fetchContent, put } from '../../../stores/api'
+import { session } from '../../../stores/session'
+import { createDocSync, onHide } from '../../../stores/sync'
 
 export const useDecksStore = defineStore('decks', () => {
   const list = ref<Deck[]>([])

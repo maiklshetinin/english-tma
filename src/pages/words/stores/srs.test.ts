@@ -1,13 +1,13 @@
 // Тесты прогресса повторений: ответы уходят на сервер только за себя, отмена, устаревший ответ не затирает свежие.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type { SrsState } from '../../server/types'
+import type { SrsState } from '../../../../server/types'
 
 const apiRequest = vi.fn()
-vi.mock('../firebase', () => ({ isDemo: false, apiRequest: (...a: unknown[]) => apiRequest(...a), apiFetch: vi.fn(), tg: undefined, fb: null }))
+vi.mock('../../../firebase', () => ({ isDemo: false, apiRequest: (...a: unknown[]) => apiRequest(...a), apiFetch: vi.fn(), tg: undefined, fb: null }))
 
 import { useSrsStore } from './srs'
-import { session } from './session'
+import { session } from '../../../stores/session'
 
 const ok = (body: unknown = { ok: true }) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)
 const S = (o: Partial<SrsState> = {}): SrsState => ({ ease: 2.5, interval: 1, reps: 1, lapses: 0, first: '2026-10-26', last: '2026-10-26', due: '2026-10-27', ...o })

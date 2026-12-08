@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import type { Role } from '../../server/types'
 import { useAuthStore } from '../stores/auth'
-import { useDecksStore } from '../stores/decks'
+import { useDecksStore } from '../pages/words/stores/decks'
 import { usePathStore } from '../stores/path'
 import { useScheduleStore } from '../stores/schedule'
 import { useStudentsStore } from '../stores/students'

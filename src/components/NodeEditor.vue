@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { NODE_TYPES } from '../store/app'
 import AppIcon from './AppIcon.vue'
-import { useDecksStore } from '../stores/decks'
+import { useDecksStore } from '../pages/words/stores/decks'
 const deckStore = useDecksStore()
 const props = defineProps({ units: Array, pos: Object, preset: Boolean })
 defineEmits(['close', 'move', 'remove'])

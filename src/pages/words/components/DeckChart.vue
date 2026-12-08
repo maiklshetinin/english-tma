@@ -4,12 +4,12 @@
 // подсказка с очередью как в Anki и историей ответов слова, «Сбросить прогресс колоды».
 //  dock — график сверху сессии (над карточкой), без него — отдельный экран из списка колод.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { srsOf, kindOf, LEARNED_DAYS, resetDeck, buildQueue, deckCounts, today } from '../composables/useSrs'
-import { showToast } from '../composables/useToast'
-import { dueMs, recallNow, fmtSpan, memoryOf } from '../utils/fsrs'
-import AppIcon from './AppIcon.vue'
-import BackButton from './BackButton.vue'
-import PileChart from './PileChart.vue'
+import { srsOf, kindOf, LEARNED_DAYS, resetDeck, buildQueue, deckCounts, today } from '../useSrs'
+import { showToast } from '../../../composables/useToast'
+import { dueMs, recallNow, fmtSpan, memoryOf } from '../../../utils/fsrs'
+import AppIcon from '../../../components/AppIcon.vue'
+import BackButton from '../../../components/BackButton.vue'
+import PileChart from '../../../components/PileChart.vue'
 const props = defineProps({ deck: { type: Object, required: true }, userKey: { type: [String, Number], required: true }, dock: Boolean, currentId: { type: String, default: null } })
 const emit = defineEmits(['back', 'reset'])
 

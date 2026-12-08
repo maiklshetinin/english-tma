@@ -2,13 +2,13 @@
 // «Слова» = мини-Anki. Одинаковый для преподавателя и ученика; разница в правах:
 //  преподаватель (canManage) создаёт колоды и правит карточки — это его база колод; назначают колоду ученику в карточке ученика (StudentDecks.vue);
 //  ученик только учит назначенные ему колоды. Прогресс у каждого свой (stores/srs.ts).
-import { ask } from '../composables/useDialog'
+import { ask } from '../../../composables/useDialog'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { deckCounts, buildQueue } from '../composables/useSrs'
-import AppIcon from './AppIcon.vue'
-import { showToast } from '../composables/useToast'
-import { imageSrc } from '../utils/media'
+import { deckCounts, buildQueue } from '../useSrs'
+import AppIcon from '../../../components/AppIcon.vue'
+import { showToast } from '../../../composables/useToast'
+import { imageSrc } from '../../../utils/media'
 import StudySession from './StudySession.vue'
 import CardBrowser from './CardBrowser.vue'
 import DeckChart from './DeckChart.vue'
