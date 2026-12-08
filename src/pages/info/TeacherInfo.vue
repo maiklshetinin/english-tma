@@ -6,7 +6,7 @@
 // «За всё время» (months = 0): сервер отдаёт не больше 400 дней за запрос, поэтому грузим по 12 месяцев назад, пока не попадётся год без уроков.
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { apiRequest, isDemo } from '../../firebase'
-import { useStudentsStore } from '../../stores/students'
+import { useStudentsStore } from '../students/stores/students'
 import { lessonMoney, priceAt, fmtMoney, fmtMoneyK } from '../../utils/price'
 import { sortedByName } from '../../utils/order'
 import AppIcon from '../../components/AppIcon.vue'

@@ -12,8 +12,8 @@ import { doneBurst, reducedMotion } from '../useCelebrate'
 // На телефоне суммы дня короче: 2 200 → «2,2к», 950 → «950»
 const kShort = (n) => (n >= 1000 ? String(Math.round(n / 100) / 10).replace('.', ',') + 'к' : String(n || 0))
 import AvatarStack from '../../../components/AvatarStack.vue'
-import { useStudentsStore } from '../../../stores/students'
-import { useScheduleStore, needsStatus } from '../../../stores/schedule'
+import { useStudentsStore } from '../../students/stores/students'
+import { useScheduleStore, needsStatus } from '../../lessons/stores/schedule'
 import { sortedByName } from '../../../utils/order'
 const studentStore = useStudentsStore()
 const scheduleStore = useScheduleStore()

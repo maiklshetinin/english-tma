@@ -12,8 +12,8 @@ import { isDemo } from '../firebase'
 import { useContentStore } from './content'
 import { groupsFromLessons, useGroupsStore } from './groups'
 import { isLoaded, load, loadedKeys, markStale } from './lazy'
-import { useScheduleStore } from './schedule'
-import { useStudentsStore } from './students'
+import { useScheduleStore } from '../pages/lessons/stores/schedule'
+import { useStudentsStore } from '../pages/students/stores/students'
 
 /** Что можно прочитать. content — путь, пресеты и колоды (GET /content), srs — прогресс слов (GET /srs). */
 export type Need = 'students' | 'archived' | 'schedule' | 'groups' | 'content' | 'srs'

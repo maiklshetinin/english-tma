@@ -4,17 +4,17 @@ import { computed } from 'vue'
 import type { Role } from '../../server/types'
 import { useAuthStore } from '../stores/auth'
 import { useDecksStore } from '../pages/words/stores/decks'
-import { usePathStore } from '../stores/path'
-import { useScheduleStore } from '../stores/schedule'
-import { useStudentsStore } from '../stores/students'
+import { usePathStore } from '../pages/courses/stores/path'
+import { useScheduleStore } from '../pages/lessons/stores/schedule'
+import { useStudentsStore } from '../pages/students/stores/students'
 import { hh } from '../utils/dates'
 import { priceAt } from '../utils/price'
-import { currentIdOf, pctOf } from '../utils/path'
+import { currentIdOf, pctOf } from '../pages/courses/path'
 
 // Даты, подписи и расписание-утилиты — в utils/dates.ts, конструктор пути — в utils/path.ts; реэкспорт, чтобы компонентам хватало одного импорта
 export * from '../utils/dates'
-export * from '../utils/path'
-export { slotKey } from '../stores/schedule'
+export * from '../pages/courses/path'
+export { slotKey } from '../pages/lessons/stores/schedule'
 
 export const student = computed(() => useStudentsStore().byId(useAuthStore().currentStudentId))
 export const myPath = computed(() => usePathStore().of(useAuthStore().currentStudentId))

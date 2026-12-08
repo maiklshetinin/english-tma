@@ -8,7 +8,7 @@ vi.mock('../firebase', () => ({ isDemo: false, apiRequest: (...a: unknown[]) => 
 import { toast } from '../composables/useToast'
 import { isLoaded, resetLazy } from './lazy'
 import { CHANGED, inLesson, loadNeeds, need, refresh, screenNeeds, setCurrent, stopRefresh, unread } from './screens'
-import { useStudentsStore } from './students'
+import { useStudentsStore } from '../pages/students/stores/students'
 
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)
 const week = (weekStart: string) => ({ weekStart, lessons: [] })

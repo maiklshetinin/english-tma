@@ -8,12 +8,12 @@ const bodies: { method: string; path: string; body: any }[] = []
 vi.mock('./firebase', () => ({ isDemo: false, apiRequest: (path: string, o?: RequestInit) => { bodies.push({ method: o?.method ?? 'GET', path, body: o?.body ? JSON.parse(o.body as string) : undefined }); return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, coins: 0 }) } as Response) }, apiFetch: vi.fn(), tg: undefined, fb: null }))
 
 import { loadDemo, DEMO_STUDENTS } from './store/demo'
-import { usePathStore } from './stores/path'
+import { usePathStore } from './pages/courses/stores/path'
 import { useDecksStore } from './pages/words/stores/decks'
 import { useSrsStore } from './pages/words/stores/srs'
-import { useStudentsStore } from './stores/students'
+import { useStudentsStore } from './pages/students/stores/students'
 import { session } from './stores/session'
-import { addNode, addUnit } from './utils/path'
+import { addNode, addUnit } from './pages/courses/path'
 import { newId } from './utils/id'
 import { nextSrs, rate } from './pages/words/useSrs'
 

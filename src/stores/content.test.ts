@@ -8,9 +8,9 @@ vi.mock('../firebase', () => ({ isDemo: false, apiRequest: (...a: unknown[]) => 
 
 import { useContentStore } from './content'
 import { useDecksStore } from '../pages/words/stores/decks'
-import { usePathStore } from './path'
+import { usePathStore } from '../pages/courses/stores/path'
 import { useSrsStore } from '../pages/words/stores/srs'
-import { useStudentsStore } from './students'
+import { useStudentsStore } from '../pages/students/stores/students'
 import { session } from './session'
 
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)

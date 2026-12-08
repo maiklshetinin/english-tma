@@ -12,14 +12,14 @@ import type { Component } from 'vue'
 import type { Role } from '../server/types'
 import { TABS } from './store/app'
 import { useAuthStore } from './stores/auth'
-import StudentPath from './views/StudentPath.vue'
+import StudentPath from './pages/courses/StudentPath.vue'
 import StudentCards from './pages/words/StudentCards.vue'
-import StudentProfile from './views/StudentProfile.vue'
-import Schedule from './views/Schedule.vue'
+import StudentProfile from './pages/profile/StudentProfile.vue'
+import Schedule from './pages/lessons/Schedule.vue'
 import TeacherHome from './pages/main/TeacherHome.vue'
-import TeacherProfile from './views/teacher/TeacherProfile.vue'
+import TeacherProfile from './pages/profile/TeacherProfile.vue'
 import TeacherPath from './pages/courses/TeacherPath.vue'
-import TeacherStudents from './views/teacher/TeacherStudents.vue'
+import TeacherStudents from './pages/students/TeacherStudents.vue'
 import TeacherWords from './pages/words/TeacherWords.vue'
 
 declare module 'vue-router' {
@@ -51,7 +51,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/cards', name: 'cards', component: StudentCards, meta: { tab: 'cards', roles: ['student'] } },
   { path: '/lessons', name: 'lessons', component: Schedule, meta: { tab: 'lessons', roles: ['student'] } },
   { path: '/profile/course-sandbox', name: 'course-sandbox', redirect: { name: 'course-how' } },      // 18.11.2026: песочница и «Как работает курс» — одна страница
-  { path: '/profile/course-how', name: 'course-how', component: () => import('./views/teacher/CourseSandbox.vue'), meta: { tab: 'profile', roles: ['teacher'] } },      // «Как работает курс»: живая схема — Review, «Повторение», чекпоинт
+  { path: '/profile/course-how', name: 'course-how', component: () => import('./pages/profile/CourseSandbox.vue'), meta: { tab: 'profile', roles: ['teacher'] } },      // «Как работает курс»: живая схема — Review, «Повторение», чекпоинт
   { path: '/profile', name: 'profile', component: byRole({ teacher: TeacherProfile, student: StudentProfile }), meta: { tab: 'profile' } },
   { path: '/:pathMatch(.*)*', name: 'landing', component: Blank, meta: { landing: true } },      // «/» и любой чужой адрес
 ]

@@ -5,8 +5,8 @@
 // только в этот урок из карточки урока).
 import { computed } from 'vue'
 import { DAYS, hh, todayYmd } from '../store/app'
-import { useStudentsStore } from '../stores/students'
-import { useScheduleStore } from '../stores/schedule'
+import { useStudentsStore } from '../pages/students/stores/students'
+import { useScheduleStore } from '../pages/lessons/stores/schedule'
 import { useGroupsStore } from '../stores/groups'
 import { byName } from '../utils/order'
 

@@ -12,8 +12,8 @@ import { dnd } from '../composables/useDnd'
 import Avatar from './Avatar.vue'
 import AppIcon from './AppIcon.vue'
 import AvatarStack from './AvatarStack.vue'
-import { useStudentsStore } from '../stores/students'
-import { useScheduleStore, slotKey } from '../stores/schedule'
+import { useStudentsStore } from '../pages/students/stores/students'
+import { useScheduleStore, slotKey } from '../pages/lessons/stores/schedule'
 import { fmtSlot, slotPast } from '../utils/dates'
 const studentStore = useStudentsStore()
 const p = computed(() => dnd.payload)

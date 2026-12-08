@@ -7,8 +7,8 @@ import type { Lesson, Student } from '../../../../server/types'
 vi.mock('../../../firebase', () => ({ isDemo: false, apiRequest: vi.fn(), apiFetch: vi.fn() }))
 
 import LessonSheet from './LessonSheet.vue'
-import { useStudentsStore } from '../../../stores/students'
-import { useScheduleStore } from '../../../stores/schedule'
+import { useStudentsStore } from '../../students/stores/students'
+import { useScheduleStore } from '../../lessons/stores/schedule'
 import { useGroupsStore } from '../../../stores/groups'
 
 const D = '2026-10-27'
@@ -66,7 +66,7 @@ describe('урок с учеником, которого больше нет (у
 
   it('сетка: «пустой» урок виден серым «?», группа без первого ученика не пропадает', async () => {
     const { default: WeekGrid } = await import('./WeekGrid.vue')
-    const { useScheduleStore } = await import('../../../stores/schedule')
+    const { useScheduleStore } = await import('../../lessons/stores/schedule')
     useScheduleStore().set([
       { id: 'o', date: D, hour: 11, studentIds: ['gone'] },
       { id: 'g', date: D, hour: 12, studentIds: ['gone', 'a', 'b'] },
@@ -82,7 +82,7 @@ describe('урок с учеником, которого больше нет (у
 
   it('сетка: одно нажатие выделяет урок, двойное — открывает; прошедший без статуса — с «?»', async () => {
     const { default: WeekGrid } = await import('./WeekGrid.vue')
-    const { useScheduleStore } = await import('../../../stores/schedule')
+    const { useScheduleStore } = await import('../../lessons/stores/schedule')
     useScheduleStore().set([{ id: 'p', date: '2020-01-06', hour: 11, studentIds: ['a'] }, { id: 'd', date: '2020-01-06', hour: 12, studentIds: ['a'], done: true }])
     const w = mount(WeekGrid, { props: { dates: ['2020-01-06'] } })
     const chip = () => w.findAll('.chip')[0]

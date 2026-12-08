@@ -6,7 +6,7 @@ import type { Student } from '../../server/types'
 vi.mock('../firebase', () => ({ isDemo: false, tg: undefined, API: 'http://x', fb: null, apiRequest: vi.fn(), apiFetch: vi.fn() }))
 
 import { useAuthStore } from './auth'
-import { useStudentsStore } from './students'
+import { useStudentsStore } from '../pages/students/stores/students'
 
 const st = (id: string): Student => ({ id, name: id, level: 'A1', color: '#fff', username: '', streak: 0, coins: 0, status: 'active', tgId: null, photoUrl: '', price: 0, priceHistory: [{ from: '', price: 0 }], payment: { status: 'paid', until: '2026-12-01', lessonsLeft: 3, packageSize: 8 } })
 

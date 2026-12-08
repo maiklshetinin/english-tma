@@ -6,9 +6,9 @@ import App from './App.vue'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from './router'
 import { useAuthStore } from './stores/auth'
-import { useStudentsStore } from './stores/students'
-import { useScheduleStore } from './stores/schedule'
-import { usePathStore } from './stores/path'
+import { useStudentsStore } from './pages/students/stores/students'
+import { useScheduleStore } from './pages/lessons/stores/schedule'
+import { usePathStore } from './pages/courses/stores/path'
 import { useDecksStore } from './pages/words/stores/decks'
 
 describe('приложение в демо-режиме', () => {

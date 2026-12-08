@@ -3,14 +3,14 @@
 import type { Card, Deck, PathNode, PathUnit, Preset, SrsUser, Student } from '../../server/types'
 import { hh, iso, weekDates } from '../utils/dates'
 import { newId } from '../utils/id'
-import { flat } from '../utils/path'
+import { flat } from '../pages/courses/path'
 import { useDecksStore } from '../pages/words/stores/decks'
-import { usePathStore } from '../stores/path'
-import { useScheduleStore, slotKey } from '../stores/schedule'
+import { usePathStore } from '../pages/courses/stores/path'
+import { useScheduleStore, slotKey } from '../pages/lessons/stores/schedule'
 import { useGroupsStore } from '../stores/groups'
 import { useSrsStore } from '../pages/words/stores/srs'
 import { answer } from '../utils/fsrs'
-import { useStudentsStore } from '../stores/students'
+import { useStudentsStore } from '../pages/students/stores/students'
 
 // Узел («кружок») пути. date привязывает его к календарю.
 const N = (type: PathNode['type'], title: string, off: number, xp: number, o: Partial<PathNode> = {}): PathNode => ({ id: newId('n'), type, title, date: iso(off), xp, done: false, ...o })
