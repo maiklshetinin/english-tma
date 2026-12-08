@@ -8,7 +8,7 @@
 // Координаты — холста (родитель масштабирует .world); x, y — центр бусины урока на вертикальном рельсе.
 import { say } from '../../composables/useDialog'
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
-import LessonPlayer from '../../components/LessonPlayer.vue'
+import LessonPlayer from '../courses/components/LessonPlayer.vue'
 import { exOf } from '../../exercises'
 import { provideEdit } from '../../exercises/ctx'
 import { useDecksStore } from '../words/stores/decks'

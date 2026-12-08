@@ -6,7 +6,7 @@ import { review, resetReview, removeReview, toggleFav, recordStep } from '../sto
 import { apiRequest, isDemo, API, fb } from '../../../firebase'
 import { useAuthStore } from '../../../stores/auth'
 import { practiceSteps, askable } from '../../../utils/practice'
-import LessonPlayer from '../../../components/LessonPlayer.vue'
+import LessonPlayer from '../../courses/components/LessonPlayer.vue'
 import { ask } from '../../../composables/useDialog'
 import { showToast } from '../../../composables/useToast'
 import { stateOf, LV_DAYS } from '../utils'

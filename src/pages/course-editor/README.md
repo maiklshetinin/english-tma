@@ -9,7 +9,7 @@
 | `ExerciseMini.vue` | миниатюра экрана (значки в меню «Exercise» и на ветке) |
 | `JsonModal.vue`, `JsonEdit.vue`, `jsonTheme.js` | окно JSON экрана / урока / настроек, редактор кода и тема |
 
-Общее с остальным приложением остаётся снаружи: `components/LessonPlayer.vue` (его же использует ученик),
+Общее с остальным приложением остаётся снаружи: `pages/courses/components/LessonPlayer.vue` (его же использует ученик),
 `utils/lesson.ts`, `utils/shrink.ts` (им пользуется и упражнение `talk`), `exercises/` (свой раздел),
 `components/PresenceBar.vue` и `composables/useLive.js` (присутствие по всему приложению).
 

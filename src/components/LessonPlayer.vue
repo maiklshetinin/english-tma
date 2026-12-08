@@ -17,7 +17,7 @@ import { defOf } from '../exercises/defs'          // перенесённые �
 import { providePlay, useEdit } from '../exercises/ctx'
 import { durExact } from '../utils/runlog'
 import { lg } from '../composables/useLessonGraphs'
-import { kpNet, liveOf } from '../exercises/kp/session'
+import { kpNet } from '../exercises/kp/session'
 import { kpCfg } from '../exercises/kp/defaults'
 import { mfFields, mfCheck } from '../exercises/mf/data'
 import { orderParts, gapParts, gapOk, gapList, BOOK, twCheck, speechMatch, isAuto } from '../utils/lesson'
@@ -305,9 +305,7 @@ function checkAny() {
 async function aiCheck() {
   const s = step.value; st.busy = true
   try {
-    const lv = liveOf(s.id), sleep = (ms) => new Promise((res) => setTimeout(res, ms))
-    for (let i = 0; i < 80 && (lv?.pending || lv?.hearing); i++) await sleep(150)          // pending — ждём только ответ на последнюю реплику
-    if (step.value !== s) return
+    // без ожидания хвоста Live/Transcribe: итог берётся из kpNet[id].res ровно в момент нажатия «Готово»
     const b = kpNet[s.id]?.res ?? { pct: 0, missed: [], total: 0, ok: 0 }, need = kpCfg(s).pass
     st.ai = { score: b.pct, ok: b.pct >= need, missed: b.missed, feedback: b.note || 'Live ещё ничего не засчитал', site: 'Gemini Live', live: true, model: kpNet[s.id]?.model || '' }
     verdict(st.ai.ok)

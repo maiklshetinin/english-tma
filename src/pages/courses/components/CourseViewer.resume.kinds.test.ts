@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import CourseViewer from './CourseViewer.vue'
-import LessonPlayer from '../../../components/LessonPlayer.vue'
+import LessonPlayer from './LessonPlayer.vue'
 ;(Element.prototype as any).scrollIntoView ??= () => {}
 const kp = (i: number) => ({ id: 'k' + i, kind: 'kp', text: 'Pytanie ' + i, ideal: 'Odpowiedz ' + i, n: i + 1 })
 const mk = (first: any) => ({ id: 'c1', title: 'C', items: [{ id: 'u1', type: 'unit', title: 'U' }, { id: 'L1', type: 'lesson', title: 'A', steps: [first, kp(1), kp(2)] }] })

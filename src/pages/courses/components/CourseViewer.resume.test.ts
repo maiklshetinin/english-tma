@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import CourseViewer from './CourseViewer.vue'
-import LessonPlayer from '../../../components/LessonPlayer.vue'
+import LessonPlayer from './LessonPlayer.vue'
 
 // «С места»: ответил на упражнение, не нажал «Продолжить», вышел «К курсу» — под уроком «Остановились: упражнение 2 из 3», позиция переживает перезагрузку
 import { netOf } from '../../../exercises/kp/session'          // итог «Ответа по смыслу» уже посчитан по ходу речи — кладём его, как это делает KpText

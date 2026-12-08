@@ -31,7 +31,7 @@ import ExerciseMini from './ExerciseMini.vue'
 import JsonModal from './JsonModal.vue'
 import { presetSchema, stepSchema } from '../../exercises/schema'          // «Что принимает» в окне настроек упражнения (23.11.2026)
 import { shrinkPhoto, PHOTO } from '../../utils/shrink'
-import LessonPlayer from '../../components/LessonPlayer.vue'
+import LessonPlayer from '../courses/components/LessonPlayer.vue'
 import { TOPICS, detectTopic } from '../../utils/skills'
 import { MF_IDS, INTERACTIVE, KINDS, TEMPLATES, STEPS_MAX, RAIL_H, MINI_W, MINI_H, RAIL_X0, SCR_W, SCR_STEP, SCR_SCALE, fishLesson, stepIssue, stepsOut, keepLocalFiles, stepRefs, stepId, lessonMin, stepJson, stepsFromJson, SKILL_T, SKILLS, BOOK_TPL, PAGE_TPL, BOOK, tplOf, typeId } from '../../utils/lesson'
 import { audSrc, imgSrc } from '../../composables/useCardMedia'

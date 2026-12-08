@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, reactive } from 'vue'
-import LessonPlayer from '../components/LessonPlayer.vue'
+import LessonPlayer from '../pages/courses/components/LessonPlayer.vue'
 import { EX, exOf } from './index'
 import { provideEdit } from './ctx'
 import { KINDS, KIND_MIN, SKILLS, TEMPLATES } from '../utils/lesson'

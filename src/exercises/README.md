@@ -176,7 +176,7 @@ const p = usePlay(), ed = useEdit()
 1. Папка `src/exercises/мой/` с `Мой.vue` и `мой.json` (скопируй самый похожий тип).
 2. `index.js`: import и строка в `EX`.
 3. `utils/lesson.ts`: `StepKind`, `KINDS` (название, описание, цвет, значок, задание по умолчанию), `KIND_MIN`, `newStep`, `fishStep`, `TEMPLATES`, `SKILLS`, `stepIssue` (когда экран «не заполнен»), слова для Review (`words`, если есть).
-4. `components/LessonPlayer.vue`: как засчитывается ответ — `setup()` (начальное состояние), `checks` / `needCheck` / `canCheck` / `checkAny`, запись в Review (`watch(() => st.done …)`).
+4. `pages/courses/components/LessonPlayer.vue`: как засчитывается ответ — `setup()` (начальное состояние), `checks` / `needCheck` / `canCheck` / `checkAny`, запись в Review (`watch(() => st.done …)`).
 5. **Сервер** (`server/courses.ts`): `STEP_KINDS` и поля типа.
 
 ### Сервер — важно
