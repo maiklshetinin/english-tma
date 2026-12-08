@@ -634,9 +634,9 @@ const trayTab = ref((() => { try { const v = localStorage.getItem('ce.trayTab');
 watch(trayTab, (v) => { try { localStorage.setItem('ce.trayTab', v) } catch {} })
 // «Архив» (24.11.2026): надоевшие или отыгранные плашки убираются из меню (кнопка на плашке) и живут на вкладке «Архив» —
 // оттуда их можно вернуть. Это только меню: экраны в уроках работают как раньше. Совсем убрать шаблон — в коде (src/utils/lesson.ts → TEMPLATES).
-// Список — в этом браузере (localStorage), в курс не пишется
+// Список — в этом браузере (localStorage), в курс не пишется; id удалённых из кода шаблонов при чтении отбрасываются (иначе счётчик считает невидимые)
 const ARCH_K = 'ce.archive'
-const arch = ref((() => { try { const v = JSON.parse(localStorage.getItem(ARCH_K) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [] } catch { return [] } })())
+const arch = ref((() => { try { const v = JSON.parse(localStorage.getItem(ARCH_K) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string' && TPL.some(t => t.id === x)) : [] } catch { return [] } })())
 watch(arch, (v) => { try { localStorage.setItem(ARCH_K, JSON.stringify(v)) } catch {} })
 const archSet = computed(() => new Set(arch.value))
 // 25.11.2026 (макет «Меню упражнений: «В архив» в углу»): значков архива на плитках нет — нажали на плитку, она выделена,

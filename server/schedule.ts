@@ -61,20 +61,8 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
   type WeekRow = { id: string; data: LessonDoc }
   const weekData = (ws: string): Promise<WeekRow[]> => cached(db, 'w:' + ws, async () => (await lessons().where('weekStart', '==', ws).get()).docs.map((d) => ({ id: d.id, data: d.data() as LessonDoc })))
   const aliveIds = async () => new Set((await cached(db, 'students:alive', () => students().where('archived', '==', false).get())).docs.map((d) => d.id))
-  // Снимки закрытых месяцев (07.12.2026): lessonMonths/<ГГГГ-ММ> — все уроки месяца как их отдаёт range. Прошлый месяц почти не меняется,
-  // поэтому «Информация» и доход читают один документ на месяц, а не все уроки (~70 в месяц). Снимок строится сам при первом чтении;
-  // любая правка урока в закрытом месяце удаляет снимок этого месяца (touch) — он построится заново. Текущий и будущие месяцы — как раньше, из недель.
-  const snaps = () => db.collection('lessonMonths')
-  const dirty = new Set<string>()                  // месяцы, снимок которых надо считать устаревшим, даже если удалить его не вышло
-  const curMonth = () => todayIn(tz, now()).slice(0, 7)
-  const monthsOfWeek = (ws: string) => [...new Set([ws, addDays(ws, 6)].map((d) => d.slice(0, 7)))]
-  async function dropSnaps(yms: string[]): Promise<void> {
-    const closed = [...new Set(yms)].filter((ym) => ym < curMonth()); if (!closed.length) return
-    closed.forEach((ym) => dirty.add(ym)); dropCache(db, ...closed.map((ym) => 'mon:' + ym))
-    await Promise.all(closed.map(async (ym) => { try { await snaps().doc(ym).delete(); dirty.delete(ym) } catch (e) { console.error('lessonMonths: снимок', ym, 'не удалён, будет пересобран:', (e as Error).message) } }))
-  }
-  const touch = async (...wss: (string | undefined)[]) => { const w = wss.filter(Boolean) as string[]; dropCache(db, 'hist:', 'weeks', ...w.map((x) => 'w:' + x)); earn = null; await dropSnaps(w.flatMap(monthsOfWeek)) }
-  const touchAll = async (yms: string[] = []) => { dropCache(db, 'w:', 'hist:', 'weeks'); earn = null; await dropSnaps(yms) }
+  const touch = (...wss: (string | undefined)[]) => { dropCache(db, 'hist:', 'weeks', ...wss.filter(Boolean).map((w) => 'w:' + w)); earn = null }
+  const touchAll = () => { dropCache(db, 'w:', 'hist:', 'weeks'); earn = null }
 
   // Недели читаем и пишем целиком внутри транзакции: сначала все чтения, потом save() — одним махом
   type LoadedWeek = { ref: DocumentReference; ws: string; slots: WeekDoc['slots'] }
@@ -113,25 +101,6 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
     if (!ids.length || ids.length > MAX_GROUP) throw fail(400, `studentIds: 1–${MAX_GROUP}`)
     for (const id of ids) { const st = await students().doc(id).get(); if (!st.exists || st.get('archived')) throw fail(404, 'student not found') }
     return ids
-  }
-
-  const nextMonth = (ym: string) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}` }
-  const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number); return toYmd(new Date(Date.UTC(y, m, 0))) }
-  /** Все уроки закрытого месяца (как range): из снимка, нет снимка — читаем уроки месяца и сохраняем его (пустой месяц не сохраняем) */
-  const monthLessons = async (ym: string): Promise<Lesson[]> => (await cached(db, 'mon:' + ym, async () => {
-    if (!dirty.has(ym)) { const sn = await snaps().doc(ym).get(); if (sn.exists) return { size: 1, ls: sn.get('lessons') as Lesson[] } }
-    const docs = (await lessons().where('date', '>=', ym + '-01').where('date', '<=', monthEnd(ym)).get()).docs
-    const ls = docs.map((d) => pub(d.id, d.data() as LessonDoc)).sort(byTime)
-    if (ls.length) await snaps().doc(ym).set({ ym, n: ls.length, lessons: ls })
-    else if (dirty.has(ym)) await snaps().doc(ym).delete().catch(() => undefined)
-    dirty.delete(ym)
-    return { size: docs.length || 1, ls }
-  })).ls.map((l) => ({ ...l }))
-  /** Уроки периода из недель (кэш) — для текущего и будущих месяцев; период длиннее 10 недель — напрямую по дате */
-  const liveRange = async (a: string, b: string): Promise<Lesson[]> => {
-    if ((Date.parse(b) - Date.parse(a)) / 864e5 > 70) return (await lessons().where('date', '>=', a).where('date', '<=', b).get()).docs.map((d) => pub(d.id, d.data() as LessonDoc))
-    const wss: string[] = []; for (let ws = weekStartOf(a); ws <= b; ws = addDays(ws, 7)) wss.push(ws)
-    return (await Promise.all(wss.map(weekData))).flat().filter((d) => d.data.date >= a && d.data.date <= b).map((d) => pub(d.id, d.data))
   }
 
   return {
@@ -173,7 +142,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
           })
         }
       }
-      if (fixed) await touchAll(liveWeeks().flatMap(monthsOfWeek))
+      if (fixed) touchAll()
       if (fixed) console.log(`  → расписание: убраны ученики-«сироты» из ${fixed} урок(ов)`)
       return fixed
     },
@@ -181,9 +150,8 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
     // Ученик удалён навсегда: убираем его из ВСЕХ уроков (и прошлых недель). Проведённый урок остаётся как история: id и цена
     // ученика в нём сохраняются, а имя записывается в names, чтобы урок читался. Непроведённый — без него; пустой — удаляется.
     async purgeStudent(studentId: string, name: string): Promise<void> {
-      checkId(studentId); const yms = new Set<string>()
+      checkId(studentId)
       for (const d of (await lessons().where('studentIds', 'array-contains', studentId).get()).docs) {
-        yms.add(String(d.get('date')).slice(0, 7))
         await db.runTransaction(async (tx) => {
           const l = await tx.get(d.ref); if (!l.exists) return
           const x = l.data() as LessonDoc
@@ -196,7 +164,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
           tx.delete(d.ref); W.save()
         })
       }
-      await touchAll([...yms])
+      touchAll()
     },
 
     // Преподаватель — все уроки двух недель; ученик — только свои (и без чужих учеников в списке); остальным — пусто
@@ -212,24 +180,17 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
     },
 
     // Доход по ученикам (раздел «Ученики»: «за месяц» и «за всё время») — только проведённые уроки, по цене, зафиксированной при отметке;
-    // кто отменил — не считаем. Ответ: { id ученика: { 'YYYY-MM': сумма } }. Держим в памяти (EARN_MS), любая правка уроков сбрасывает запас.
-    // 07.12.2026: прошлые месяцы — из снимков (один документ на месяц), текущий — из недель; раньше читались все проведённые уроки за всё время.
-    // Проведённый урок с датой в будущем месяце сюда попадёт, когда месяц наступит.
+    // кто отменил — не считаем. Ответ: { id ученика: { 'YYYY-MM': сумма } }. Все проведённые уроки читаем один раз и держим в памяти
+    // (EARN_MS), любая правка уроков сбрасывает запас (dropEarnings) — так раздел «Ученики» не тратит лимит чтений базы.
     async earnings(): Promise<Record<string, Record<string, number>>> {
       if (earn && Date.now() - earn.at < EARN_MS) return earn.by
-      const by: Record<string, Record<string, number>> = {}, cur = curMonth()
-      const add = (l: Lesson) => {
-        if (!l.done) return
-        const m = l.date.slice(0, 7)
-        for (const [sid, p] of Object.entries(l.prices ?? {})) {
-          if (l.canceled?.[sid] || !(p > 0)) continue
-          const x = (by[sid] ??= {}); x[m] = (x[m] ?? 0) + p
+      const by: Record<string, Record<string, number>> = {}
+      for (const d of (await lessons().where('done', '==', true).get()).docs) {
+        const x = d.data() as LessonDoc, m = x.date.slice(0, 7)
+        for (const [sid, p] of Object.entries(x.prices ?? {})) {
+          if (x.canceled?.[sid] || !(p > 0)) continue
+          const s = (by[sid] ??= {}); s[m] = (s[m] ?? 0) + p
         }
-      }
-      const first = (await lessons().orderBy('date').limit(1).get()).docs[0]?.get('date') as string | undefined
-      if (first) {
-        for (let ym = first.slice(0, 7); ym < cur; ym = nextMonth(ym)) (await monthLessons(ym)).forEach(add)
-        ;(await liveRange(cur + '-01', monthEnd(cur))).forEach(add)
       }
       earn = { at: Date.now(), by }
       return by
@@ -238,18 +199,14 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
 
     // Все уроки за период (раздел «Информация»: доходы по месяцам и неделям) — только преподавателю.
     // Даты включительно, период — не больше 400 дней. Индекс не нужен: диапазон по одному полю date.
-    // 07.12.2026: закрытые (прошлые) месяцы — снимками, по одному документу на месяц; текущий и будущие — из недель, как раньше.
     async range(from: unknown, to: unknown): Promise<Lesson[]> {
       const day = (v: unknown) => { if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw fail(400, 'bad date'); return v }
       const a = day(from), b = day(to)
       if (a > b || (Date.parse(b) - Date.parse(a)) / 864e5 > 400) throw fail(400, 'bad range')
-      const cur = curMonth(), out: Lesson[] = []; let live = ''
-      for (let ym = a.slice(0, 7); ym <= b.slice(0, 7); ym = nextMonth(ym)) {
-        if (ym < cur) out.push(...(await monthLessons(ym)).filter((l) => l.date >= a && l.date <= b))
-        else if (!live) live = ym + '-01' > a ? ym + '-01' : a
-      }
-      if (live) out.push(...await liveRange(live, b))
-      return out.sort(byTime)
+      if ((Date.parse(b) - Date.parse(a)) / 864e5 > 70) return (await lessons().where('date', '>=', a).where('date', '<=', b).get()).docs.map((d) => pub(d.id, d.data() as LessonDoc)).sort(byTime)
+      // до 10 недель — по неделям из кэша (месяц для плашки «ноябрь» и календаря не читается из базы заново)
+      const wss: string[] = []; for (let ws = weekStartOf(a); ws <= b; ws = addDays(ws, 7)) wss.push(ws)
+      return (await Promise.all(wss.map(weekData))).flat().filter((d) => d.data.date >= a && d.data.date <= b).map((d) => pub(d.id, d.data)).sort(byTime)
     },
 
     async list(user: TokenUser): Promise<ScheduleResponse> {
@@ -286,7 +243,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         tx.set(ref, { ...data, weekStart: slot.ws, createdBy: by, createdAt: FieldValue.serverTimestamp() })
         W.save()
       })
-      await touch(slot.ws)
+      touch(slot.ws)
       return pub(ref.id, data)
     },
 
@@ -308,7 +265,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         tx.update(ref, { date: slot.date, hour: slot.hour, weekStart: slot.ws })
         W.save()
       })
-      await touch(was, slot.ws)
+      touch(was, slot.ws)
       return out!
     },
 
@@ -326,7 +283,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         tx.update(ref, { studentIds: ids, canceled })
         out = pub(id, { ...(l.data() as LessonDoc), studentIds: ids, canceled }); ws = l.get('weekStart')
       })
-      await touch(ws)
+      touch(ws)
       return out!
     },
 
@@ -345,7 +302,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         tx.update(ref, patch)
         out = pub(id, { ...(l.data() as LessonDoc), ...patch }); ws = l.get('weekStart')
       })
-      await touch(ws)
+      touch(ws)
       return out!
     },
 
@@ -367,7 +324,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         tx.update(ref, { canceled })
         out = pub(id, { ...d, canceled }); ws = d.weekStart
       })
-      await touch(ws)
+      touch(ws)
       return out!
     },
 
@@ -387,7 +344,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         tx.update(b.ref, { date: a.get('date'), hour: a.get('hour'), weekStart: a.get('weekStart') })
         W.save(); wss = [a.get('weekStart'), b.get('weekStart')]
       })
-      await touch(...wss)
+      touch(...wss)
     },
 
     // «Урок проведён» / снять отметку. При отметке цена каждого ученика фиксируется (по истории цен на время урока) и дальше не меняется.
@@ -413,7 +370,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         tx.update(ref, done ? { done: true, prices, doneAt: FieldValue.serverTimestamp() } : { done: false, prices: {}, doneAt: null })
         out = pub(id, { ...d, done, prices }); ws = d.weekStart
       })
-      await touch(ws)
+      touch(ws)
       return out!
     },
 
@@ -428,7 +385,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
         if (w.slots[k] === id) delete w.slots[k]
         tx.delete(ref); W.save(); ws = l.get('weekStart')
       })
-      await touch(ws)
+      touch(ws)
     },
 
     // Ученика архивировали: убираем его из НЕпроведённых уроков двух живых недель; если урок остался без учеников — удаляем его.
@@ -447,7 +404,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
           })
         }
       }
-      await touchAll(liveWeeks().flatMap(monthsOfWeek))
+      touchAll()
     },
   }
 }

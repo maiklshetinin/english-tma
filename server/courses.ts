@@ -28,13 +28,12 @@ export interface Ink { id: string; c: string; w: number; p: number[] }
 export interface Course { id: string; title: string; mode: 'wave' | 'line'; progress: number; items: CourseItem[]; loose: CourseItem[]; notes: Note[]; ink: Ink[]; templates?: { id: string; t: string; d: string; step: Step }[]; thumbs?: Record<string, string>; cover?: string; presets?: Record<string, Record<string, unknown>>; updatedAt?: number; assigned?: string[] }
 // Настройки упражнений курса (21.11.2026, «{ }» на плитке меню Exercise; src/exercises/presets.ts): промпты и настройки «Ответа по
 // смыслу» и «Разговора» на весь курс. Хранятся как поля экрана своего шаблона — те же проверки, что у экрана, без вопроса и эталона
-export const PRESET_TPLS: Record<string, Record<string, unknown>> = { kp: { kind: 'kp' }, kpfile: { kind: 'kp', dic: 'file' }, kpapi: { kind: 'kp', engine: 'api' },
+export const PRESET_TPLS: Record<string, Record<string, unknown>> = { kpblurtext5: { kind: 'kp' },          // «Ответ по смыслу» — единственное упражнение kind kp (08.12.2026)
   talk: { kind: 'talk' }, talkava: { kind: 'talk', avatar: true }, talkptt: { kind: 'talk', avatar: true, ptt: true }, talkptt2: { kind: 'talk', avatar: true, ptt: true, busuu: true },
   talkvn: { kind: 'talk', avatar: true, ptt: true, vn: true },          // 24.11.2026: «Рация · голосовые»
   talkexam: { kind: 'talk', avatar: true, ptt: true, exam: true },          // 24.11.2026: «Собеседование · рация»
-  es_talk: { kind: 'talk', lang: 'es-ES' }, es_talkptt: { kind: 'talk', avatar: true, ptt: true, lang: 'es-ES' },
-  kpballive: { kind: 'kp', ball: true, ballLive: true }, kpballive2: { kind: 'kp', ball: true, ballLive: true, ballV2: true }, kpballfix: { kind: 'kp', ball: true, ballLive: true, ballV2: true, ballFix: true }, kpblurtext: { kind: 'kp', ball: true, ballLive: true, ballText: true }, kpblurtext2: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballSess: true }, kpblurtext3: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true }, kpblurtext4: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true, ballStt: true }, kpblurtext5: { kind: 'kp', ball: true, ballLive: true, ballText: true, ballFlow: true, ballStt: true, ballTr: true } }          // kpballive2 — «Шар Live · новый вид» (25.11.2026)          // 25.11.2026: «Ответ по смыслу · шар Live» — свой промпт (ballPrompt, ballTool) на курс и пресеты          // 24.11.2026: вкладка «Испанский» (es-talk, es-talkptt)
-const PRESET_DROP = ['id', 'kind', 'text', 'ideal', 'head', 'star', 'n', 'look', 'plain', 'autoplay', 'engine', 'dic', 'ball', 'ballLive', 'ballV2', 'ballFix', 'ballText', 'ballSess', 'ballFlow', 'ballStt', 'ballTr', 'keys', 'pv', 'avatar', 'ptt', 'busuu', 'vn', 'exam', 'image', 'audio', 'video', 'exAudio', 'audioBy', 'skills', 'min', 'topic', 'lang', 'lock', 'guard']          // язык и замок — из типа, в настройках не хранятся (24.11.2026)
+  es_talk: { kind: 'talk', lang: 'es-ES' }, es_talkptt: { kind: 'talk', avatar: true, ptt: true, lang: 'es-ES' } }          // свой промпт стенографа (ballPrompt, ballTool) на курс и пресеты          // 24.11.2026: вкладка «Испанский» (es-talk, es-talkptt)
+const PRESET_DROP = ['id', 'kind', 'text', 'ideal', 'head', 'star', 'n', 'autoplay', 'pv', 'avatar', 'ptt', 'busuu', 'vn', 'exam', 'image', 'audio', 'video', 'exAudio', 'audioBy', 'skills', 'min', 'topic', 'lang', 'lock', 'guard']          // язык и замок — из типа, в настройках не хранятся (24.11.2026)
 export const INK_MAX = 300, INK_POINTS = 4000, TEMPLATES_MAX = 30          // TEMPLATES_MAX — своих упражнений из конструктора в курсе
 export const NOTE_COLORS = ['#ffffff', '#e6e6e6', '#ffc4b8', '#ffd6a8', '#ffe99a', '#c7efc4', '#bdeee9', '#c4e1ff', '#ddd0ff', '#ffc9e6'], NOTES_MAX = 200
 
@@ -81,21 +80,11 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
     if (kind === 'speak' || kind === 'gap') { put(o, 'phrase', str(r.phrase, 300)); put(o, 'tr', str(r.tr, 300)) }
     if (kind === 'gap') o.opts = (Array.isArray(r.opts) ? r.opts : []).slice(0, 8).map((x) => ({ w: str(((x ?? {}) as Record<string, unknown>).w, 120) }))          // до 8 — банк слов из учебника (предлоги)
     if (kind === 'answer') { put(o, 'text', str(r.text, 300)); put(o, 'note', str(r.note, 600)); put(o, 'tr', str(r.tr, 300)) }
-    if (kind === 'kp') { put(o, 'text', str(r.text, 300)); put(o, 'ideal', str(r.ideal, 6000)); if (r.star === true) o.star = true; if (r.look === 'lines' || r.look === 'cards') o.look = r.look; if (r.plain === true) o.plain = true; { const n = Number(r.n); if (Number.isInteger(n) && n > 0 && n < 100) o.n = n } putT(o, 'prompt', r.prompt, 4000); const p = Number(r.pass); if (Number.isInteger(p) && p > 0 && p <= 100) o.pass = p; if (r.autoplay === true) o.autoplay = true; if (r.dic === 'file') o.dic = 'file'          // 21.11.2026: «Ответ по смыслу · целым аудио» — диктовка целой записью
-      // 21.11.2026: всё, что уходит в чат и в модели, — из JSON экрана (src/exercises/kp/defaults.ts), клиент хранит только отличия от умолчаний:
-      // у моста и у Gemini API — свои message и format; язык; «целым аудио» — промпт и просьба расшифровки
-      for (const k of ['format', 'message', 'sttPrompt', 'sttAsk']) putT(o, k, r[k], 4000)
-      if (LANG_OK.includes(String(r.lang))) o.lang = r.lang
-      if (r.ball === true) o.ball = true          // «Ответ по смыслу · шар» (24.11.2026): шар и свои блоки (keys)
-      if (r.ballLive === true) { o.ballLive = true; putT(o, 'ballPrompt', r.ballPrompt, 6000); putT(o, 'ballTool', r.ballTool, 2000); if (r.ballV2 === true) o.ballV2 = true; if (r.ballFix === true) o.ballFix = true; if (r.ballText === true) o.ballText = true; if (r.ballSess === true) o.ballSess = true; if (r.ballFlow === true) o.ballFlow = true; if (r.ballStt === true) o.ballStt = true; if (r.ballTr === true) o.ballTr = true }          // ballV2 — новый вид (25.11.2026)          // «шар Live» (24.11.2026): сверка речи через Live-модель, без моста; 25.11.2026 — свой промпт Live-сессии и описание функции cover (JSON экрана)
-      { const pv = Number(r.pv); if (Number.isInteger(pv) && pv > 0 && pv < 100) o.pv = pv }          // пресет типа (kp-2), 24.11.2026
-      if (Array.isArray(r.keys)) { const k = r.keys.slice(0, 16).map((x: any) => ({ label: str(x?.label, 60).trim(), words: (Array.isArray(x?.words) ? x.words : []).slice(0, 3).map((w: unknown) => str(w, 40)).filter(Boolean) })).filter((x: { label: string }) => x.label); if (k.length) o.keys = k }
-      putT(o, 'topic', r.topic, 300); if (typeof r.dicModel === 'string' && /^[a-z0-9.-]{3,80}$/.test(r.dicModel)) o.dicModel = r.dicModel; putReq(o, r.request)          // тема, чем диктовать, свои поля запросов (23–24.11.2026)
-      if (r.engine === 'api' || r.engine === 'live') { o.engine = 'api'; if (typeof r.model === 'string' && /^[a-z0-9.-]{3,80}$/.test(r.model)) o.model = r.model
-        if (typeof r.liveModel === 'string' && /^[a-z0-9.-]{3,80}$/.test(r.liveModel)) o.liveModel = r.liveModel
-        if (typeof r.voice === 'string' && /^[A-Za-z]{2,20}$/.test(r.voice)) o.voice = r.voice
-        for (const k of ['livePrompt', 'liveAsk', 'liveMore', 'liveTool', 'discussPrompt', 'discussOpener', 'discussNone']) putT(o, k, r[k], 4000)
-        put(o, 'temperature', within(r.temperature, 0, 2)); if (r.thinking === true) o.thinking = true } }          // engine: 'api' (model: 'live' — проверка голосовой моделью); старый 'live' («Live (голос)», убран 20.11.2026) — тоже 'api'; свой промпт для Gemini и порог, %          // «Ответ по смыслу»: вопрос и эталон (Gemini сверяет)
+    if (kind === 'kp') { put(o, 'text', str(r.text, 300)); put(o, 'ideal', str(r.ideal, 6000)); if (r.star === true) o.star = true; { const n = Number(r.n); if (Number.isInteger(n) && n > 0 && n < 100) o.n = n } const p = Number(r.pass); if (Number.isInteger(p) && p > 0 && p <= 100) o.pass = p; if (r.autoplay === true) o.autoplay = true
+      // всё, что уходит в модель, — из JSON экрана (src/exercises/kp/defaults.ts), клиент хранит только отличия от умолчаний: промпт Live-стенографа и описание функции heard,
+      // тема, свои поля запросов (request.ballLive), номер пресета типа (pv)
+      putT(o, 'ballPrompt', r.ballPrompt, 6000); putT(o, 'ballTool', r.ballTool, 2000); putT(o, 'topic', r.topic, 300); putReq(o, r.request)
+      { const pv = Number(r.pv); if (Number.isInteger(pv) && pv > 0 && pv < 100) o.pv = pv } }
     // чем озвучен звук экрана (Gemini, 20.11.2026): «модель|голос» — показать в редакторе
     { const by = r.audioBy; if (typeof by === 'string' && TTS_BY.test(by)) o.audioBy = by }
     // «Разговор с Gemini» (Live API, 20.11.2026, эксперимент): задание, роль ИИ, голос, модель

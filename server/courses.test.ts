@@ -66,11 +66,10 @@ await C.put(me, 'k8', { ...course, items: [{ id: 'L', type: 'lesson', title: '',
   ok('найди лишнее: опции, цвет, ответ в пределах', s[0].opts.length === 2 && s[0].opts[0].k === '#fbedb0' && !s[0].opts[1].k && s[0].ans === 1 && s[0].mix === false && s[0].note === 'x')
   ok('распредели: до 5 колонок, метка задания учебника, колонка фразы в пределах', s[1].cols.length === 5 && s[1].items[0].c === 1 && s[1].items[1].c === 4 && s[1].hint === false && s[1].bk === 'sort' && s[1].bn === 7 && s[1].bs === 'page' && !('bs' in s[0])) }
 // «Ответ по смыслу» (Karta Polaka): вопрос и эталон сохраняются, лишнее срезается
-await C.put(me, 'k11', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [{ id: 'q1', kind: 'kp', text: 'Kiedy i jak obchodzimy Mikołajki?', ideal: 'Mikołajki obchodzimy szóstego grudnia…', prompt: 'Mój prompt', pass: 70, star: true, n: 3, look: 'cards', plain: true, autoplay: true, engine: 'api', model: 'gemini-3.5-flash-lite', audioBy: 'gemini-2.5-flash-preview-tts|Kore', note: 'x', junk: 1 }, { id: 'q2', kind: 'kp', text: 'Q', ideal: 'I', pass: 500, engine: 'live' }] }] })
+await C.put(me, 'k11', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [{ id: 'q1', kind: 'kp', text: 'Kiedy i jak obchodzimy Mikołajki?', ideal: 'Mikołajki obchodzimy szóstego grudnia…', ballPrompt: 'Mój prompt', ballTool: 'Zapisz', pass: 70, star: true, n: 3, autoplay: true, engine: 'api', audioBy: 'gemini-2.5-flash-preview-tts|Kore', note: 'x', junk: 1 }, { id: 'q2', kind: 'kp', text: 'Q', ideal: 'I', pass: 500, engine: 'live' }] }] })
 { const s = ((await C.get('k11')) as any).items[0].steps[0]
-  ok('ответ по смыслу: вопрос и эталон на месте, мусор срезан', s.kind === 'kp' && s.text === 'Kiedy i jak obchodzimy Mikołajki?' && s.ideal === 'Mikołajki obchodzimy szóstego grudnia…' && s.prompt === 'Mój prompt' && s.pass === 70 && s.star === true && s.n === 3 && s.look === 'cards' && s.plain === true && !('note' in s) && !('junk' in s))
-  ok('ответ по смыслу: автозвук и «чем озвучено» сохраняются', ((await C.get('k11')) as any).items[0].steps[0].autoplay === true && ((await C.get('k11')) as any).items[0].steps[0].audioBy === 'gemini-2.5-flash-preview-tts|Kore' && ((await C.get('k11')) as any).items[0].steps[0].engine === 'api' && ((await C.get('k11')) as any).items[0].steps[0].model === 'gemini-3.5-flash-lite')
-  ok('ответ по смыслу: старый «Live (голос)» сохраняется как Gemini API', ((await C.get('k11')) as any).items[0].steps[1].engine === 'api')
+  ok('ответ по смыслу: вопрос и эталон на месте, мусор срезан', s.kind === 'kp' && s.text === 'Kiedy i jak obchodzimy Mikołajki?' && s.ideal === 'Mikołajki obchodzimy szóstego grudnia…' && s.ballPrompt === 'Mój prompt' && s.ballTool === 'Zapisz' && s.pass === 70 && s.star === true && s.n === 3 && !('engine' in s) && !('note' in s) && !('junk' in s))
+  ok('ответ по смыслу: автозвук и «чем озвучено» сохраняются', ((await C.get('k11')) as any).items[0].steps[0].autoplay === true && ((await C.get('k11')) as any).items[0].steps[0].audioBy === 'gemini-2.5-flash-preview-tts|Kore')
   ok('ответ по смыслу: кривой порог не сохраняется', !('pass' in ((await C.get('k11')) as any).items[0].steps[1])) }
 // «Разговор с Gemini»: задание, роль, голос, модель; кривое — мимо
 await C.put(me, 'k12', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [{ id: 'g1', kind: 'talk', text: 'Собеседование', prompt: 'Jesteś konsulem', voice: 'Puck', model: 'gemini-3.8-live', junk: 1 }, { id: 'g2', kind: 'talk', voice: 'Pu ck!', model: 'X Y' }] }] })
@@ -80,14 +79,12 @@ await C.put(me, 'k12', { ...course, items: [{ id: 'L', type: 'lesson', title: ''
 await C.put(me, 'k13t', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [
   { id: 't1', kind: 'talk', avatar: true, ptt: true, lock: 'Mów po polsku.', opener: 'Dzień dobry', silenceMs: 2000, endSens: 'high', temperature: 0.4, noiseSuppression: true, notes: '1. a\n2. b' },
   { id: 't2', kind: 'talk', avatar: 'yes', silenceMs: 50, temperature: 9, endSens: 'mid' },
-  { id: 'k1', kind: 'kp', text: 'Q', ideal: 'I', engine: 'api', model: 'live', format: 'JSON.', message: 'P: {question}', thinking: true, temperature: 0.2, livePrompt: 'L', liveAsk: 'A', liveMore: 'M', discussPrompt: 'D', discussOpener: 'O' },
-  { id: 'k2', kind: 'kp', text: 'Q', ideal: 'I', dic: 'file' }, { id: 'k3', kind: 'kp', text: 'Q', ideal: 'I', dic: 'stream' }] }] })
+  { id: 'k1', kind: 'kp', text: 'Q', ideal: 'I', ballPrompt: 'P: {question}', ballTool: 'T', topic: 'Temat', ball: true, ballLive: true, engine: 'api', dic: 'file' }] }] })
 { const s = ((await C.get('k13t')) as any).items[0].steps
   ok('разговор: персонаж и настройки модели сохраняются', s[0].avatar === true && s[0].ptt === true && s[0].lock === 'Mów po polsku.' && s[0].opener === 'Dzień dobry' && s[0].silenceMs === 2000 && s[0].endSens === 'high' && s[0].temperature === 0.4 && s[0].noiseSuppression === true)
   ok('разговор: список «Задание» (notes) сохраняется, у экрана без него — нет', s[0].notes === '1. a\n2. b' && !('notes' in s[1]))
   ok('разговор: неверные значения срезаны', !('avatar' in s[1]) && !('ptt' in s[1]) && !('silenceMs' in s[1]) && !('temperature' in s[1]) && !('endSens' in s[1]))
-  ok('ответ по смыслу · Gemini API: промпты и настройки проверки сохраняются', s[2].engine === 'api' && s[2].model === 'live' && s[2].format === 'JSON.' && s[2].message === 'P: {question}' && s[2].thinking === true && s[2].temperature === 0.2 && s[2].livePrompt === 'L' && s[2].liveAsk === 'A' && s[2].liveMore === 'M' && s[2].discussPrompt === 'D' && s[2].discussOpener === 'O')
-  ok('ответ по смыслу · целым аудио: dic: file сохраняется, чужое значение — нет', s[3].dic === 'file' && !('dic' in s[4])) }
+  ok('ответ по смыслу: промпт стенографа, описание heard и тема сохраняются без флагов; убранные флаги — срезаны', s[2].ballPrompt === 'P: {question}' && s[2].ballTool === 'T' && s[2].topic === 'Temat' && !('ball' in s[2]) && !('ballLive' in s[2]) && !('engine' in s[2]) && !('dic' in s[2])) }
 await C.put(me, 'k13', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [{ id: 'z1', kind: 'stt', text: 'Powiedz coś', lang: 'en-US', junk: 1 }] }] })
 { const s = ((await C.get('k13')) as any).items[0].steps[0]; ok('транскрипция: подсказка и язык сохраняются', s.kind === 'stt' && s.text === 'Powiedz coś' && s.lang === 'en-US' && !('junk' in s)) }
 // «Заполни таблицу»: ответ и образец в клетке, строки, регистр — сохраняются; колонки чистятся
@@ -125,21 +122,21 @@ ok('свои упражнения курса: сохраняются, пусто
 ok('свои упражнения — отдаются вместе с курсом', (await C.get('k19')).templates?.length === 2)
 ok('кривое упражнение — 400', await code(C.put(me, 'k19', { ...course, templates: [{ id: 'my1', step: { id: 'x', kind: 'nope' } }] })) === 400)
 // настройки упражнений курса («{ }» на плитке меню, 21.11.2026)
-await C.put(me, 'k20', { ...course, presets: { kpapi: { prompt: 'Общий промпт', format: '', livePrompt: '', text: 'не берём', ideal: 'тоже', model: 'live', pass: 70 }, talkptt: { guard: '', lock: 'L', voice: 'Puck' }, talkptt2: { guard: 'Busuu', busuu: true }, nope: { prompt: 'x' } } })
+await C.put(me, 'k20', { ...course, presets: { kpblurtext5: { ballPrompt: 'Общий промпт', ballTool: '', text: 'не берём', ideal: 'тоже', engine: 'api', pass: 70 }, kpapi: { pass: 1 }, talkptt: { guard: '', lock: 'L', voice: 'Puck' }, talkptt2: { guard: 'Busuu', busuu: true }, nope: { prompt: 'x' } } })
 { const p = (await C.get('k20')).presets as any
-  ok('настройки упражнений курса: промпты (и пустые), модель, порог; вопрос и эталон не берём; чужой шаблон — нет',
-    p.kpapi.prompt === 'Общий промпт' && p.kpapi.format === '' && p.kpapi.livePrompt === '' && p.kpapi.model === 'live' && p.kpapi.pass === 70 && !('text' in p.kpapi) && !('ideal' in p.kpapi) && !('engine' in p.kpapi)
+  ok('настройки упражнений курса: промпт и описание heard (и пустое), порог; вопрос и эталон не берём; чужой и убранный шаблон — нет',
+    p.kpblurtext5.ballPrompt === 'Общий промпт' && p.kpblurtext5.ballTool === '' && p.kpblurtext5.pass === 70 && !('text' in p.kpblurtext5) && !('ideal' in p.kpblurtext5) && !('engine' in p.kpblurtext5) && !p.kpapi
     && p.talkptt.guard === '' && p.talkptt.lock === 'L' && p.talkptt.voice === 'Puck' && !('ptt' in p.talkptt) && !p.nope) }
 { const p = (await C.get('k20')).presets as any
   ok('копия рации для «Как в Busuu»: свои настройки курса, не мешают «рации»; служебный флаг не хранится', p.talkptt2.guard === 'Busuu' && !('busuu' in p.talkptt2) && !('ptt' in p.talkptt2) && p.talkptt.guard === '') }
 // 24.11.2026: испанский, тема, чем диктовать, свои поля запросов — сохраняются; «Собеседование · рация» — вопрос, эталон, звезда, номер
 await C.put(me, 'k21', { ...course, items: [{ id: 'l1', type: 'lesson', title: 'L', steps: [
-  { id: 'a1', kind: 'kp', text: 'Q', ideal: 'A', lang: 'es-ES', topic: 'Entrevista', dicModel: 'browser', request: { check: { generationConfig: { topP: 0.9 } } } },
+  { id: 'a1', kind: 'kp', text: 'Q', ideal: 'A', topic: 'Entrevista', request: { ballLive: { generationConfig: { topP: 0.9 } } } },
   { id: 'a2', kind: 'talk', text: 'Kiedy?', ideal: '**6** grudnia', exam: true, star: true, n: 3, lang: 'es-ES', request: { live: { generationConfig: { maxOutputTokens: 100 } } } },
   { id: 'a3', kind: 'talk', text: 'x', ideal: 'не берём без exam', request: 'строка — нет' }] }],
   presets: { talkexam: { prompt: 'Rola {question} / {reference}', exam: true, ideal: 'нет', request: { eval: { a: 1 } } } } })
 { const c = await C.get('k21') as any, [a1, a2, a3] = c.items[0].steps
-  ok('Ответ по смыслу: es-ES, тема, диктовка, request сохраняются', a1.lang === 'es-ES' && a1.topic === 'Entrevista' && a1.dicModel === 'browser' && a1.request.check.generationConfig.topP === 0.9)
+  ok('Ответ по смыслу: тема и request сохраняются', a1.topic === 'Entrevista' && a1.request.ballLive.generationConfig.topP === 0.9)
   ok('Собеседование · рация: exam (и ptt), эталон, звезда, номер, request', a2.exam === true && a2.ptt === true && a2.ideal === '**6** grudnia' && a2.star === true && a2.n === 3 && a2.lang === 'es-ES' && a2.request.live.generationConfig.maxOutputTokens === 100)
   ok('обычный разговор: эталон не берём; request не объект — нет', !('ideal' in a3) && !('request' in a3))
   ok('настройки «Собеседования» в курсе: роль-шаблон и request; служебный флаг и эталон — нет', c.presets.talkexam.prompt === 'Rola {question} / {reference}' && c.presets.talkexam.request.eval.a === 1 && !('exam' in c.presets.talkexam) && !('ideal' in c.presets.talkexam)) }
