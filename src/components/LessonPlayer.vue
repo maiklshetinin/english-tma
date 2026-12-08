@@ -6,7 +6,7 @@
 // В конструкторе (single) показывает один экран без перемешивания — чтобы правки было видно на месте.
 // На ветке урока в редакторе (embedded) — один живой экран: отвечаешь, «Продолжить» → emit('next', счёт экрана);
 // прогресс (pct) и итог (stats) приходят от ветки; на итоге — «Заново» и «Во весь экран».
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useTelegram } from '../composables/useTelegram'
 import { sfxResult, sfxTick } from '../composables/useSfx'
 import BackButton from './BackButton.vue'
@@ -16,6 +16,8 @@ import { exOf } from '../exercises'
 import { defOf } from '../exercises/defs'          // перенесённые упражнения: как открыть, проверить, что ответил (exercises/<тип>/def.ts → play)
 import { providePlay, useEdit } from '../exercises/ctx'
 import { checkAnswer } from '../utils/ai'
+import { durExact } from '../utils/runlog'
+import { lg } from '../composables/useLessonGraphs'
 import { checkSmart, getPick } from '../utils/kpcheck'
 import { checkLive } from '../utils/kplive'
 import { ballNet, ballLiveOf } from '../utils/kpball'
@@ -70,13 +72,20 @@ let exT0 = 0, exHid = 0, exHidAt = 0
 const spent = ref(0)          // мс — сумма времён выполнения упражнений урока
 const exVis = () => { if (!exT0) return; if (document.hidden) { if (!exHidAt) exHidAt = Date.now() } else if (exHidAt) { exHid += Date.now() - exHidAt; exHidAt = 0 } }
 const exMs = () => (exT0 ? Math.max(0, Date.now() - exT0 - exHid - (exHidAt ? Date.now() - exHidAt : 0)) : 0)
-function exClose() { if (!exT0) return; spent.value += st.took != null ? st.took * 1000 : exMs(); exT0 = 0 }
-onMounted(() => document.addEventListener('visibilitychange', exVis)); onUnmounted(() => document.removeEventListener('visibilitychange', exVis))
+// Кружки сверху (08.12.2026): над каждым — время, которое засчиталось в урок. exIdx — место экрана в очереди, tm — секунды по местам.
+// У текущего время идёт и останавливается ровно на «Готово» (freeze) — так сверху видно, что засчиталось; у экранов без проверки — на «Продолжить»
+let exIdx = -1
+const tm = reactive({})
+function exClose() { if (!exT0) return; const ms = st.took != null ? st.took * 1000 : exMs(); spent.value += ms; if (exIdx >= 0) tm[exIdx] = Math.round(ms / 1000); exT0 = 0 }
+const freeze = () => { if (st.took == null && exT0) st.took = Math.round(exMs() / 1000) }
+const nowT = ref(Date.now()); let nowTm = 0
+onMounted(() => { document.addEventListener('visibilitychange', exVis); if (!props.single && !props.embedded && !props.mini) nowTm = setInterval(() => { if (!document.hidden) nowT.value = Date.now() }, 1000) })
+onUnmounted(() => { document.removeEventListener('visibilitychange', exVis); clearInterval(nowTm) })
 const tookT = computed(() => { const s = st.took ?? 0; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })
 function setup() {
   exClose()
   Object.assign(st, { wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, ai: null, busy: false, took: null, spoke: 0, mf: {}, mfr: null }); Object.assign(mine, { ok: 0, all: 0 })
-  if (!props.edit && !props.mini && !props.idle && step.value) { exT0 = Date.now(); exHid = 0; exHidAt = document.hidden ? Date.now() : 0 }
+  if (!props.edit && !props.mini && !props.idle && step.value) { exT0 = Date.now(); exIdx = i.value; exHid = 0; exHidAt = document.hidden ? Date.now() : 0 }
   recStop(true); rec.url = ''; rec.err = ''; rec.heard = ''; rec.miss = false
   const s = step.value; if (!s || props.edit) return
   const keep = props.single || props.mini || (props.embedded && s.bk)          // в редакторе книжные — в том же порядке, что в правке (18.11.2026: окно «менялось»)
@@ -118,7 +127,7 @@ function tap(side, k) {
 }
 
 // ---- проверка ответа (choice / order / gap): верно → зелёный низ, нет → красный и правильный ответ ----
-function verdict(ok) { hapticResult(ok); st.res = ok; st.done = true; score.all++; mine.all++; if (ok) { score.ok++; mine.ok++ } }
+function verdict(ok) { freeze(); hapticResult(ok); st.res = ok; st.done = true; score.all++; mine.all++; if (ok) { score.ok++; mine.ok++ } }
 
 // ---- собери фразу ----
 const pw = computed(() => orderParts(step.value))
@@ -286,6 +295,7 @@ function sortBack(k) { if (st.done) return; const p = { ...st.place }; delete p[
 const sortOkAt = (k) => st.place[k] === step.value.items[k].c
 function checkAny() {
   const s = step.value; if (st.done || !canCheck.value) return
+  freeze()          // «Готово» нажали — время остановилось (проверка ИИ идёт дольше, но в урок это не пишем)
   if (s.kind === 'kp') return aiCheck()
   if (s.kind === 'mf') { st.mfr = mfCheck(s, st.mf); return verdict(st.mfr.all) }
   const pv = defOf(s.kind)?.play?.verdict; if (pv) return verdict(pv(s, st))          // «Найди лишнее»: verdict из def.ts
@@ -324,6 +334,40 @@ async function aiCheck() {
 }
 onMounted(() => { if (!props.mini) addEventListener('keydown', onKey) }); onUnmounted(() => removeEventListener('keydown', onKey))
 
+// ---- Кружки сверху вместо прогрессбара (08.12.2026): как мини-путь урока на карточке Chapter (CourseViewer .lt) ----
+// кружок = место в очереди; ошибочный экран встаёт в конец — там кружок с «×2», «×3». Над пройденным — время, над текущим — идёт, пока не «Готово».
+// Кружков много — окно вокруг текущего (сколько влезает — по ширине), края гаснут.
+const dots = computed(() => !props.single && !props.embedded && !props.mini)
+const dotsEl = ref(null), topEl = ref(null), dotWin = ref(7), backTop = ref(null); let ro = null
+// Общий хедер (08.12.2026): центр первого кружка замеряем — «назад» (внутри .top) и ряд кнопок справа (PresenceBar, fixed) встают ровно на его линию
+function measure() {
+  const d = dotsEl.value?.querySelector('i'), t = topEl.value; if (!d || !t || !dots.value) return
+  const r = d.getBoundingClientRect(), tr = t.getBoundingClientRect(), cy = r.top + r.height / 2
+  if (Math.abs((lg.cy ?? -99) - cy) > .4) lg.cy = cy
+  backTop.value = cy - tr.top
+}
+const backSt = computed(() => (dots.value && backTop.value != null ? { top: backTop.value + 'px', marginTop: '0' } : null))
+onMounted(() => { if (dotsEl.value && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(([e]) => { dotWin.value = Math.max(3, Math.min(9, Math.floor(e.contentRect.width / 44))); measure() }); ro.observe(dotsEl.value) }; nextTick(measure); addEventListener('resize', measure) })
+onUnmounted(() => { ro?.disconnect(); removeEventListener('resize', measure); lg.cy = null })
+watch(nowT, measure)          // раз в секунду — на случай, если вёрстка сдвинулась (шрифты, панель графиков)
+const cells = computed(() => {
+  if (!dots.value) return []
+  nowT.value          // тикает раз в секунду — время текущего идёт
+  const seen = {}
+  return seq.value.map((si, k) => {
+    seen[si] = (seen[si] || 0) + 1
+    const n = Number(props.steps[si]?.n), s = isFinal.value || k < i.value ? 'd' : k === i.value ? 'c' : ''
+    const run = s === 'c' && st.took == null, sec = s === 'd' ? tm[k] : s === 'c' ? (st.took ?? (exT0 ? Math.round(exMs() / 1000) : 0)) : null
+    return { k, q: Number.isFinite(n) && n > 0 ? n : si + 1, x: seen[si], s, run, t: sec == null ? '' : durExact(sec),
+      title: `Упражнение ${Number.isFinite(n) && n > 0 ? n : si + 1}${seen[si] > 1 ? ` · повтор ×${seen[si]}` : ''}${s === 'd' && sec != null ? ` · в урок засчитано ${durExact(sec)}` : s === 'c' ? (run ? ' · время идёт — остановится на «Готово»' : ' · время засчитано') : ''}` }
+  })
+})
+const win = computed(() => {
+  const all = cells.value, n = all.length, w = Math.min(dotWin.value, n), c = isFinal.value ? n - 1 : i.value
+  const a = Math.max(0, Math.min(c - Math.floor(w / 2), n - w))
+  return { list: all.slice(a, a + w), a, l: a > 0, r: a + w < n }
+})
+
 // ---- Упражнения-шаблоны (src/exercises): экран рисует шаблон своего типа, плеер даёт ему состояние и действия ----
 const edApi = useEdit()
 // ответ — зелёный или красный подвал и звук (один раз на ответ)
@@ -341,11 +385,14 @@ providePlay(reactive({
 </script>
 
 <template>
-  <div class="lp" :class="{ single, embedded, book: isBook, bkpg: isPage, bkqa: isPage && step?.bk === 'bkqa' }">
-    <div class="top">
-      <BackButton v-if="closable && closeText" :to="closeText" @click="emit('close')" />
-      <button v-else-if="closable" class="x" title="Закрыть" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-      <div class="pb"><i :style="{ width: (isFinal ? 100 : pct) + '%' }" /></div>
+  <div class="lp" :class="{ single, embedded, dm: dots, book: isBook, bkpg: isPage, bkqa: isPage && step?.bk === 'bkqa' }">
+    <div ref="topEl" class="top">
+      <BackButton v-if="closable && closeText" :to="closeText" :style="backSt" @click="emit('close')" />
+      <button v-else-if="closable" class="x" title="Закрыть" :style="backSt" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      <div v-if="dots" ref="dotsEl" class="dots" :class="{ ml: win.l, mr: win.r }" :style="{ '--n': win.list.length }" role="img" :aria-label="`Упражнение ${Math.min(i + 1, cells.length)} из ${cells.length}`">
+        <div v-for="c in win.list" :key="c.k" class="lc" :class="[c.s, { f: c.k === win.a }]" :title="c.title"><b :class="{ run: c.run, stop: c.s === 'c' && !c.run }">{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div>
+      </div>
+      <div v-else class="pb"><i :style="{ width: (isFinal ? 100 : pct) + '%' }" /></div>
     </div>
     <div v-if="isBook && !edit" class="bkh"><b>{{ step.bn || BOOK[step.bk].n }}</b><span>{{ step.head || BOOK[step.bk].en }}</span></div>
     <!-- в правке: номер (свой, по книге) и задание по-английски — на тех же местах -->
@@ -406,6 +453,19 @@ providePlay(reactive({
 .top { display: flex; align-items: center; gap: 12px; padding: 18px 22px 6px; max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box }
 .x { flex: none; width: 32px; height: 32px; border: 0; background: none; border-radius: 8px; cursor: pointer; display: grid; place-items: center } .x:hover { background: var(--surface) }
 .x svg { width: 20px; height: 20px; stroke: var(--hint); stroke-width: 2.6; stroke-linecap: round }
+/* кружки — стиль мини-пути с карточки Chapter (CourseViewer .lt / .lc): серые — впереди, зелёные с кольцом — пройдены, оранжевый — текущий */
+.dots { container-type: inline-size; flex: 1; min-width: 0; box-sizing: border-box; padding: 0 6px 4px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)) }
+.dots.ml { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%); mask-image: linear-gradient(90deg, transparent, #000 16%) }
+.dots.mr { -webkit-mask-image: linear-gradient(270deg, transparent, #000 16%); mask-image: linear-gradient(270deg, transparent, #000 16%) }
+.dots.ml.mr { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent) }
+.lc { --dot: clamp(24px, calc(100cqw / var(--n) - 14px), 36px); position: relative; min-width: 0; display: grid; justify-items: center; gap: 2px }
+.lc b { width: 100%; height: 14px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 800; line-height: 14px; color: var(--text); font-variant-numeric: tabular-nums }
+.lc b.run { color: #e08600 } .lc b.stop { color: #0f7f52 }
+.lc i { position: relative; z-index: 1; display: grid; place-items: center; width: var(--dot); height: var(--dot); box-sizing: border-box; border: 2.5px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: clamp(11px, calc(var(--dot) * .4), 15px); font-style: normal; font-weight: 800; transition: background .2s, box-shadow .2s }
+.lc::before { content: ''; position: absolute; top: calc(16px + var(--dot) / 2 - 2px); left: -50%; width: 100%; height: 4px; border-radius: 2px; background: var(--border) } .lc.f::before { display: none }
+.lc.d i { border-color: transparent; background: var(--green, #58cc02); color: #fff; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #1fbe78 } .lc.d::before, .lc.c::before { background: #1fbe78 }
+.lc.c i { border-color: transparent; background: #ff9600; color: #fff; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #ff9600, 0 0 0 5px rgba(255, 150, 0, .2) }
+.xn { position: absolute; top: -7px; right: -10px; padding: 0 3px; border-radius: 7px; background: #7b4df0; color: #fff; font-size: 9px; font-style: normal; font-weight: 900; line-height: 12px; box-shadow: 0 0 0 1.5px var(--card) }          /* повтор: ×2 — упражнение проходят во второй раз */
 .pb { flex: 1; height: 10px; border-radius: 6px; background: #e8e8e8; overflow: hidden } .pb i { display: block; height: 100%; border-radius: 6px; background: #1fbe78; transition: width .3s }
 .body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: 100%; max-width: 520px; margin: 0 auto; padding: 14px 22px 24px; box-sizing: border-box }
 .aw { align-self: stretch }
@@ -451,11 +511,20 @@ providePlay(reactive({
 .go:disabled { background: var(--border); color: var(--hint-2); cursor: not-allowed }
 .single .go { background: var(--surface); color: var(--hint); cursor: default; font-size: 13px; padding: 9px 16px }
 .single .top { padding-top: 14px }
+/* «назад» — такой же круглый 36px, как кнопки справа (PresenceBar .cur): общий хедер — назад · кружки урока · ряд кнопок */
+.lp.dm .top > .back-btn, .lp.dm .top > .x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--hint); box-shadow: 0 2px 10px rgba(0, 0, 0, .1), 0 0 0 1px rgba(0, 0, 0, .04); cursor: pointer }
+.lp.dm .top > .back-btn:hover, .lp.dm .top > .x:hover { background: var(--card); color: var(--text) }
+.lp.dm .top > .back-btn svg, .lp.dm .top > .x svg { width: 18px; height: 18px }
+.lp.dm .top { align-items: flex-end; padding-top: 8px; padding-bottom: 2px } .lp.dm .top > :first-child:not(.dots) { margin-bottom: 4px }
 /* Во весь экран на компьютере — крупно, как в Busuu */
 @media (min-width: 900px) {
   /* как в Busuu: полоска прогресса по центру, 500px; «назад» — у края экрана */
   .lp:not(.embedded):not(.single) .top { position: relative; max-width: none; justify-content: center; padding: 28px 24px 6px }
-  .lp:not(.embedded):not(.single) .top > :first-child:not(.pb) { position: absolute; left: 24px; top: 50%; margin-top: 11px; translate: 0 -50% }
+  .lp:not(.embedded):not(.single) .top > :first-child:not(.pb):not(.dots) { position: absolute; left: 24px; top: 50%; margin-top: 11px; translate: 0 -50% }
+  .lp:not(.embedded):not(.single) .dots { flex: none; width: 500px; max-width: max(180px, calc(100% - 140px)) }
+  .lp.dm:not(.embedded):not(.single) .top { padding-top: 2px; padding-bottom: 0 }
+  .lp.dm:not(.embedded):not(.single) .body { padding-top: 12px }          /* хедер прижат кверху — и экран упражнения подтянут ближе */
+  .lp.dm:not(.embedded):not(.single) .top > :first-child:not(.dots) { margin-top: 11px }          /* «назад» — на уровне кружков, а не подписей времени */
   .lp:not(.embedded):not(.single) .pb { flex: none; width: 500px; max-width: calc(100% - 140px); height: 12px }
   .lp:not(.embedded):not(.single) .body { max-width: 760px; gap: 18px; padding-top: 22px }
   .lp:not(.embedded):not(.single) :deep(.ap) { height: 40px; border-radius: 20px; padding: 0 10px 0 8px; gap: 12px }
@@ -464,6 +533,9 @@ providePlay(reactive({
   .lp:not(.embedded):not(.single) .foot { padding: 18px max(24px, calc(50% - 560px)) } .lp:not(.embedded):not(.single) .fb { font-size: 16px }
   .lp:not(.embedded):not(.single) .go { min-width: 200px; padding: 15px 34px; font-size: 17px; border-radius: 26px }
 }
+/* 1024+: «назад», кружки урока и ряд круглых кнопок справа (PresenceBar, класс lpo) — на одной линии: центр = 44px от верха */
+@media (min-width: 1024px) { .lp.dm:not(.embedded):not(.single) .dots { max-width: max(180px, calc(100% - 720px)) }          /* справа ряд кнопок (~330px) — кружки не заезжают под него; сколько влезет, столько и показываем */
+  .lp.dm:not(.embedded):not(.single) .top > :first-child:not(.dots) { margin-top: 0; left: 14px } }          /* top — замер (backSt) */
 .embedded { height: auto; border-radius: inherit; container: lpc / inline-size }          /* экран на ветке — «телефон» 390 px: @container lpc (max-width: 560px) вместо @media (окно браузера) */ .embedded .body { flex: none; overflow: visible; padding: 10px 22px 20px } .embedded .top { padding: 16px 110px 4px } .embedded .foot { padding: 10px 22px }
 .embedded .go { padding: 9px 22px; font-size: 14px } .go.ghost { background: var(--surface); color: var(--text); margin-right: auto }
 .embedded .pb i { transition: width .5s ease }

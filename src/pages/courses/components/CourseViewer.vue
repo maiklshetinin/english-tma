@@ -10,6 +10,7 @@ import { useCourseMedia } from '../../../composables/useCourseMedia'
 import LessonPlayer from '../../../components/LessonPlayer.vue'
 import { makeRunLog, saveLocal, readLocal, isDone, durExact } from '../../../utils/runlog'
 import { readLT, addLT, viewLT, dayLT, runWord } from '../lessonTime'
+import { lg } from '../../../composables/useLessonGraphs'
 import { setPresets } from '../../../exercises/presets'
 import ReviewChart from '../../review/components/ReviewChart.vue'
 import { topicById, detectTopic, wordsOnly, screenKey } from '../../../utils/skills'
@@ -377,6 +378,13 @@ const rvWords = computed(() => Object.keys(snap).map(k => review.items[k] && { .
 // при наведении кружок тихо проигрывается
 const hover = (e, on) => { const v = e.currentTarget.querySelector('video'); if (!v) return; if (on) v.play().catch(() => {}); else { v.pause(); v.currentTime = 0 } }
 const steps = computed(() => (open.value ? stepsOf(open.value) : []))
+// 08.12.2026: кнопка «Графики» — круглая, в ряду справа вверху (PresenceBar); состояние общее (composables/useLessonGraphs.js)
+const gAvail = computed(() => !!(open.value && graphsOk.value && steps.value.length && !props.of && auth.role === 'teacher'))
+watch(gAvail, (v) => { lg.avail = v }, { immediate: true })
+watch(rvChart, (v) => { lg.on = v }, { immediate: true })
+watch(() => lg.on, (v) => { rvChart.value = v })
+watch(() => !!open.value, (v) => { lg.open = v }, { immediate: true })
+onUnmounted(() => { lg.avail = false; lg.open = false })
 // «С места» (26.11.2026): урок оборвался — под ним «Остановились: упражнение N из M · «…»», карточка — «Продолжить с N-го / Заново».
 // Где остановились — по журналу заходов (сервер, GET /my/courses/:id/resume; без сервера — журнал этого браузера); по ходу урока — resumeLoc.
 // В Chapter выключается кнопкой «С места» (u.rs === 'off')
@@ -548,7 +556,6 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
         <div v-if="isSplit && sizeTip" class="szt" :style="{ right: panelNow + 18 + 'px' }">{{ lessonW }} × {{ winH }}</div>
         <!-- преподаватель: график Review сверху урока — сразу видно, куда ушло слово после ответа (как график колоды в сессии) -->
         <template v-if="graphsOk && steps.length && !of && auth.role === 'teacher'">
-          <button class="rvt" :class="{ on: rvChart }" title="График слов Review: куда ушло слово после ответа" @click="rvChart = !rvChart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg><span>{{ rvChart ? 'Скрыть графики' : 'Графики' }}</span></button>
           <div v-if="rvChart" class="spl" title="Потяните, чтобы изменить ширину урока — до ширины телефона" @pointerdown="dragSplit" />
           <div v-if="rvChart" class="rvd" :class="{ dark: gDark }">
             <div class="dtabs" role="tablist"><label class="gth" title="Тёмная тема панели" aria-label="Тёмная тема панели"><svg class="gmo" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z" /></svg><input v-model="gDark" type="checkbox" role="switch" :aria-checked="gDark" /><i aria-hidden="true" /></label><button role="tab" :aria-selected="dockTab === 'mem'" :class="{ on: dockTab === 'mem' }" @click="dockTab = 'mem'">График запоминания</button><button role="tab" :aria-selected="dockTab === 'curve'" :class="{ on: dockTab === 'curve' }" @click="dockTab = 'curve'">Слово сейчас</button><button role="tab" :aria-selected="dockTab === 'words'" :class="{ on: dockTab === 'words' }" @click="dockTab = 'words'">Где сейчас слова</button><button role="tab" :aria-selected="dockTab === 'ck'" :class="{ on: dockTab === 'ck' }" @click="dockTab = 'ck'">Путь → чекпоинты</button></div>

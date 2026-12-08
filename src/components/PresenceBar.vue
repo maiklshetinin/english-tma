@@ -8,6 +8,7 @@ import { devtools } from '../composables/useNetLog'
 import { live, people, WHERE, shared, setSharedCursors, setHidden } from '../composables/useLive'
 import AppIcon from './AppIcon.vue'
 import ThemeToggle from './ThemeToggle.vue'
+import { lg } from '../composables/useLessonGraphs'          // «Графики» урока — круглая кнопка в этом ряду (08.12.2026)
 import { notesState, unreadCount, toggleChat } from '../composables/useNotes'
 import { useAuthStore } from '../stores/auth'
 import { isOldVer, versOf } from '../composables/useUpdate'
@@ -33,8 +34,9 @@ const verTitle = (p) => (verOld(p) ? ' · старая версия, нужно 
 const label = (p) => (p.where === 'courses' ? 'в редакторе курсов' : WHERE[p.where] ? `«${WHERE[p.where]}»` : 'в приложении')
 </script>
 <template>
-  <div v-if="has || (theme && !inline)" class="pb" :class="{ inline, solo: people.length < 2, has }">
+  <div v-if="has || (theme && !inline)" class="pb" :class="{ inline, solo: people.length < 2, has, lpo: lg.open && !inline }" :style="lg.open && lg.cy != null && !inline ? { '--lpt': (lg.cy - 18) + 'px' } : null">
     <ThemeToggle v-if="theme && !inline" />
+    <button v-if="lg.avail && !inline" class="cur gr" :class="{ on: lg.on }" :aria-pressed="lg.on" :title="lg.on ? 'Скрыть графики' : 'Графики Review: куда ушло слово после ответа'" aria-label="Графики" @click="lg.on = !lg.on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg></button>
     <button v-if="auth.isDev && !has" class="cur tag" :class="{ on: devtools.open }" :aria-pressed="devtools.open" title="Панель разработчика (Ctrl + `)" aria-label="Панель разработчика" @click="devtools.open = !devtools.open">&lt;/&gt;</button>
     <template v-if="has">
     <!-- Разработчику: общие курсоры на всех экранах — вкл/выкл сразу у всех (то же, что переключатель в «Профиле») -->
@@ -68,10 +70,13 @@ const label = (p) => (p.where === 'courses' ? 'в редакторе курсо�
 </template>
 <style scoped>
 .pb { position: fixed; top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px); right: 14px; z-index: 25 }
+/* урок открыт (≥1024): ряд опущен на линию кружков урока — центр 44px от верха, как у «назад» и кружков (LessonPlayer) */
+@media (min-width: 1024px) { .pb.lpo:not(.inline) { top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 26px); top: var(--lpt, calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 26px)); height: 36px } }
 .pb.inline { position: relative; top: auto; right: auto; z-index: 6 }
 .pb:not(.inline) { display: flex; align-items: center; gap: 6px }
 .cur { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--hint); box-shadow: 0 2px 10px rgba(0, 0, 0, .1), 0 0 0 1px rgba(0, 0, 0, .04); cursor: pointer; transition: background .12s, color .12s }
 .cur svg { width: 16px; height: 16px; fill: currentColor; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round }
+.cur.gr svg { fill: none; stroke-width: 2.2; stroke-linecap: round } .cur.gr.on { background: #1cb0f6 }
 .cur:hover { color: var(--text) } .cur.on { background: #0d99ff; color: #fff }
 .cur.tag { background: #3c4043; color: #fff; font: 700 11.5px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: -.5px } .cur.tag:hover { background: #202124; color: #fff } .cur.tag.on { background: #0d99ff }          /* «</>» — тёмная, видно, что для разработчика */
 .cur.inv svg { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .cur.inv.on { background: #5f6368; color: #fff }      /* невидимка — серым */
