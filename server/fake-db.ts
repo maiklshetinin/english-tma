@@ -27,7 +27,8 @@ const resolve = (prev: Doc | undefined, d: Doc): Doc => Object.fromEntries(Objec
 const apply = (op: Op, ref: { path: string }, d?: Doc, o?: { merge?: boolean }) => {
   if (d && op !== 'delete') d = resolve(store.get(ref.path), d)
   if (op !== 'delete') checkDoc(d)
-  if (op === 'set') store.set(ref.path, o?.merge ? { ...store.get(ref.path), ...d } : { ...d })
+  const gone = (m: Doc) => { for (const k of Object.keys(m)) if (m[k] && typeof m[k] === 'object' && '__del' in m[k]) delete m[k]; return m }          // FieldValue.delete()
+  if (op === 'set') store.set(ref.path, gone(o?.merge ? { ...store.get(ref.path), ...d } : { ...d }))
   if (op === 'update') { if (!store.has(ref.path)) throw new Error('update of missing doc ' + ref.path); store.set(ref.path, { ...store.get(ref.path), ...d }) }
   if (op === 'delete') store.delete(ref.path)
 }
@@ -70,4 +71,4 @@ export const db: any = {
     for (const [op, ref, d, o] of writes) apply(op, ref, d, o)
   },
 }
-export const FieldValue: any = { serverTimestamp: () => TS, increment: (n: number) => ({ __inc: n }), arrayUnion: (...v: unknown[]) => ({ __union: v }) }
+export const FieldValue: any = { serverTimestamp: () => TS, increment: (n: number) => ({ __inc: n }), arrayUnion: (...v: unknown[]) => ({ __union: v }), delete: () => ({ __del: true }) }

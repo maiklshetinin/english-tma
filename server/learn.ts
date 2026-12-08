@@ -65,6 +65,16 @@ export function contrib(r?: { at: number; steps?: Record<string, StepLog> }): Ma
   }
   return m
 }
+/** «Аналитика» (07.12.2026): каждое отвеченное упражнение — запись в документе exLog/<кто>_<месяц по Москве> (как monthOf на клиенте):
+ *  поле <заход>_<экран> = [курс, урок, когда, зачтено 1/0, оценивалось 1/0, секунд]. Заход пишется целиком — запись просто перезаписывается. */
+export type ExRow = [string, string, number, number, number, number]
+const MSK = 3 * 3_600_000, EX_ID = /^[\w-]{1,64}$/
+const exMonth = (t: number) => new Date(t + MSK).toISOString().slice(0, 7)
+export function exEntries(r?: { run: string; course: string; item: string; at: number; steps?: Record<string, StepLog> }): Map<string, ExRow> {
+  const m = new Map<string, ExRow>()
+  for (const [id, e] of Object.entries(r?.steps ?? {})) if (answered(e) && EX_ID.test(id)) m.set(`${r!.run}_${id}`, [r!.course, r!.item, e.at ?? r!.at, e.ok === true ? 1 : 0, e.ok === null ? 0 : 1, e.sec])
+  return m
+}
 const plain = (v: unknown) => String(v ?? '').replace(/<[^>]*>/g, ' ').replace(/[*_{}[\]]/g, '').replace(/\s+/g, ' ').trim()
 /** короткая подпись экрана в журнале: слово, фраза, вопрос — что есть */
 const stepLabel = (s: Record<string, unknown>) => {
@@ -73,7 +83,7 @@ const stepLabel = (s: Record<string, unknown>) => {
   if (Array.isArray(s.pairs)) return (s.pairs as { a?: unknown }[]).map((p) => plain(p.a)).filter(Boolean).join(', ').slice(0, 90)
   return ''
 }
-export interface LearnDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'increment' | 'arrayUnion'>; get: (id: unknown) => Promise<Course & { assigned?: string[] }>; filesOf: (c: Course) => string[]; now?: () => number }
+export interface LearnDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'increment' | 'arrayUnion' | 'delete'>; get: (id: unknown) => Promise<Course & { assigned?: string[] }>; filesOf: (c: Course) => string[]; now?: () => number }
 
 const tasksOf = (c: Pick<Course, 'items'>) => c.items.filter((x) => x.type !== 'unit')
 /** «Повторение» (rv-…) и «Повторить навыки» (sk-…) — виртуальные уроки плеера: в курсе их нет, но заход в журнал пишется (30.11.2026) */
@@ -118,6 +128,27 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
   const statSet = (w: { set(ref: DocumentReference, data: Record<string, unknown>, o: SetOptions): unknown }, who: string, delta: Delta) => {
     for (const [ym, p] of delta) w.set(stats().doc(`${who}_${ym}`), { who, ym, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, FieldValue.increment(v)])) }, { merge: true })
   }
+  const exLogs = () => db.collection('exLog')
+  type ExPatch = Map<string, Record<string, unknown>>
+  /** что поменялось в упражнениях захода → правки документов месяцев (новое — значением, исчезнувшее — delete) */
+  const exDiff = (before?: RunLog, after?: RunLog, into: ExPatch = new Map()): ExPatch => {
+    const a = exEntries(before), b = exEntries(after)
+    const put = (ym: string, k: string, v: unknown) => { (into.get(ym) ?? into.set(ym, {}).get(ym)!)[k] = v }
+    for (const [k, v] of b) {
+      const o = a.get(k); if (o && JSON.stringify(o) === JSON.stringify(v)) continue
+      if (o && exMonth(o[2]) !== exMonth(v[2])) put(exMonth(o[2]), k, FieldValue.delete())
+      put(exMonth(v[2]), k, v)
+    }
+    for (const [k, o] of a) if (!b.has(k)) put(exMonth(o[2]), k, FieldValue.delete())
+    return into
+  }
+  const exSet = (w: { set(ref: DocumentReference, data: Record<string, unknown>, o: SetOptions): unknown }, who: string, patch: ExPatch) => {
+    for (const [ym, p] of patch) w.set(exLogs().doc(`${who}_${ym}`), { who, ym, ...p }, { merge: true })
+  }
+  async function dropEx(who: string) {
+    try { const docs = (await exLogs().where('who', '==', who).get()).docs; for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit() } }
+    finally { dropCache(db, `ex:${who}`) }
+  }
   /** стереть суммы who целиком (вместе с «Очистить журнал») */
   async function dropStats(who: string) {
     try { const docs = (await stats().where('who', '==', who).get()).docs; for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit() } }
@@ -161,9 +192,9 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
     try {
       for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit() }
       await dropResume(who, course)                                      // «С места» — тоже
-      if (!course) await dropStats(who)                                  // журнал стёрт весь — суммы тоже
-      else if (docs.length) { const delta: Delta = new Map(); docs.forEach((d) => statDelta(d.data() as RunLog, undefined, delta)); const b = db.batch(); statSet(b, who, delta); await b.commit() }          // курса — вычитаем его заходы
-    } finally { logsDrop(who); dropCache(db, `lstat:${who}:`) }
+      if (!course) { await dropStats(who); await dropEx(who) }          // журнал стёрт весь — суммы и упражнения аналитики тоже
+      else if (docs.length) { const delta: Delta = new Map(), ex: ExPatch = new Map(); docs.forEach((d) => { statDelta(d.data() as RunLog, undefined, delta); exDiff(d.data() as RunLog, undefined, ex) }); const b = db.batch(); statSet(b, who, delta); exSet(b, who, ex); await b.commit() }          // курса — вычитаем его заходы
+    } finally { logsDrop(who); dropCache(db, `lstat:${who}:`, `ex:${who}`) }
   }
 
   /** Записать заход в урок в журнал (весь заход целиком — повтор той же пачки ничего не портит) */
@@ -200,12 +231,13 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       const delta = statDelta(old, doc)                                  // суммы журнала: только разница с прошлой записью этого захода (повтор пачки — 0)
       statSet(tx, who, delta)
       yms = [...delta.keys()]
-      if (RS_ITEM.test(itemId)) {                                        // «С места»: законченный заход — экраны с нуля, иначе добавляем сделанные в этом заходе
-        const done = Object.entries(steps).filter(([, e]) => answered(e)).map(([id]) => id)
+      exSet(tx, who, exDiff(old, doc))                                   // упражнения для «Аналитики»: только то, что изменилось с прошлой записи
+      const done = Object.entries(steps).filter(([, e]) => answered(e)).map(([id]) => id)
+      if (RS_ITEM.test(itemId) && (!old || old.fin !== doc.fin || done.some((id) => !(id in old.steps) || !answered(old.steps[id])))) {          // «С места»: законченный заход — экраны с нуля, иначе добавляем сделанные в этом заходе; ничего нового — не пишем
         tx.set(resumeRef(who, c.id), { who, course: c.id, ['a_' + itemId]: at, ['f_' + itemId]: doc.fin, ...(doc.fin ? { ['d_' + itemId]: [] } : done.length ? { ['d_' + itemId]: FieldValue.arrayUnion(...done) } : {}) }, { merge: true })
       }
     })
-    dropCache(db, `logr:${who}:`, `rs:${who}:${c.id}`, ...yms.map((ym) => `lstat:${who}:${ym}`))
+    dropCache(db, `logr:${who}:`, `rs:${who}:${c.id}`, `ex:${who}`, ...yms.map((ym) => `lstat:${who}:${ym}`))
     patchCache<RunLog[]>(db, logKey(who), (rows) => [...rows.filter((r) => r.run !== runId), doc])          // заход в кэше — на месте, без перечитывания журнала
     return { ok: true }
   }
@@ -332,9 +364,9 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
           const vals = Object.values(steps), answered = vals.some((x) => x.ok !== null || !!x.x || x.sc != null || x.t > 0)
           const next: RunLog | undefined = answered ? { ...old, steps, sec: vals.reduce((a, x) => a + (x.sec || 0), 0), ok: vals.filter((x) => x.ok === true).length, all: vals.filter((x) => x.ok !== null).length } : undefined
           if (next) tx.set(ref, next); else tx.delete(ref)          // отвеченных экранов не осталось — заход пустой
-          statSet(tx, who, statDelta(old, next))
+          statSet(tx, who, statDelta(old, next)); exSet(tx, who, exDiff(old, next))
           tx.delete(resumeRef(who, old.course))          // что делал в этом заходе — из «С места» не вычесть: место курса копится заново
-        }) } finally { logsDrop(who); dropCache(db, `lstat:${who}:`, `rs:${who}:`) }
+        }) } finally { logsDrop(who); dropCache(db, `lstat:${who}:`, `rs:${who}:`, `ex:${who}`) }
         return { ok: true }
       }
       if (b.runs == null) { await dropLogs(who); return { ok: true } }
@@ -344,9 +376,9 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       const olds = (await Promise.all(ids.map((r) => logs().doc(`${who}_${r}`).get()))).filter((d) => d.exists).map((d) => d.data() as RunLog)          // что вычесть из сумм
       const batch = db.batch(), delta: Delta = new Map()
       for (const r of ids) batch.delete(logs().doc(`${who}_${r}`))      // id начинается с who — чужой заход так не удалить
-      olds.forEach((o) => statDelta(o, undefined, delta)); statSet(batch, who, delta)
+      const ex: ExPatch = new Map(); olds.forEach((o) => { statDelta(o, undefined, delta); exDiff(o, undefined, ex) }); statSet(batch, who, delta); exSet(batch, who, ex)
       new Set(olds.map((o) => o.course)).forEach((cid) => batch.delete(resumeRef(who, cid)))          // «С места» этих курсов — заново
-      try { await batch.commit() } finally { logsDrop(who); dropCache(db, `lstat:${who}:`, `rs:${who}:`) }
+      try { await batch.commit() } finally { logsDrop(who); dropCache(db, `lstat:${who}:`, `rs:${who}:`, `ex:${who}`) }
       return { ok: true }
     },
     /** «Журнал» (Review): заходы в уроки — новые сверху, до 300; свой, преподаватель с studentId — ученика.
@@ -439,27 +471,29 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
     },
 
     /** «Аналитика прогресса» (24.11.2026): пройденные упражнения — каждый экран, на который ответил в любом заходе (даже если урок не закончен).
-     *  Вид — как у пройденного урока с одним экраном: так считают те же функции (utils/progress.ts) */
+     *  Вид — как у пройденного урока с одним экраном: так считают те же функции (utils/progress.ts).
+     *  07.12.2026: из документов exLog (по одному на месяц) — журнал заходов не читается; названия и экраны берутся из курсов, как раньше. */
     async exercisesDone(user: TokenUser, studentId?: unknown) {
       const who = await whoOf(user, studentId)
-      const all = await logsOf(who), cs = new Map<string, Course | null>()
+      const months = await cached(db, `ex:${who}`, async () => (await exLogs().where('who', '==', who).get()).docs.map((d) => d.data() as Record<string, unknown>))
+      const cs = new Map<string, Course | null>(), at = new Map<string, { c: Course; item: CourseItem & { topic?: string }; unit: string; byId: Map<string, Record<string, unknown>> } | null>()
       const out: LessonDone[] = []
-      for (const r of all) {
-        if (!cs.has(r.course)) cs.set(r.course, await get(r.course).catch(() => null))
-        const c = cs.get(r.course); if (!c) continue
-        let unit = '', item: (CourseItem & { steps?: Record<string, unknown>[]; topic?: string; sub?: string }) | undefined
-        for (const it of c.items as (CourseItem & { steps?: Record<string, unknown>[]; topic?: string; sub?: string })[]) {
-          if (it.type === 'unit') unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim()
-          else if (it.id === r.item) { item = it; break }
+      for (const doc of months) for (const [k, v] of Object.entries(doc)) {
+        if (!Array.isArray(v) || k === 'who' || k === 'ym') continue
+        const [course, itemId, when, ok, all, sec] = v as ExRow, stepId = k.slice(k.indexOf('_') + 1), key = course + '/' + itemId
+        if (!at.has(key)) {
+          if (!cs.has(course)) cs.set(course, await get(course).catch(() => null))
+          const c = cs.get(course); let unit = '', item: (CourseItem & { topic?: string; sub?: string }) | undefined
+          for (const it of (c?.items ?? []) as (CourseItem & { topic?: string; sub?: string })[]) {
+            if (it.type === 'unit') unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim()
+            else if (it.id === itemId) { item = it; break }
+          }
+          at.set(key, c && item ? { c, item, unit, byId: new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const))) } : null)
         }
-        if (!item) continue
-        const byId = new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const)))
-        for (const [id, e] of Object.entries(r.steps)) {
-          if (!answered(e)) continue
-          const s = byId.get(id); if (!s) continue
-          out.push({ course: c.id, courseTitle: c.title ?? '', id: item.id, title: item.title ?? '', unit, ...(item.topic ? { topic: item.topic } : {}),
-            at: e.at ?? r.at, ok: e.ok === true ? 1 : 0, all: e.ok === null ? 0 : 1, sec: e.sec, miss: [], steps: [stepBrief(s)] })
-        }
+        const f = at.get(key); if (!f) continue
+        const s = f.byId.get(stepId); if (!s) continue
+        out.push({ course: f.c.id, courseTitle: f.c.title ?? '', id: f.item.id, title: f.item.title ?? '', unit: f.unit, ...(f.item.topic ? { topic: f.item.topic } : {}),
+          at: when, ok, all, sec, miss: [], steps: [stepBrief(s)] })
       }
       return { ex: out.sort((a, b) => a.at - b.at) }
     },

@@ -142,7 +142,7 @@ ok('сброс всего: прохождение и словарь ученик
 // --- кэш журнала: повторные чтения не ходят в базу, запись видна сразу ---
 {
   await L.log(masha, 'k1', { run: 'cache001', itemId: 'a', at: 900, sec: 1, n: 1, steps: {} })
-  await L.runLogs(masha); await L.resume(masha, 'k1'); const r0 = cacheStats.reads
+  await L.runLogs(masha); await L.resume(masha, 'k1'); await L.exercisesDone(masha); const r0 = cacheStats.reads
   await L.runLogs(masha); await L.resume(masha, 'k1'); await L.exercisesDone(masha); await L.runLogs(masha)
   ok('кэш журнала: журнал, «С места» и аналитика повторно — 0 чтений базы', cacheStats.reads === r0)
   await L.log(masha, 'k1', { run: 'cache002', itemId: 'a', at: 901, sec: 1, n: 1, steps: {} })
@@ -254,6 +254,43 @@ ok('сброс всего: прохождение и словарь ученик
   await L.log(masha, 'k1', { run: 'rs000007', itemId: 'a', at: 1000, sec: 2, n: 1, steps: { s1: { ok: true, sec: 1, t: 1, at: 1001 } } })
   await L.removeLogs(teacher, { studentId: 's1' })
   ok('«Очистить журнал» стёрло и «С места»', ![...store.keys()].some((k) => k.startsWith('resume/s1_')))
+}
+
+// --- «Аналитика» (07.12.2026): упражнения — в документах exLog по месяцам, журнал заходов не читается ---
+{
+  const exKeys = () => [...store.keys()].filter((k) => k.startsWith('exLog/s1_'))
+  const exs = async () => (await L.exercisesDone(masha)).ex
+  await L.reset('s1', { what: 'all' })
+  ok('аналитика: сброс всего — документы упражнений стёрты', exKeys().length === 0 && (await exs()).length === 0)
+  const base = { run: 'ex000001', itemId: 'a', at: 900, sec: 30, n: 2 }
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: true, sec: 10, t: 1, at: 905 }, s2: { ok: null, sec: 1, t: 0 } } })
+  { const e = await exs()
+    ok('аналитика: ответ на экран — упражнение; просто открытый экран не считается', e.length === 1 && e[0].at === 905 && e[0].ok === 1 && e[0].all === 1 && e[0].sec === 10 && e[0].steps[0].id === 's1' && e[0].title === 'Урок 1' && e[0].unit === 'Chapter 1' && exKeys().length === 1) }
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: true, sec: 10, t: 1, at: 905 }, s2: { ok: null, sec: 1, t: 0 } } })
+  ok('аналитика: та же пачка ещё раз — ничего не добавилось', (await exs()).length === 1)
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: false, sec: 12, t: 2, at: 905 }, s2: { ok: null, sec: 3, t: 0, x: 'odpowiedź', sc: 70, at: 960 } } })
+  { const e = await exs(), a = e.find((x) => x.steps[0].id === 's1')!, b = e.find((x) => x.steps[0].id === 's2')!
+    ok('аналитика: заход изменился — запись обновилась, новое добавилось (ответ без оценки: all 0)', e.length === 2 && a.ok === 0 && a.all === 1 && a.sec === 12 && b.all === 0 && b.at === 960 && e[0].at <= e[1].at) }
+  ok('аналитика: число упражнений = отвеченных экранов в журнале', (await exs()).length === Object.values(store.get('lessonLogs/s1_ex000001').steps as Record<string, any>).filter((x) => x.ok !== null || x.t > 0 || x.x || x.sc != null).length)
+  { const r0 = cacheStats.reads; dropCache(db, 'ex:'); await exs(); const r1 = cacheStats.reads; await exs()
+    ok('аналитика: читается документами месяцев (один), а не заходами; повтор — из памяти', r1 - r0 === exKeys().length && cacheStats.reads === r1) }
+  await L.log(masha, 'k1', { run: 'ex000002', itemId: 'b', at: 970, sec: 2, n: 1, steps: { s1: { ok: true, sec: 2, t: 1, at: 971 } } })
+  ok('аналитика: другой урок того же курса — своя запись', (await exs()).length === 3)
+  await L.removeLogs(teacher, { studentId: 's1', run: 'ex000001', step: 's2' })
+  ok('аналитика: удалена одна запись журнала — исчезла из аналитики', (await exs()).length === 2 && !(await exs()).some((x) => x.at === 960))
+  await L.removeLogs(teacher, { studentId: 's1', runs: ['ex000002'] })
+  ok('аналитика: удалён заход — его упражнения исчезли', (await exs()).length === 1)
+  // «С места»: ничего нового в пачке — документ не пишется
+  store.delete('resume/s1_k1')
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: false, sec: 12, t: 2, at: 905 } } })
+  ok('«С места»: пачка без новых ответов не пишет документ заново', !store.has('resume/s1_k1'))
+  await L.log(masha, 'k1', { ...base, steps: { s1: { ok: false, sec: 12, t: 2, at: 905 }, s2: { ok: true, sec: 1, t: 1, at: 980 } } })
+  ok('«С места»: появился новый ответ — документ записан', store.get('resume/s1_k1')?.d_a?.length === 2)
+  await L.reset('s1', { what: 'course', courseId: 'k1' })
+  ok('аналитика: сброс курса вычел его упражнения', (await exs()).length === 0)
+  await L.log(masha, 'k1', { ...base, run: 'ex000009', steps: { s1: { ok: true, sec: 1, t: 1, at: 906 } } })
+  await L.removeLogs(teacher, { studentId: 's1' })
+  ok('аналитика: «Очистить журнал» стёрло и упражнения', exKeys().length === 0 && (await exs()).length === 0)
 }
 
 if (bad) { console.log(`\n${bad} FAIL`); process.exit(1) } else console.log('\nall passed')
