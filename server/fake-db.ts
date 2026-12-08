@@ -37,13 +37,16 @@ const mkRef = (c: string, id: string): Ref => ({
   async get() { return new Snap(this, clone(store.get(this.path))) },
   async set(d, o) { apply('set', this, d, o) }, async update(d) { apply('update', this, d) }, async delete() { apply('delete', this) },
 })
-const query = (c: string, filters: [string, string, unknown][] = []): any => ({
+const query = (c: string, filters: [string, string, unknown][] = [], order?: string, lim?: number): any => ({
+  orderBy: (f: string) => query(c, filters, f, lim), limit: (n: number) => query(c, filters, order, n),
   where: (f: string, op: string, v: unknown) => { if (!['==', 'array-contains', '>=', '<='].includes(op)) throw new Error('fake: only ==, array-contains, >=, <='); return query(c, [...filters, [f, op, v]]) },
   async get() {
     const docs = [...store.keys()].filter(k => k.startsWith(c + '/') && !k.slice(c.length + 1).includes('/'))
       .map(k => new Snap(mkRef(c, k.slice(c.length + 1)), clone(store.get(k))))
       .filter(s => filters.every(([f, op, v]) => op === '==' ? s.get(f) === v : op === '>=' ? s.get(f) >= (v as any) : op === '<=' ? s.get(f) <= (v as any) : Array.isArray(s.get(f)) && s.get(f).includes(v)))
-    return { docs, size: docs.length }
+    if (order) docs.sort((a, b) => (a.get(order!) > b.get(order!) ? 1 : a.get(order!) < b.get(order!) ? -1 : 0))
+    const out = lim ? docs.slice(0, lim) : docs
+    return { docs: out, size: out.length }
   },
 })
 
@@ -52,6 +55,7 @@ export const db: any = {
     doc: (id?: string) => mkRef(c, id ?? `auto${++autoId}`),
     async add(d: Doc) { const ref = mkRef(c, `auto${++autoId}`); apply('set', ref, d); return ref },
     where: (f: string, op: string, v: unknown) => query(c).where(f, op, v),
+    orderBy: (x: string) => query(c).orderBy(x),
     get: () => query(c).get(),
   }),
   batch() {
@@ -62,7 +66,7 @@ export const db: any = {
   async runTransaction(fn: (tx: any) => Promise<unknown>) {
     const writes: [Op, Ref, Doc?, { merge?: boolean }?][] = []; let wrote = false
     const tx = {
-      async get(ref: Ref) { if (wrote) throw new Error('read after write'); return new Snap(ref, clone(store.get(ref.path))) },
+      async get(ref: any) { if (wrote) throw new Error('read after write'); return ref.path ? new Snap(ref, clone(store.get(ref.path))) : ref.get() },          // документ или запрос
       set(ref: Ref, d: Doc, o?: { merge?: boolean }) { wrote = true; writes.push(['set', ref, d, o]) },
       update(ref: Ref, d: Doc) { wrote = true; writes.push(['update', ref, d]) },
       delete(ref: Ref) { wrote = true; writes.push(['delete', ref]) },

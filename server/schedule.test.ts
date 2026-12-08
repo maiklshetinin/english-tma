@@ -3,9 +3,22 @@ import { store, db, FieldValue } from './fake-db.js'
 import { makeStudents } from './students.js'
 import type { TokenUser } from './types.js'
 import { makeSchedule, weekStartOf, addDays, todayIn } from './schedule.js'
+import { cacheStats, dropCache } from './cache.js'
 
 let bad = 0
 const ok = (name: string, c: unknown) => { console.log(c ? 'PASS' : 'FAIL', name); if (!c) bad++ }
+// Копия уроков в документе недели (schedule/<ws>.lessons) должна совпадать с коллекцией lessons — возвращает недели, где расходится
+const EMBF = ['date', 'hour', 'weekStart', 'studentIds', 'trial', 'color', 'done', 'prices', 'names', 'canceled', 'minute', 'note']
+const drift = () => {
+  const out: string[] = [], sortd = (o: Record<string, any>) => JSON.stringify(Object.keys(o).sort().map((id) => [id, Object.entries(o[id]).sort()]))
+  for (const [k, w] of store.entries()) {
+    if (!k.startsWith('schedule/') || !w.lessons) continue
+    const ws = k.slice(9), want: Record<string, any> = {}
+    for (const [lk, l] of store.entries()) if (lk.startsWith('lessons/') && l.weekStart === ws) want[lk.slice(8)] = Object.fromEntries(EMBF.filter((f) => l[f] !== undefined && l[f] !== null).map((f) => [f, l[f]]))
+    if (sortd(w.lessons) !== sortd(want)) out.push(ws)
+  }
+  return out
+}
 const code = async (p: Promise<unknown>) => { try { await p; return 200 } catch (e: any) { return e.status ?? 500 } }
 
 // Сегодня — воскресенье 25.10.2026 (Варшава), поэтому текущая неделя = 19–25 окт, следующая = 26 окт – 1 ноя
@@ -155,6 +168,7 @@ ok('самоочистка: одиночный урок «сироты» уда�
 ok('самоочистка: из группы «сирота» убран, урок остался', JSON.stringify(store.get(`lessons/${pair.id}`).studentIds) === JSON.stringify([h2.id]))
 ok('самоочистка: проведённый урок не тронут (история)', JSON.stringify(store.get(`lessons/${kept.id}`).studentIds) === JSON.stringify([h1.id]))
 ok('самоочистка: повторно ничего не меняет', (await S.heal()) === 0)
+ok('копия недели сходится с уроками после правок и самоочистки', drift().length === 0)
 
 // --- удалить навсегда: уроки (прошлые недели тоже) ---
 const p1 = await ST.create({ name: 'Рома', price: 70 }, 'tg:1'), p2 = await ST.create({ name: 'Тая', price: 60 }, 'tg:1')
@@ -259,7 +273,10 @@ ok('убрали последний урок недели — недели не�
 const mv = await S.create({ studentId: masha.id, date: '2027-04-07', hour: 9 }, 'tg:1')
 await S.move(mv.id, { date: '2027-04-14', hour: 9 })
 ok('перенос в другую неделю: старая пустая неделя удалена, новая появилась', !store.has('schedule/2027-04-05') && store.has('schedule/2027-04-12'))
+// Правка базы мимо сервера (как в консоли Firebase): снимки закрытых месяцев и кэш недель надо сбросить руками
+const external = () => { for (const k of [...store.keys()]) if (k.startsWith('lessonMonths/')) store.delete(k); dropCache(db, 'mon:', 'w:', 'hist:') }
 // --- доход по ученикам: только проведённые уроки по зафиксированной цене, отменившие не считаются; запас сбрасывается ---
+external()
 store.set('lessons/e1', { date: '2026-09-02', hour: 9, weekStart: '2026-08-31', studentIds: ['e1', 'e2'], done: true, prices: { e1: 1000, e2: 700 }, canceled: { e2: 'x' } })
 store.set('lessons/e2', { date: '2026-10-05', hour: 9, weekStart: '2026-10-05', studentIds: ['e1'], done: true, prices: { e1: 1200 } })
 store.set('lessons/e3', { date: '2026-10-06', hour: 9, weekStart: '2026-10-05', studentIds: ['e1'], done: false })
@@ -268,7 +285,7 @@ let earn = await S.earnings()
 ok('доход: по месяцам, без отменивших и непроведённых', earn.e1?.['2026-09'] === 1000 && earn.e1?.['2026-10'] === 1200 && !earn.e2)
 store.set('lessons/e4', { date: '2026-10-07', hour: 9, weekStart: '2026-10-05', studentIds: ['e1'], done: true, prices: { e1: 500 } })
 ok('доход: до сброса — из запаса', (await S.earnings()).e1['2026-10'] === 1200)
-S.dropEarnings()
+S.dropEarnings(); dropCache(db, 'w:')          // урок добавлен в базу мимо сервера — кэш недели тоже сбросим
 ok('доход: после сброса — пересчитан', (await S.earnings()).e1['2026-10'] === 1700)
 // --- пробный урок — стикер без учеников ---
 const tr = await S.create({ trial: true, date: '2027-05-05', hour: 11, note: '  Аня, из Instagram  ' }, 'tg:1')
@@ -286,4 +303,97 @@ ok('пробный урок без учеников и бесплатный: с�
 await S.remove(tr.id)
 ok('пробный урок убирается', !store.has('lessons/' + tr.id))
 await S.remove(tr2.id)
+// --- снимки закрытых месяцев (07.12.2026): lessonMonths/<ГГГГ-ММ> ---
+{
+  const snapKeys = () => [...store.keys()].filter((k) => k.startsWith('lessonMonths/')).sort()
+  const J = (x: unknown) => JSON.stringify(x)
+  external()
+  store.set('lessons/m1', { date: '2026-09-02', hour: 9, weekStart: '2026-08-31', studentIds: ['x1'], done: true, prices: { x1: 100 } })
+  store.set('lessons/m2', { date: '2026-09-30', hour: 10, weekStart: '2026-09-28', studentIds: ['x1', 'x2'], done: false })
+  store.set('lessons/m3', { date: '2026-08-10', hour: 9, weekStart: '2026-08-10', studentIds: ['x1'], done: true, prices: { x1: 80 }, note: 'n' })
+  const r1 = await S.range('2026-08-01', '2026-09-30')
+  ok('снимки: период в закрытых месяцах — все уроки по времени, снимки сохранены', ['m1', 'm2', 'm3'].every((id) => r1.some((l) => l.id === id)) && r1.every((l, i) => !i || byTimeOk(r1[i - 1], l))
+    && snapKeys().includes('lessonMonths/2026-08') && snapKeys().includes('lessonMonths/2026-09'))
+  ok('снимки: в снимке то же, что отдаёт range (заметка, цены)', (store.get('lessonMonths/2026-08').lessons as any[]).some((l) => l.id === 'm3' && l.note === 'n' && l.prices.x1 === 80))
+  { dropCache(db, 'mon:'); const r0 = cacheStats.reads, again = await S.range('2026-08-01', '2026-09-30'), r1n = cacheStats.reads
+    ok('снимки: два закрытых месяца — два чтения (по документу на месяц), результат тот же', r1n - r0 === 2 && J(again) === J(r1))
+    await S.range('2026-08-01', '2026-09-30')
+    ok('снимки: повтор — из памяти, 0 чтений', cacheStats.reads === r1n) }
+  { const had = snapKeys().join()
+    await S.setDetails('e2', { note: 'октябрь' })
+    ok('снимки: правка урока в текущем месяце снимки не трогает', snapKeys().join() === had) }
+  await S.setDetails('m2', { note: 'новая' })
+  ok('снимки: правка урока в закрытом месяце — снимок этого месяца удалён, соседний цел', !store.has('lessonMonths/2026-09') && store.has('lessonMonths/2026-08'))
+  ok('снимки: после правки в ответе новое, снимок построен заново', (await S.range('2026-09-01', '2026-09-30')).find((l) => l.id === 'm2')?.note === 'новая' && store.has('lessonMonths/2026-09'))
+  external(); await S.range('2026-01-01', '2026-02-28')
+  ok('снимки: пустой месяц снимком не сохраняется', !store.has('lessonMonths/2026-01') && !store.has('lessonMonths/2026-02'))
+  // период через границу: прошлое — снимки, текущий и будущие — из недель, ничего не потеряно и не задвоено
+  external()
+  { const rg2 = await S.range('2026-01-01', '2026-12-31'), want = [...store.entries()].filter(([k, v]) => k.startsWith('lessons/') && v.date >= '2026-01-01' && v.date <= '2026-12-31').map(([k]) => k.slice(8)).sort()
+    ok('снимки: период через границу месяцев — те же уроки, что лежат в базе, без повторов', J(rg2.map((l) => l.id).sort()) === J(want)) }
+  // доход: из снимков и текущего месяца, как раньше по всем проведённым урокам
+  { external(); S.dropEarnings()
+    const e = await S.earnings(), want: Record<string, Record<string, number>> = {}
+    for (const [k, x] of store.entries()) if (k.startsWith('lessons/') && x.done === true && x.date.slice(0, 7) <= '2026-10') for (const [sid, p] of Object.entries(x.prices ?? {}) as [string, number][]) { if (x.canceled?.[sid] || !(p > 0)) continue; ((want[sid] ??= {})[x.date.slice(0, 7)] = (want[sid][x.date.slice(0, 7)] ?? 0) + p) }
+    const sortd = (o: Record<string, Record<string, number>>) => Object.fromEntries(Object.entries(o).sort().map(([k, v]) => [k, Object.fromEntries(Object.entries(v).sort())]))
+    ok('доход из снимков и текущего месяца = по всем проведённым урокам', J(sortd(e)) === J(sortd(want)) && e.x1['2026-08'] === 80 && e.x1['2026-09'] === 100) }
+  // отметили проведённым урок закрытого месяца — доход и снимок обновились
+  store.set('lessons/m5', { date: '2026-09-20', hour: 9, weekStart: '2026-09-14', studentIds: [masha.id], done: false })
+  external(); await S.range('2026-09-01', '2026-09-30')
+  await S.setDone('m5', { done: true })
+  ok('снимки: отметка «проведён» в закрытом месяце — снимок сброшен, в ответе урок проведён', !store.has('lessonMonths/2026-09') && (await S.range('2026-09-01', '2026-09-30')).find((l) => l.id === 'm5')?.done === true)
+}
+function byTimeOk(a: { date: string; hour: number }, b: { date: string; hour: number }) { return a.date < b.date || (a.date === b.date && a.hour <= b.hour) }
+// --- копия уроков недели внутри документа недели (07.12.2026): schedule/<ws>.lessons ---
+{
+  external()
+  const WS = '2026-11-16', WS2 = '2026-11-23', WS3 = '2026-11-30', J = JSON.stringify
+  const c1 = await S.create({ studentId: masha.id, date: '2026-11-17', hour: 9 }, 'tg:1')
+  const c2 = await S.create({ studentIds: [masha.id, olya.id], date: '2026-11-18', hour: 10 }, 'tg:1')
+  const c3 = await S.create({ trial: true, note: 'стикер', date: '2026-11-19', hour: 11 }, 'tg:1')
+  ok('копия: новая неделя без копии, пока её не читали', !('lessons' in store.get('schedule/' + WS)))
+  dropCache(db, 'w:')
+  { const r0 = cacheStats.reads, wk = await S.week(WS)
+    ok('копия: первое чтение собирает неделю из уроков и сохраняет (1 документ недели + 3 урока)', wk.lessons.length === 3 && !!store.get('schedule/' + WS).lessons && cacheStats.reads - r0 === 4 && drift().length === 0) }
+  dropCache(db, 'w:')
+  { const r0 = cacheStats.reads, wk = await S.week(WS)
+    ok('копия: дальше неделя читается одним документом, а не уроками', wk.lessons.length === 3 && cacheStats.reads - r0 === 1) }
+  const steps: [string, () => Promise<unknown>][] = [
+    ['перенос в той же неделе', () => S.move(c1.id, { date: '2026-11-20', hour: 9 })],
+    ['перенос в другую неделю', () => S.move(c1.id, { date: '2026-11-24', hour: 9 })],
+    ['состав урока', () => S.setStudents(c2.id, { studentIds: [olya.id, masha.id] })],
+    ['минута и заметка', () => S.setDetails(c2.id, { minute: 30, note: 'заметка' })],
+    ['отмена ученика', () => S.setCanceled(c2.id, { studentId: olya.id, canceled: true })],
+    ['возврат отмены', () => S.setCanceled(c2.id, { studentId: olya.id, canceled: false })],
+    ['обмен уроков между неделями', async () => { await S.week(WS2); await S.swap(c1.id, c2.id) }],
+    ['проведён', () => S.setDone(c2.id, { done: true })],
+    ['снята отметка', () => S.setDone(c2.id, { done: false })],
+    ['удалён урок', () => S.remove(c3.id)],
+    ['ученик удалён навсегда (проведённый урок хранит имя)', async () => { await S.setDone(c2.id, { done: true }); await S.purgeStudent(olya.id, 'Оля') }],
+  ]
+  const broken: string[] = []
+  for (const [name, run] of steps) { await run(); dropCache(db, 'w:'); await S.week(WS); await S.week(WS2); if (drift().length) broken.push(name) }
+  ok('копия: после каждой правки урока (создание, перенос, обмен, состав, заметка, отмена, проведён, удаление, ученик удалён) сходится с уроками' + (broken.length ? ' — ' + broken.join(', ') : ''), !broken.length)
+  ok('копия: обе недели собраны (копии есть)', !!store.get('schedule/' + WS)?.lessons && !!store.get('schedule/' + WS2)?.lessons)
+  // правка недели без копии копию не заводит — неделя соберётся при чтении
+  const c4 = await S.create({ studentId: masha.id, date: '2026-12-01', hour: 9 }, 'tg:1')
+  await S.setDetails(c4.id, { note: 'x' })
+  ok('копия: правка полей в неделе без копии её не создаёт', !('lessons' in store.get('schedule/' + WS3)))
+  dropCache(db, 'w:')
+  ok('копия: неделя без копии читается и собирается заново', (await S.week(WS3)).lessons[0]?.note === 'x' && !!store.get('schedule/' + WS3).lessons && drift().length === 0)
+  // копия разошлась со слотами (лишний или пропавший урок) — не верим ей, собираем из уроков
+  { const w = store.get('schedule/' + WS3); store.set('schedule/' + WS3, { ...w, lessons: { ...w.lessons, ghost: { date: '2026-12-02', hour: 9, weekStart: WS3, studentIds: [] } } })
+    dropCache(db, 'w:'); const wk = await S.week(WS3)
+    ok('копия: лишний урок в копии не показывается, копия исправлена', !wk.lessons.some((l) => l.id === 'ghost') && !('ghost' in store.get('schedule/' + WS3).lessons) && drift().length === 0) }
+  // слоты есть, копии нет (неделя старого вида) — собирается один раз
+  { const w = store.get('schedule/' + WS3); const { lessons: _x, ...legacy } = w; store.set('schedule/' + WS3, legacy); dropCache(db, 'w:')
+    ok('копия: неделя старого вида (слоты без копии) читается и дополняется', (await S.week(WS3)).lessons.length === 1 && !!store.get('schedule/' + WS3).lessons) }
+  // неделя без документа (уроки записаны мимо сервера) — читается запросом, как раньше
+  store.set('lessons/loose1', { date: '2026-12-15', hour: 9, weekStart: '2026-12-14', studentIds: [], createdBy: 'x' }); dropCache(db, 'w:')
+  ok('копия: нет документа недели — уроки читаются запросом по неделе', (await S.week('2026-12-14')).lessons.some((l) => l.id === 'loose1'))
+  store.delete('lessons/loose1')
+  { const g = J(await S.list(teacher)); dropCache(db, 'w:'); ok('копия: список двух недель с копиями и без — одинаковый', J(await S.list(teacher)) === g) }
+  ok('копия: по всему тесту нигде не разошлась с уроками', drift().length === 0)
+}
+
 process.exit(bad ? 1 : 0)
