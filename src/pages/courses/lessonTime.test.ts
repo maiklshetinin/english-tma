@@ -8,10 +8,10 @@ describe('время по урокам за сегодня', () => {
   beforeEach(() => localStorage.clear())
 
   it('пачка одного захода перезаписывает, а не плюсуется', () => {
-    addLT('c', 'l1', body('r1', 20, { a: { ok: true, sec: 20, t: 1 } }), false, D1)
-    addLT('c', 'l1', body('r1', 50, { a: { ok: true, sec: 20, t: 1 }, b: { ok: null, sec: 30, t: 0 } }), false, D1)
+    addLT('c', 'l1', body('r1', 20, { a: { ok: true, sec: 20, t: 1 } }), D1)
+    addLT('c', 'l1', body('r1', 50, { a: { ok: true, sec: 20, t: 1 }, b: { ok: null, sec: 30, t: 0 } }), D1)
     const v = viewLT(readLT('c', D1), 'l1', D1)!
-    expect(v.total).toBe(50); expect(v.passes).toEqual([50]); expect(v.steps.a).toEqual({ sec: 20, done: true }); expect(v.steps.b).toEqual({ sec: 30, done: false })
+    expect(v.total).toBe(50); expect(v.passes).toEqual([50]); expect(v.steps.a).toEqual({ sec: 20, done: true, n: 1 }); expect(v.steps.b).toEqual({ sec: 30, done: false, n: 0 })
   })
 
   it('повторное прохождение — отдельный заход, время экрана суммируется', () => {
@@ -19,6 +19,15 @@ describe('время по урокам за сегодня', () => {
     addLT('c', 'l1', body('r2', 15, { a: { ok: false, sec: 15, t: 1 } }, true, D1 + 1000), D1)
     const v = viewLT(readLT('c', D1), 'l1', D1)!
     expect(v.passes.length).toBe(2); expect(v.total).toBe(35); expect(v.steps.a.sec).toBe(35)
+  })
+
+  it('×N: ошибка → экран вернулся (t = 2) и повторный заход суммируются; старые записи без счётчика — 1 раз', () => {
+    addLT('c', 'l1', body('r1', 30, { a: { ok: true, sec: 30, t: 2 }, b: { ok: true, sec: 5, t: 1 } }, true, D1), D1)
+    addLT('c', 'l1', body('r2', 20, { a: { ok: true, sec: 20, t: 1 }, b: { ok: null, sec: 4, t: 0 } }, true, D1 + 1000), D1)
+    let v = viewLT(readLT('c', D1), 'l1', D1)!
+    expect(v.steps.a.n).toBe(3); expect(v.steps.b.n).toBe(1)          // a: 2 + 1; b: ответил в первом заходе, во втором только открыл
+    localStorage.setItem(LT_KEY('c'), JSON.stringify({ d: '2026-12-07', items: { l9: { runs: { r: { at: D1, sec: 9, fin: true, steps: { z: [9, 1] } } } } } }))
+    v = viewLT(readLT('c', D1), 'l9', D1)!; expect(v.steps.z.n).toBe(1)
   })
 
   it('на следующий день объект пустой', () => {

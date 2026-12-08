@@ -2,7 +2,9 @@
 // Берётся из той же пачки, что уходит в журнал заходов (utils/runlog.js → send): в ней по каждому экрану накопленные sec и ответил / нет.
 // Пачка за заход приходит много раз и каждый раз с итогом захода, поэтому пишем по run — ПЕРЕЗАПИСЬЮ, а сумму считаем при чтении: двойного счёта нет.
 // Пишется в момент отправки, а дошло ли до сервера — не важно (это «что я делал»). Живёт один календарный день: новый день — пустой объект.
-// Хранится только в этом браузере: tma.lessonTime.<курс> = { d: 'YYYY-MM-DD', items: { <урок>: { runs: { <run>: { at, sec, fin, steps: { <экран>: [сек, 1 — ответил] } } } } } }
+// Хранится только в этом браузере: tma.lessonTime.<курс> = { d: 'YYYY-MM-DD', items: { <урок>: { runs: { <run>: { at, sec, fin, steps: { <экран>: [сек, 1 — ответил, сколько раз ответил] } } } } } }
+// 08.12.2026: третье число — сколько раз ответили на экран за заход (ошибка → экран вернулся, или урок прошли заново): сумма по заходам = «×N» на кружке карточки урока, как в плеере.
+// Старые записи без третьего числа читаются как раньше (ответил = 1 раз).
 import { dayOf, isDone } from '../../utils/runlog'
 
 export const LT_KEY = (cid) => 'tma.lessonTime.' + cid
@@ -21,7 +23,7 @@ export function readLT(cid, now = Date.now()) {
 export function addLT(cid, itemId, body, now = Date.now()) {
   const lt = readLT(cid, now)
   const steps = {}
-  for (const [id, e] of Object.entries(body?.steps ?? {})) steps[id] = [Math.max(0, e.sec || 0), isDone(e) ? 1 : 0]
+  for (const [id, e] of Object.entries(body?.steps ?? {})) steps[id] = [Math.max(0, e.sec || 0), isDone(e) ? 1 : 0, Math.max(0, Math.min(100, Math.round(e.t || 0)))]
   if (!(body?.sec > 0) && !Object.values(steps).some((s) => s[1])) return lt          // открыл и сразу ушёл — нечего показывать
   const it = (lt.items[itemId] ??= { runs: {} })
   it.runs[body.run] = { at: body.at ?? now, sec: Math.max(0, body.sec || 0), fin: !!body.fin, steps }
@@ -29,14 +31,14 @@ export function addLT(cid, itemId, body, now = Date.now()) {
   return lt
 }
 
-/** Урок за сегодня: { total — сек, passes — сек каждого захода (по порядку), steps: { <экран>: { sec — сумма заходов, done — ответил хоть раз } } } или null */
+/** Урок за сегодня: { total — сек, passes — сек каждого захода (по порядку), steps: { <экран>: { sec — сумма заходов, done — ответил хоть раз, n — сколько раз всего прошли экран } } } или null */
 export function viewLT(lt, itemId, now = Date.now()) {
   if (!lt || lt.d !== dayOf(now)) return null
   const it = lt.items?.[itemId]; if (!it) return null
   const runs = Object.values(it.runs).sort((a, b) => a.at - b.at)
   if (!runs.length) return null
   const steps = {}
-  for (const r of runs) for (const [id, [sec, d]] of Object.entries(r.steps)) { const s = (steps[id] ??= { sec: 0, done: false }); s.sec += sec; if (d) s.done = true }
+  for (const r of runs) for (const [id, [sec, d, t]] of Object.entries(r.steps)) { const s = (steps[id] ??= { sec: 0, done: false, n: 0 }); s.sec += sec; if (d) s.done = true; s.n += Math.max(d ? 1 : 0, t || 0) }
   return { total: runs.reduce((a, r) => a + r.sec, 0), passes: runs.map((r) => r.sec), steps }
 }
 

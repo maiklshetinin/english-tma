@@ -75,7 +75,7 @@ async function loadCourse(id) {
       if (self) { const q = await apiRequest(`/courses/${id}/run`).catch(() => null); run.value = q?.ok ? await q.json() : { done: 0, lessons: {} } }
     }
   } catch (e) { err.value = e.message } finally { loading.value = false }
-  nextTick(restore)
+  nextTick(() => { restore(); scrollToLast() })
 }
 
 // путь: юниты с заданиями; прогресс курса — сколько заданий уже пройдено (как его видит ученик)
@@ -184,7 +184,22 @@ function tap(x) {
   if (x.type === 'video' || x.type === 'photo') { inline.value = inline.value === x.id ? null : x.id; return }
   peek.value = peek.value === x.id ? null : x.id          // всё остальное — карточкой под заданием, без перехода на отдельную страницу
 }
-function go(x, at = 0) { startLog(x); startAt.value = at; peek.value = null; open.value = x; t0 = Date.now(); misses.clear(); for (const k in snap) delete snap[k]; for (const k in rvLog) delete rvLog[k] }
+function go(x, at = 0) { rememberLast(x); startLog(x); startAt.value = at; peek.value = null; open.value = x; t0 = Date.now(); misses.clear(); for (const k in snap) delete snap[k]; for (const k in rvLog) delete rvLog[k] }
+// ── Лента сама приматывается к последнему уроку, где был (08.12.2026) ──
+// id последнего открытого урока хранится в браузере (tma.lastLesson.<курс>); открыли курс — лента встаёт на нём, нет такого — на «Сейчас».
+// Адрес с ?l= (перезагрузка внутри урока) не трогаем: там урок открывается сам. «Повторение» и «Повторить навыки» (virtual) не запоминаем.
+const LASTK = (id) => 'tma.lastLesson.' + id
+const readLast = (id) => { try { return localStorage.getItem(LASTK(id)) || '' } catch { return '' } }
+function rememberLast(x) { if (!x || x.virtual || props.of || !props.id) return; try { localStorage.setItem(LASTK(props.id), x.id) } catch { /* приватный режим */ } }
+const rootEl = ref(null)
+function scrollToLast() {
+  if (!urlOn() || route.query.l || !rootEl.value) return
+  const all = units.value.flatMap((u) => u.tasks), last = all.find((t) => t.id === readLast(props.id))
+  const target = last ?? (done.value > 0 ? all.find((t) => t.n === done.value) : null)          // нет запомненного — на «Сейчас» (если курс уже начат)
+  if (!target) return
+  const row = [...rootEl.value.querySelectorAll('.vrow[data-tid]')].find((r) => r.dataset.tid === target.id); if (!row) return
+  requestAnimationFrame(() => row.scrollIntoView?.({ block: 'center', behavior: 'auto' }))          // после раскладки — иначе высота рядов выше ещё не известна
+}
 // «Повторить навыки» (как Review skills в Busuu, 18.11.2026) — у пройденного урока: короткая тренировка только по нему, до RV_MAX заданий:
 //  1) экраны урока, где ученик ошибался или которым по алгоритму пора (память экрана), — сначала забытые;
 //  2) слова и фразы урока — «Как это по-английски?» (utils/practice), сначала слабые.
@@ -250,7 +265,7 @@ const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // �
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
   const cols = ltCols(stepsOf(x).length)
-  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done, t: e?.done ? durExact(e.sec) : '' } })
+  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done, x: e?.n ?? 0, t: e?.done ? durExact(e.sec) : '' } })          // x — сколько раз прошли экран (08.12.2026): «×2» на кружке, как в плеере
 }
 let rlog = null
 function startLog(x) {
@@ -451,7 +466,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 </script>
 
 <template>
-  <div class="cv">
+  <div ref="rootEl" class="cv">
     <!-- как в Busuu: «Уроки» и «Review» (слова и фразы из пройденных уроков) -->
     <p v-if="err" class="hint">Не удалось загрузить курс {{ err }}</p>
     <div v-if="loading || !course" class="card hint none">{{ loading ? 'Загрузка…' : 'Выберите курс выше' }}</div>
@@ -494,7 +509,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
           <div class="uh"><b>{{ u.title }}<template v-if="u.sub">: {{ u.sub }}</template></b><svg v-if="u.tasks.length && u.pct === 100" viewBox="0 0 24 24" class="uok"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.3l3 3 6-6.5" /></svg><small v-if="ltDay(u)" class="ltd">сегодня {{ durExact(ltDay(u)) }}</small></div>
           <div class="ubar"><i :style="{ width: u.pct + '%' }" /><em :style="{ left: u.pct + '%', transform: `translate(-${u.pct}%, -50%)` }">{{ u.pct }}%</em></div>
         </template>
-        <div v-for="(x, k) in u.tasks" :key="x.id" class="vrow" :class="[state(x), { first: k === 0, last: k === u.tasks.length - 1, peek: peek === x.id, rs: !!resumeOf(x, u) }]" :style="rsSt(x, u)">
+        <div v-for="(x, k) in u.tasks" :key="x.id" class="vrow" :data-tid="x.id" :class="[state(x), { first: k === 0, last: k === u.tasks.length - 1, peek: peek === x.id, rs: !!resumeOf(x, u) }]" :style="rsSt(x, u)">
           <button class="bead" :class="[x.type, state(x), { open: inline === x.id, rs: !!resumeOf(x, u) }]" @pointerenter="hover($event, true)" @pointerleave="hover($event, false)" :style="rsSt(x, u)" :title="(T[x.type] ?? T.lesson).t" @click="tap(x)">
             <video v-if="(x.type === 'video' || x.ck === 'video') && fileOf(x)" :src="fileOf(x)" class="vid" muted loop playsinline preload="metadata" />
             <img v-else-if="(x.type === 'photo' || x.ck === 'photo') && fileOf(x)" :src="fileOf(x)" class="vid img" :class="{ round: x.ck }" alt="" />
@@ -503,7 +518,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
           <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span></div>
-          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, f: c.f }"><b>{{ c.t }}</b><i>{{ c.q }}</i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, f: c.f }" :title="c.x > 1 ? `Упражнение ${c.q} · проходили ×${c.x}` : null"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
           <div v-if="resumeOf(x, u)" class="rsr"><span v-if="resumeOf(x, u)" class="rsm" :title="`Остановились: упражнение ${resumeOf(x, u).at + 1} из ${resumeOf(x, u).n}`"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>          <!-- «Остановились: упражнение N из M» — отдельной строкой под уроком, как раньше -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
@@ -845,8 +860,10 @@ html.sim-mobile nav.nav { display: none }
 .lc i { position: relative; z-index: 1; display: grid; place-items: center; width: var(--dot); height: var(--dot); box-sizing: border-box; border: 2.5px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: clamp(11px, calc(var(--dot) * .4), 15px); font-style: normal; font-weight: 800 }
 .lc::before { content: ''; position: absolute; top: calc(20px + var(--dot) / 2 - 2px); left: -50%; width: 100%; height: 4px; border-radius: 2px; background: var(--border) } .lc.f::before { display: none }
 .lc.d i { border-color: transparent; background: var(--green, #58cc02); color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1fbe78 } .lc.d::before { background: #1fbe78 }
+.lc .xn { position: absolute; top: -7px; right: -10px; padding: 0 3px; border-radius: 7px; background: #7b4df0; color: #fff; font-size: 9px; font-style: normal; font-weight: 900; line-height: 12px; box-shadow: 0 0 0 1.5px var(--card) }          /* повтор: ×2 — как в плеере */
 .lt.ck .lc.d i { background: #ff9f1a; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ff9f1a }          /* чекпоинт — оранжевые кружки, линия и рамка те же */
 /* строка с виджетом: колонка подписей узкая (только слово «Урок», минуты и время), остальное место — виджету */
+.vrow[data-tid] { scroll-margin: 90px 0 }
 .vrow:has(> .lt) { gap: 14px }
 .vrow:has(> .lt) > .cap { flex: 0 0 auto; width: 78px }
 .rsr { flex: 0 0 100%; min-width: 0; box-sizing: border-box; margin-top: -30px; padding: 0 0 8px 96px } .rsr .rsm { display: block; width: fit-content; max-width: 100% }
