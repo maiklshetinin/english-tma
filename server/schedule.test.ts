@@ -396,4 +396,28 @@ function byTimeOk(a: { date: string; hour: number }, b: { date: string; hour: nu
   ok('копия: по всему тесту нигде не разошлась с уроками', drift().length === 0)
 }
 
+// --- история ученика (07.12.2026): прошлые месяцы — снимками, текущий и будущие — запросом по ученику и дате ---
+{
+  const J = JSON.stringify, cur = '2026-10'
+  external(); dropCache(db, 'hist:', 'firstmonth')
+  const expectIds = (sid: string) => [...store.entries()].filter(([k, l]) => k.startsWith('lessons/') && (l.studentIds ?? []).includes(sid)).map(([k, l]) => ({ id: k.slice(8), date: l.date, hour: l.hour }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour).slice(-1000).map((x) => x.id)
+  const sids = [masha.id, petya.id, olya.id]
+  const got = await Promise.all(sids.map(async (sid) => (await S.history(teacher, sid)).map((l) => l.id)))
+  ok('история: уроки ученика за все месяцы (снимки + текущий) — те же и в том же порядке, что лежат в базе', sids.every((sid, i) => J(got[i]) === J(expectIds(sid))) && got.some((g) => g.length > 3))
+  { const sid = masha.id, closed = [...new Set([...store.entries()].filter(([k, l]) => k.startsWith('lessons/') && l.date.slice(0, 7) < cur).map(([, l]) => l.date.slice(0, 7)))].length
+    dropCache(db, 'hist:', 'mon:')
+    const r0 = cacheStats.reads; await S.history(teacher, sid)
+    const monthsSpan = (() => { const f = [...store.values()].filter((l) => l.date && l.studentIds).map((l) => l.date.slice(0, 7)).sort()[0]; let n = 0; for (let ym = f; ym < cur; ym = ym.slice(5) === '12' ? `${+ym.slice(0, 4) + 1}-01` : `${ym.slice(0, 5)}${String(+ym.slice(5) + 1).padStart(2, '0')}`) n++; return n })()
+    const live = expectIds(sid).filter((id) => store.get('lessons/' + id).date >= cur + '-01').length
+    ok(`история: читает снимки месяцев (по документу) и уроки ученика текущего месяца, а не все его уроки (${cacheStats.reads - r0} чтений)`, cacheStats.reads - r0 <= monthsSpan + live + 1 && closed >= 1) }
+  { const idxDb: any = { ...db, collection: (c: string) => { const col = db.collection(c); if (c !== 'lessons') return col
+      return { ...col, where: (f: string, op: string, v: unknown) => { const q = col.where(f, op, v); return op !== 'array-contains' ? q : { get: () => q.get(), where: () => ({ get: async () => { throw Object.assign(new Error('9 FAILED_PRECONDITION: The query requires an index'), { code: 9 }) } }) } } } } }
+    const S2 = makeSchedule({ db: idxDb, FieldValue, tz: 'Europe/Warsaw', now: () => clock })
+    const a = await S2.history(teacher, masha.id)
+    ok('история: нет индекса studentIds + date — не падает, читает все уроки ученика, результат тот же', J(a.map((l) => l.id)) === J(expectIds(masha.id))) }
+  { const own = await S.history(mUser)
+    ok('история: ученик видит только свои уроки и свою цену (как в списке)', own.length > 0 && own.every((l) => l.studentIds.length === 1 && l.studentIds[0] === masha.id && !('note' in l))) }
+}
+
 process.exit(bad ? 1 : 0)

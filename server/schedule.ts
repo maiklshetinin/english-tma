@@ -63,6 +63,7 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
   const lessons = () => db.collection('lessons'), weeks = () => db.collection('schedule'), students = () => db.collection('students')
   let earn: { at: number; by: Record<string, Record<string, number>> } | null = null      // запас для earnings()
   const EARN_MS = 30 * 60_000
+  let warnedIdx = false
   const liveWeeks = () => { const w = weekStartOf(todayIn(tz, now())); return [w, addDays(w, 7)] }   // [текущая, следующая]
   // Кэш (cache.ts): уроки недели читаем из базы один раз, дальше — из памяти; правка урока сбрасывает только свою неделю (touch).
   // Тут же — история ученика ('hist:'), список недель ('weeks') и доход (earn): их сбрасывает любая правка уроков.
@@ -96,8 +97,10 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
     closed.forEach((ym) => dirty.add(ym)); dropCache(db, ...closed.map((ym) => 'mon:' + ym))
     await Promise.all(closed.map(async (ym) => { try { await snaps().doc(ym).delete(); dirty.delete(ym) } catch (e) { console.error('lessonMonths: снимок', ym, 'не удалён, будет пересобран:', (e as Error).message) } }))
   }
-  const touch = async (...wss: (string | undefined)[]) => { const w = wss.filter(Boolean) as string[]; dropCache(db, 'hist:', 'weeks', ...w.map((x) => 'w:' + x)); earn = null; await dropSnaps(w.flatMap(monthsOfWeek)) }
-  const touchAll = async (yms: string[] = []) => { dropCache(db, 'w:', 'hist:', 'weeks'); earn = null; await dropSnaps(yms) }
+  const touch = async (...wss: (string | undefined)[]) => { const w = wss.filter(Boolean) as string[]; dropCache(db, 'hist:', 'weeks', 'firstmonth', ...w.map((x) => 'w:' + x)); earn = null; await dropSnaps(w.flatMap(monthsOfWeek)) }
+  const touchAll = async (yms: string[] = []) => { dropCache(db, 'w:', 'hist:', 'weeks', 'firstmonth'); earn = null; await dropSnaps(yms) }
+  /** Месяц самого раннего урока в базе (1 чтение) — с него начинаются снимки; нет уроков — undefined */
+  const firstMonth = async (): Promise<string | undefined> => (await cached(db, 'firstmonth', async () => ({ size: 1, m: ((await lessons().orderBy('date').limit(1).get()).docs[0]?.get('date') as string | undefined)?.slice(0, 7) }))).m
 
   // Недели читаем и пишем целиком внутри транзакции: сначала все чтения, потом save() — одним махом
   // lessons — копия уроков недели (см. weekData): есть только у собранной недели и сходящаяся со слотами; правка урока обновляет её тут же
@@ -231,13 +234,29 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
 
     // Преподаватель — все уроки двух недель; ученик — только свои (и без чужих учеников в списке); остальным — пусто
     // История уроков одного ученика за всё время (для календаря по месяцам): ученик — только свои (как в list), преподаватель — ?studentId.
-    // Индексов не нужно: один фильтр array-contains, сортировка — здесь. Не больше HISTORY_MAX последних уроков.
+    // Не больше HISTORY_MAX последних уроков.
+    // 07.12.2026: прошлые (закрытые) месяцы — из снимков lessonMonths (общие с «Информацией», по документу на месяц), уроки ученика с начала текущего месяца —
+    // запросом array-contains + date (нужен индекс lessons: studentIds + date из firestore.indexes.json). Нет индекса — читаем все уроки ученика, как раньше (дороже).
     async history(user: TokenUser, studentId?: unknown): Promise<Lesson[]> {
       let sid: string | null = null, asStudent = false
       if (user.role === 'teacher') sid = checkId(studentId)
       else { sid = await meOf(user); asStudent = true }
       if (!sid) return []
-      const all = await cached(db, 'hist:' + sid, async () => (await lessons().where('studentIds', 'array-contains', sid!).get()).docs.map((d) => pub(d.id, d.data() as LessonDoc)).sort(byTime).slice(-HISTORY_MAX))
+      const all = (await cached(db, 'hist:' + sid, async () => {
+        const pubs = (docs: { id: string; data: () => unknown }[]) => docs.map((d) => pub(d.id, d.data() as LessonDoc))
+        const cur = curMonth(); let rows: Lesson[] = [], size = 0
+        try {
+          const q = await lessons().where('studentIds', 'array-contains', sid!).where('date', '>=', cur + '-01').get()
+          rows = pubs(q.docs); size = q.docs.length
+          const first = await firstMonth()
+          if (first) for (let ym = first; ym < cur; ym = nextMonth(ym)) rows.push(...(await monthLessons(ym)).filter((l) => l.studentIds.includes(sid!)))
+        } catch (e) {
+          if (!/index/i.test((e as Error).message ?? '')) throw e
+          if (!warnedIdx) { warnedIdx = true; console.warn('lessons: нет индекса studentIds + date (firestore.indexes.json) — история ученика читает все его уроки') }
+          const q = await lessons().where('studentIds', 'array-contains', sid!).get(); rows = pubs(q.docs); size = q.docs.length
+        }
+        return { size, rows: rows.sort(byTime).slice(-HISTORY_MAX) }
+      })).rows
       return asStudent ? all.map((l) => forStudent(l, sid!)) : all
     },
 
@@ -256,9 +275,9 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
           const x = (by[sid] ??= {}); x[m] = (x[m] ?? 0) + p
         }
       }
-      const first = (await lessons().orderBy('date').limit(1).get()).docs[0]?.get('date') as string | undefined
+      const first = await firstMonth()
       if (first) {
-        for (let ym = first.slice(0, 7); ym < cur; ym = nextMonth(ym)) (await monthLessons(ym)).forEach(add)
+        for (let ym = first; ym < cur; ym = nextMonth(ym)) (await monthLessons(ym)).forEach(add)
         ;(await liveRange(cur + '-01', monthEnd(cur))).forEach(add)
       }
       earn = { at: Date.now(), by }
