@@ -5,6 +5,8 @@
 
 > **Состояние этой сборки (08.12.2026).** Перенос из снимка от 05.12.2026 наложен на `src` от 06.12.2026 (там уже другая раскладка папок: `course-editor/`, `pages/…`, `kpblurtext5`, `en_talk`). Перенесены **10 простых типов**: `odd`, `tip`, `intro`, `speak`, `pairs`, `choice`, `order`, `gap`, `answer`, `sort`. **`kp`, `talk`, `stt`, `mf` и слоты `sanitize` / `flags` / `lang` сюда не вошли** — их ветки остались в `lesson.ts` и `LessonPlayer.vue` как были (поэтому `isGraded` / `isAuto` ещё помнят `kp`, `talk`, `stt`, `mf info`). Записи журнала про эти типы в этой копии убраны — они относятся к другому снимку.
 
+> **Раскладка папок проекта (08.12.2026).** Разделы меню переехали в `src/pages/<раздел>/` (см. `pages/README.md`), поэтому пути ниже — по новой раскладке: `CourseViewer.vue` → `pages/courses/components/`, `CourseSandbox.vue` → `pages/profile/`, редактор курсов → `pages/course-editor/`, `review.ts` (`hitsOf`, `exName`) → `pages/review/utils.ts`. В `exercises/` добавились файлы, которые раньше лежали снаружи: `parts/SpeechReport.vue`, `parts/VoiceNote.vue`, `kp/kpstt.js` (+тест), `stt/sttfile.js` (+тест). Записи журнала ниже написаны до переезда — там встречаются старые пути (`components/…`, `utils/…`, `views/…`): ищи файл по имени.
+
 ## Зачем
 Раньше всё про упражнение было размазано по `utils/lesson.ts`, `LessonPlayer.vue`, `review.ts`, `schema.ts`, `requests.ts`, `utils/kp*.js`… Цель: **одна папка = одно упражнение**, скопировал папку — получил независимую копию; подключается строкой в `defs.ts` (описание) и `index.js` (вид). Остальной код про конкретные типы не знает: спрашивает реестр `defOf(kind)`.
 
@@ -23,9 +25,9 @@
 2. Найди все ветки типа (правило 3). Обычно это:
    - `utils/lesson.ts`: `KINDS`, `KIND_MIN`, `newStep`, `fishStep`, `TEMPLATES`, `BOOK`, `SKILLS`, `stepTitle`, `stepIssue`, `tplOf` (определение шаблона по экрану), `stepFrom` (чистка полей при загрузке JSON), `*_MAX`, `PL_TPL`/`tplLang`;
    - `components/LessonPlayer.vue`: `setup()`, `checks`, `later`, список в `watch(() => st.done)`, `answerText`, `needCheck`, `canCheck`, `checkAny`, `favKey`, `fbState`;
-   - `utils/review.ts` (`hitsOf`, `exName`), `utils/skills.ts`;
+   - `pages/review/utils.ts` (`hitsOf`, `exName`), `utils/skills.ts`;
    - `exercises/schema.ts` (`EXTRA`, `REQ`), `requests.ts`, `presets.ts`, `presetJson.ts` — только у `kp` и `talk`;
-   - `components/CourseViewer.vue`, `pages/profile/CourseSandbox.vue` (списки типов — уже через `isGraded`).
+   - `pages/courses/components/CourseViewer.vue`, `pages/profile/CourseSandbox.vue` (списки типов — уже через `isGraded`).
 3. Создай `<тип>/def.ts`, перенеси туда ветки. Логику, которая сейчас лежит в `lesson.ts` и нужна и виду, и описанию (например `gapParts`, `orderParts`, `twCheck`), вынеси в `<тип>/model.ts`, а в `lesson.ts` оставь `export { … } from '../exercises/<тип>/model'`.
 4. Добавь import и строку в `DEFS` (`defs.ts`).
 5. В `lesson.ts` оставь однострочники (правило 5), в плеере удали ветки типа.
@@ -41,7 +43,7 @@
 - Если нет `node_modules` / нет сети: честно написать, что НЕ запускалось. Можно снять снимок `lesson.ts` (KINDS, TEMPLATES, newStep, fishStep, stepTitle, stepIssue, `stepsFromJson` на пограничных входах) до и после и сравнить — в пилоте так найдено, что `lesson.ts`-часть не изменилась.
 
 ## Что контракт пока НЕ умеет (расширять при первой надобности)
-- ~~**Слова в Review**~~ — есть слот `words(s, res)` (05.12.2026, `tip`); у `intro`, `choice`, `pairs`, `order`, `gap`, `speak` ветки в `review.ts` → `hitsOf` пока старые — переносить в `words`.
+- ~~**Слова в Review**~~ — есть слот `words(s, res)` (05.12.2026, `tip`); у `intro`, `choice`, `pairs`, `order`, `gap`, `speak` ветки в `pages/review/utils.ts` → `hitsOf` пока старые — переносить в `words`.
 - ~~**Чистка полей при загрузке JSON** — `stepFrom`~~ — **сделано 05.12.2026**: слот `sanitize(o, s)` (см. журнал «второй этап, шаг 2»). **Остаётся открытым вопрос про `tip`:** `tip` — в правке строк ≤ 6 (`limits.opts`), а при загрузке JSON их **не режут** (в `stepFrom` осталось `o.kind === 'tip' ? opts : …`); поэтому у `tip/def.ts` поле `limits` не подключено. Теперь это решается одной строкой в `tip/def.ts` (`sanitize` или `limits`), но это уже смена поведения — отдельное решение.
 - ~~**Экран «пройден» сразу при открытии**~~ — есть `play.auto` + `isAuto(s)` в `lesson.ts` (05.12.2026, `tip`); у `intro`, `talk`, `stt`, `mf` info пока в списке `AUTO_OLD` — переносить по ходу.
 - **Асинхронная проверка ответа** — `play.verdict` синхронный и возвращает `boolean`. У `kp` проверка — запрос (мост / Gemini API / Live / шар), результат (`st.ai`: процент, «не прозвучало», отзыв) плеер пишет сам; поэтому у `kp` слота `verdict` нет, а `aiCheck()` и `checkAny → aiCheck` остались в `LessonPlayer.vue`. Понадобится и `talk`, `stt` — тогда вводить слот вроде `play.check(s, st, env): Promise<…>` (в трёх местах: `define.ts`, README, `defs.test.ts`).
