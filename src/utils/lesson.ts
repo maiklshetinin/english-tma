@@ -20,6 +20,9 @@ import { talkFields, talkCfg, type EndSens } from '../exercises/talk/defaults'
 import { kpFields, kpShown } from '../exercises/kp/defaults'
 import { mfClean, mfFields, mfTpl, MF_OPTS } from '../exercises/mf/data'
 import { MF_TPL } from '../exercises/mf/tpl'
+import { defOf } from '../exercises/defs'          // перенесённые упражнения: их тип описан в своей папке, а не тут — exercises/README.md
+import { shuffle, fish } from '../exercises/_core/util'
+import { OPT } from '../exercises/choice/model'
 
 export type StepKind = 'intro' | 'choice' | 'pairs' | 'order' | 'tip' | 'speak' | 'gap' | 'answer' | 'sort' | 'odd' | 'kp' | 'talk' | 'stt' | 'mf'
 export interface Opt { w: string; t?: string; image?: string; audio?: string; k?: string }
@@ -77,25 +80,18 @@ export const RAIL_H = Math.round(SCR_MIN_H * SCR_SCALE) + 60
 /** Плитка экрана в меню «Exercise»: ширина — своя, высота — в пропорции экрана на ветке (PHONE_W × SCR_MIN_H), чтобы плитка выглядела как сам экран (04.12.2026: было 124×121 — почти квадрат) */
 export const MINI_W = 100, MINI_H = Math.round(MINI_W * SCR_MIN_H / PHONE_W)
 
+// оформление перенесённого типа — из его папки (exercises/<тип>/def.ts)
+const kindUi = (kind: string) => { const d = defOf(kind)!; return { t: d.title, d: d.ui.d, c: d.ui.c, dk: d.ui.dk, ic: d.ui.ic, head: d.head } }
 export const KINDS: Record<StepKind, { t: string; d: string; c: string; dk: string; ic: string; head: string }> = {
-  intro: { t: 'Новое слово', d: 'Видео, фото или аудио и слово с примером — знакомим с новой лексикой', c: 'var(--blue)', dk: 'var(--blue-d)', head: 'Смотрите, новое слово!',
-    ic: '<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>' },
-  choice: { t: 'Выбери ответ', d: 'Вопрос на слух или переводом, ответы картинками или текстом', c: 'var(--purple)', dk: 'var(--purple-d)', head: 'Выберите правильный вариант',
-    ic: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M13.8 16.6l2.1 2.1 3.6-4.2"/>' },
-  pairs: { t: 'Пары', d: 'Соединить слово с переводом — до 6 пар из карточек или своих', c: 'var(--orange)', dk: 'var(--orange-d)', head: 'Соедините пары',
-    ic: '<rect x="3.5" y="5" width="7" height="5" rx="1.6"/><rect x="13.5" y="5" width="7" height="5" rx="1.6"/><rect x="3.5" y="14" width="7" height="5" rx="1.6"/><rect x="13.5" y="14" width="7" height="5" rx="1.6"/><path d="M10.5 7.5h3M10.5 16.5h3"/>' },
-  order: { t: 'Собери фразу', d: 'Слова вразброс — ученик ставит их по порядку, на слух', c: 'var(--green)', dk: 'var(--green-d)', head: 'Расставьте слова в правильном порядке',
-    ic: '<rect x="3" y="5" width="6" height="5" rx="1.5"/><rect x="10.5" y="5" width="4" height="5" rx="1.5"/><rect x="16" y="5" width="5" height="5" rx="1.5"/><path d="M4 16h16M16 13l4 3-4 3"/>' },
-  tip: { t: 'Подсказка', d: 'Мини-правило и табличка фраз с переводом и озвучкой', c: 'var(--yellow)', dk: 'var(--yellow-d)', head: 'Подсказка!',
-    ic: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>' },
-  speak: { t: 'Повтори за диктором', d: 'Видео с фразой — ученик записывает себя и сравнивает', c: 'var(--red)', dk: 'var(--red-d)', head: 'Повтори за диктором',
-    ic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>' },
-  gap: { t: 'Заполни пропуск', d: 'Фраза с пропуском: вписать слово или выбрать из вариантов', c: 'var(--teal, #14b8a6)', dk: 'var(--teal-d, #0f8f80)', head: 'Закончи предложение',
-    ic: '<path d="M3 17h4M17 17h4"/><path d="M9 17h6" stroke-dasharray="2 2"/><path d="M5 8h14"/>' },
-  answer: { t: 'Ответь на вопрос', d: 'Фото и вопрос — ученик отвечает устно или письменно', c: 'var(--blue)', dk: 'var(--blue-d)', head: 'Ответь на вопрос',
-    ic: '<path d="M4 5h16v10H9l-5 4z"/><path d="M10 9.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9M12 13.2v.1"/>' },
-  sort: { t: 'Распредели по колонкам', d: 'Фразы разложить по 2–3 колонкам', c: 'var(--purple)', dk: 'var(--purple-d)', head: 'Распределите фразы по колонкам',
-    ic: '<rect x="3.5" y="9" width="7.5" height="11" rx="1.8"/><rect x="13" y="9" width="7.5" height="11" rx="1.8"/><rect x="5" y="3.5" width="5" height="3" rx="1.2"/><rect x="13.5" y="3.5" width="6" height="3" rx="1.2"/>' },
+  intro: kindUi('intro'),
+  choice: kindUi('choice'),
+  pairs: kindUi('pairs'),
+  order: kindUi('order'),
+  tip: kindUi('tip'),
+  speak: kindUi('speak'),
+  gap: kindUi('gap'),
+  answer: kindUi('answer'),
+  sort: kindUi('sort'),
   kp: { t: 'Ответ по смыслу', d: 'Ответ своими словами — ИИ сверяет с эталоном по смыслу', c: '#b07a33', dk: '#8a5a22', head: 'Ответьте устно на вопрос',
     ic: '<path d="M4 5h12v9H8l-4 3.5z"/><path d="M18.5 3.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/><path d="M7.5 9h5M7.5 11.5h3"/>' },
   talk: { t: 'Разговор с Gemini', d: 'Живой голосовой диалог с ИИ (Live API) — например, собеседование на Карту поляка', c: '#4b8df8', dk: '#2f6fe0', head: 'Поговорите с Gemini голосом',
@@ -104,8 +100,7 @@ export const KINDS: Record<StepKind, { t: string; d: string; c: string; dk: stri
     ic: '<rect x="4" y="3" width="5" height="9" rx="2.5"/><path d="M2.5 9.5a4 4 0 0 0 8 0M6.5 14v3"/><path d="M13 7h8M13 11h8M13 15h6M13 19h4"/>' },
   mf: { t: 'Красный Мерфи', d: 'Объяснение A, B, C, D и упражнения как в English Grammar in Use', c: '#c8232c', dk: '#9e1820', head: 'Write the answers.',
     ic: '<path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>' },
-  odd: { t: 'Найди лишнее', d: 'Слово, которое не подходит к остальным', c: 'var(--pink, #ec4899)', dk: 'var(--pink-d, #be185d)', head: 'Найдите лишнее слово',
-    ic: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><circle cx="16.5" cy="16.5" r="3.5"/><path d="M15 15l3 3M18 15l-3 3"/>' },
+  odd: kindUi('odd'),
 }
 /** Цвета плиток книжных экранов: ключ → фон / текст (как у Насти: персик, мята, лимон, роза, небо) */
 // Цвет плитки — шестизначный код фона #rrggbb (19.11.2026; раньше — буквы o, g, y, p, b: старые экраны переводятся в коды сами).
@@ -127,8 +122,12 @@ export function tileOf(k: string | undefined, i: number): { bg: string; fg: stri
 export const KIND_LIST = Object.keys(KINDS) as StepKind[]
 
 /** Примерное время экрана по типу, в минутах (как «11 MIN» у урока в Busuu); репетитор может поставить своё */
-export const KIND_MIN: Record<StepKind, number> = { intro: 0.5, choice: 0.5, pairs: 1, order: 1, tip: 1, speak: 1, gap: 0.5, answer: 1.5, sort: 1, odd: 0.5, kp: 2, talk: 5, stt: 2, mf: 3 }
+export const KIND_MIN: Record<StepKind, number> = { intro: defOf('intro')!.min, choice: defOf('choice')!.min, pairs: defOf('pairs')!.min, order: defOf('order')!.min, tip: defOf('tip')!.min, speak: defOf('speak')!.min, gap: defOf('gap')!.min, answer: defOf('answer')!.min, sort: defOf('sort')!.min, odd: defOf('odd')!.min, kp: 2, talk: 5, stt: 2, mf: 3 }
 export const MIN_CHOICES = [0.5, 1, 1.5, 2, 3, 5, 10]
+/** У ответа есть «верно / неверно» — такие экраны идут в ошибки урока и в чекпоинты (CourseViewer, CourseSandbox). Говорит сам тип (play.graded); «Ответ по смыслу» (kp) пока по-старому */
+export const isGraded = (kind: unknown): boolean => kind === 'kp' || !!defOf(kind)?.play?.graded
+/** Экран «пройден» сам при открытии — ученик ничего не отвечает (плеер: сразу «Продолжить», в «с места» не идёт). Говорит сам тип (play.auto); «Разговор», «Транскрипция» и вид info «Красного Мерфи» пока по-старому */
+export const isAuto = (s: Pick<Step, 'kind' | 'mode'>): boolean => !!defOf(s.kind)?.play?.auto || s.kind === 'talk' || s.kind === 'stt' || (s.kind === 'mf' && s.mode === 'info')
 export const stepMin = (s: Step) => (typeof s.min === 'number' && s.min > 0 ? s.min : KIND_MIN[s.kind] ?? 1)
 /** Время урока — только сумма экранов (своё время ставят у экранов), округлённая вверх до минуты (пустой урок — 0) */
 export const lessonMin = (steps?: Step[]) => { const m = (steps ?? []).reduce((a, s) => a + stepMin(s), 0); return m ? Math.max(1, Math.ceil(m - 1e-9)) : 0 }
@@ -140,55 +139,23 @@ let seq = Date.now() % 100000
 export const stepId = () => 's' + Date.now().toString(36).slice(-4) + (++seq).toString(36)
 
 export function newStep(kind: StepKind): Step {
-  if (kind === 'choice') return { id: stepId(), kind, ask: 'audio', show: 'pics', opts: [], ans: 0 }
-  if (kind === 'pairs') return { id: stepId(), kind, pairs: [] }
-  if (kind === 'order') return { id: stepId(), kind, phrase: '', tr: '', note: '' }
-  if (kind === 'tip') return { id: stepId(), kind, text: '', opts: [] }
-  if (kind === 'speak') return { id: stepId(), kind, phrase: '', tr: '' }
-  if (kind === 'gap') return { id: stepId(), kind, phrase: '', tr: '', opts: [] }
-  if (kind === 'answer') return { id: stepId(), kind, text: '', note: '', tr: '' }
+  const d = defOf(kind); if (d) return { id: stepId(), kind, ...d.blank() } as Step          // перенесённый тип — пустой экран из своей папки
   if (kind === 'kp') return { id: stepId(), kind, text: '', ideal: '' }
   if (kind === 'talk') return { id: stepId(), kind, text: '' }
   if (kind === 'stt') return { id: stepId(), kind, text: '' }
   if (kind === 'mf') return { id: stepId(), kind, rows: [{ q: '', a: '' }] } as any
-  if (kind === 'odd') return { id: stepId(), kind, opts: [], ans: 0 }
-  if (kind === 'sort') return { id: stepId(), kind, cols: [{ t: '' }, { t: '' }], items: [] }
   return { id: stepId(), kind, word: '', tr: '', ex: '', exTr: '' }
 }
 
 /** «Рыба» — готовый к прохождению экран-образец, как в Busuu: добавили — сразу можно пройти, потом поправить под себя */
-// Картинки и озвучка образцов лежат в самом приложении (public/fish): полный адрес на сайте, чтобы сервер принял ссылку (https)
-const FISH_BASE = 'https://maiklshetinin.github.io/english-tma/'
-export const fish = (name: string) => {
-  try { return new URL(`${import.meta.env.BASE_URL ?? '/'}fish/${name}`, typeof location !== 'undefined' && location.protocol === 'https:' ? location.origin : FISH_BASE).href } catch { return `${FISH_BASE}fish/${name}` }
-}
-const OPT = {
-  ok: () => ({ w: 'go ahead', t: 'давай, вперёд', audio: fish('go-ahead.mp3') }),
-  good: () => ({ w: 'sounds good', t: 'звучит отлично', audio: fish('sounds-good.mp3'), image: fish('sounds-good.jpg') }),
-  fine: () => ({ w: 'it’s fine', t: 'всё в порядке', audio: fish('its-fine.mp3'), image: fish('its-fine.jpg') }),
-  np: () => ({ w: 'no problem', t: 'без проблем', audio: fish('no-problem.mp3'), image: fish('no-problem.jpg') }),
-}
+export { fish }          // картинки и озвучка образцов (public/fish) — exercises/_core/util.ts (нужны и упражнениям, а они lesson.ts не импортируют)
 export function fishStep(kind: StepKind): Step {
-  if (kind === 'choice') return { id: stepId(), kind, ask: 'audio', show: 'pics', ans: 2, opts: [OPT.good(), OPT.fine(), OPT.np()] }
-  if (kind === 'order') return { id: stepId(), kind, phrase: 'See you later!', tr: 'Увидимся!', audio: fish('see-you-later.mp3'),
-    note: '«See you» — ждём новой встречи с собеседником, поэтому обычно добавляется «later» или конкретное время.' }
-  if (kind === 'tip') return { id: stepId(), kind,
-    text: 'Можно сказать **see you later**, если знаешь, что скоро снова увидишь собеседника. Если же нет, то надо сказать **take care**, **bye** или **goodbye**.',
-    opts: [{ w: 'See you later!', t: 'Увидимся!', audio: fish('see-you-later.mp3') }, { w: 'Take care!', t: 'Счастливо!', audio: fish('take-care.mp3') },
-      { w: 'Goodbye!', t: 'До свидания!', audio: fish('goodbye.mp3') }, { w: 'Bye!', t: 'Пока!', audio: fish('bye.mp3') }] }
-  if (kind === 'speak') return { id: stepId(), kind, phrase: 'Hello!', tr: 'Привет!', video: fish('hello.mp4') }
-  if (kind === 'gap') return { id: stepId(), kind, phrase: 'I’m fine, thanks. And [you]?', tr: 'Хорошо, спасибо. А ты?', audio: fish('and-you.mp3'), opts: [] }
-  if (kind === 'answer') return { id: stepId(), kind, text: 'What’s your name?', note: 'Начни с «My name’s…» или «I’m…»', tr: 'My name’s Anna.', image: fish('wave.jpg') }
+  const d = defOf(kind); if (d) return { id: stepId(), kind, ...(d.fish ?? d.blank)() } as Step
   if (kind === 'kp') return { id: stepId(), kind, text: 'Kiedy i jak obchodzimy Mikołajki?',
     ideal: '==Mikołajki== obchodzimy **6 grudnia** na cześć świętego Mikołaja, biskupa z Miry, który czynił cuda.\nTego dnia dzieci otrzymują ==drobne prezenty==, które zazwyczaj są ukrywane pod poduszką, w butach lub specjalnych skarpetach – najczęściej są to słodycze, zabawki lub książki.' }          // «рыба» — с оформлением, как в домашке (20.11.2026)
   if (kind === 'talk') return { id: stepId(), kind, text: 'Собеседование на Карту поляка: консул задаёт вопросы — отвечайте по-польски' }
   if (kind === 'stt') return { id: stepId(), kind, text: 'Расскажите о себе по-польски: 3–4 предложения' }
   if (kind === 'mf') return mfMake('mf171')
-  if (kind === 'odd') return { id: stepId(), kind, ans: 1, note: 'Coffee — напиток, остальное — еда.', opts: [{ w: 'egg', k: '#fbedb0' }, { w: 'coffee', k: '#cfe6f7' }, { w: 'apple', k: '#cfeccf' }, { w: 'banana', k: '#fbe1c8' }] }
-  if (kind === 'sort') return { id: stepId(), kind, cols: [{ t: 'Active voice' }, { t: 'Passive voice' }], items: [
-    { w: 'Mike eats an apple', c: 0, k: '#cfeccf' }, { w: 'An apple is eaten by Mike', c: 1, k: '#fbe1c8' }, { w: 'Mike buys apples', c: 0, k: '#fbe1c8' },
-    { w: 'Apples are bought by Mike', c: 1, k: '#fbedb0' }, { w: 'My sister tidies the room', c: 0, k: '#f8d3e2' }, { w: 'The room is tidied by my sister', c: 1, k: '#cfe6f7' }] }
-  if (kind === 'pairs') return { id: stepId(), kind, pairs: [{ a: 'I approve', b: 'одобряю' }, { a: 'no problem', b: 'без проблем' }, { a: 'I have no objection', b: 'я не возражаю' }] }
   return { id: stepId(), kind, word: 'it’s fine', tr: 'всё в порядке', ex: 'Jim said it’s fine if we meet at 3 o’clock.', exTr: 'Джим сказал, что можно встретиться в 3 часа.',
     image: fish('its-fine.jpg'), audio: fish('its-fine.mp3'), exAudio: fish('its-fine-ex.mp3') }
 }
@@ -199,32 +166,19 @@ export function fishLesson(): Step[] {
   const c = fishStep('choice'), d = { ...fishStep('choice'), ask: 'tr' as const, show: 'text' as const, ans: 1, opts: [OPT.np(), OPT.ok(), OPT.fine()] }
   return [a, b, c, d, fishStep('pairs'), fishStep('tip'), fishStep('order')]
 }
-/** Аудиотест: «Выбери ответ» с фото вопроса и звуком поверх, ответы текстом */
-export const fishAudiotest = (): Step => ({ id: stepId(), kind: 'choice', ask: 'audio', show: 'text', ans: 1, image: fish('wave.jpg'), audio: fish('see-you-later.mp3'),
-  opts: [{ w: 'How’s it going?' }, { w: 'See you later!', t: 'Увидимся!' }, { w: 'My name’s Lisa.' }] })
-/** Пропуск с вариантами-плашками (по видео) */
-/** Собери слово: буквы вразброс, на слух */
-/** Повтори слово: фото, звук — ученик записывает себя */
-export const fishSayWord = (): Step => ({ id: stepId(), kind: 'speak', phrase: 'go ahead', tr: 'давай, вперёд', image: fish('go-ahead.jpg'), audio: fish('go-ahead.mp3') })
-/** Переведи фразу: звук (по-русски или по-английски) — ученик пишет фразу целиком; вся фраза — один пропуск */
-export const fishTranslate = (): Step => ({ id: stepId(), kind: 'gap', head: 'Переведите фразу', phrase: '[See you later!/See you later]', tr: 'Увидимся!', audio: fish('see-you-later.mp3'), opts: [] })
-/** Раскрой скобки: глагол в скобках после пропуска — вписать в нужной форме (несколько верных — через /) */
-export const fishBrackets = (): Step => ({ id: stepId(), kind: 'gap', head: 'Раскройте скобки', phrase: 'She [has lost/’s lost] (lose) her keys. She can’t open the door.', tr: 'Она потеряла ключи. Она не может открыть дверь.', opts: [] })
-export const fishFill = (): Step => ({ id: stepId(), kind: 'gap', phrase: '[Hello]!', tr: 'Привет!', video: fish('hello.mp4'), opts: [{ w: 'Halo' }, { w: 'Hello' }] })
 
 /** Шаблоны в меню редактора: тип экрана + готовая «рыба» (у одного типа может быть несколько видов) */
+// плитки меню перенесённого типа — из его папки; на месте плитки (порядок меню = порядок здесь)
+const tplsOf = (kind: string, book?: boolean) => (defOf(kind)?.templates ?? []).filter((t) => book === undefined || !!t.book === book).map((t) => ({ id: t.id, kind: kind as StepKind, t: t.t, d: t.d, make: (): Step => ({ id: stepId(), kind: kind as StepKind, ...t.make() } as Step) }))
 export const TEMPLATES: { id: string; kind: StepKind; t: string; d: string; make: () => Step }[] = [
-  { id: 'intro', kind: 'intro', t: 'Новое слово', d: 'Фото, звук, слово и пример', make: () => fishStep('intro') },
-  { id: 'choice', kind: 'choice', t: 'Выбери ответ', d: 'На слух — ответы картинками', make: () => fishStep('choice') },
-  { id: 'audiotest', kind: 'choice', t: 'Аудиотест', d: 'Фото со звуком — ответы текстом', make: fishAudiotest },
-  { id: 'pairs', kind: 'pairs', t: 'Пары', d: 'Слово ↔ перевод', make: () => fishStep('pairs') },
-  { id: 'sayword', kind: 'speak', t: 'Повтори слово', d: 'Фото или видео, звук и запись голоса', make: fishSayWord },          // «Повтори за диктором» (видео) — сюда же (17.11.2026)
-  { id: 'order', kind: 'order', t: 'Собери фразу', d: 'Слова по порядку на слух', make: () => fishStep('order') },
-  { id: 'tip', kind: 'tip', t: 'Подсказка', d: 'Мини-правило и фразы', make: () => fishStep('tip') },
-  { id: 'type', kind: 'gap', t: 'Закончи предложение', d: 'Вписать пропущенное слово', make: () => fishStep('gap') },
-  { id: 'fill', kind: 'gap', t: 'Заполни пропуск', d: 'Видео — выбрать слово', make: fishFill },
-  { id: 'translate', kind: 'gap', t: 'Переведи фразу', d: 'Звук — вписать всю фразу', make: fishTranslate },          // 18.11.2026: из «Как в учебнике» — в «Как в Busuu» (это макет Насти, не задание из книги)
-  { id: 'answer', kind: 'answer', t: 'Ответь на вопрос', d: 'Устно или письменно', make: () => fishStep('answer') },
+  ...tplsOf('intro'),
+  ...tplsOf('choice'),
+  ...tplsOf('pairs'),
+  ...tplsOf('speak'),
+  ...tplsOf('order'),
+  ...tplsOf('tip'),
+  ...tplsOf('gap', false),
+  ...tplsOf('answer', false),
   // Karta Polaka (19.11.2026): своя вкладка меню; ответ проверяет Gemini по эталону
   { id: 'kp', kind: 'kp', t: 'Ответ по смыслу', d: 'ИИ сверяет с эталоном', make: () => fishStep('kp') },
   { id: 'kpfile', kind: 'kp', t: 'Ответ по смыслу · целым аудио', d: 'Запись целиком → Gemini · тест', make: () => ({ ...fishStep('kp'), dic: 'file' }) },          // 21.11.2026, тест: копия «Ответа по смыслу» (мост), диктовка — целой записью (utils/sttfile.js)
@@ -249,33 +203,23 @@ export const TEMPLATES: { id: string; kind: StepKind; t: string; d: string; make
   { id: 'es_talkptt', kind: 'talk', t: 'Разговор · рация', d: 'Нажал — говоришь, нажал — ответ, по-испански', make: () => ({ ...fishStep('talk'), avatar: true, ptt: true, lang: 'es-ES' }) },
   { id: 'stt', kind: 'stt', t: 'Транскрипция', d: 'Сказать — увидеть текст', make: () => fishStep('stt') },          // 20.11.2026, эксперимент: Gemini 3.5 Transcribe Live
   // ---- Тест · упражнения Насти по учебнику (18.11.2026): отдельная группа меню, плашка — как задание в учебнике (BOOK) ----
-  { id: 'bkword', kind: 'gap', t: 'Впиши слово', d: 'His, men, идиомы, do/does', make: () => ({ id: stepId(), kind: 'gap', bk: 'bkword', head: 'Write the possessive adjectives', phrase: '(He) [His] father is a doctor.', tr: 'Его отец — врач.', opts: [] }) },
-  { id: 'brackets', kind: 'gap', t: 'Раскрой скобки', d: 'Глагол в нужной форме, общее фото', make: () => ({ id: stepId(), kind: 'gap', bk: 'brackets', head: 'Put the verbs into the present simple or the present continuous', image: fish('wave.jpg'), phrase: 'Tom: What [are you doing] (you/do), Tina?', tr: 'Том: Что ты делаешь, Тина?', opts: [] }) },          // диалог — по реплике на экран, фото одно: копия экрана (⧉) его сохраняет
-  { id: 'bkpick', kind: 'gap', t: 'Выбери в пропуске', d: 'Подчеркни верное слово', make: () => ({ id: stepId(), kind: 'gap', bk: 'bkpick', head: 'Underline the correct word / phrase', phrase: 'Pat usually cooks dinner [in the evening].', tr: 'Пэт обычно готовит ужин вечером.', opts: [{ w: 'now' }, { w: 'in the evening' }] }) },
-  { id: 'bkpic', kind: 'gap', t: 'Дополни по картинке', d: 'Фото и банк слов (до 8)', make: () => ({ id: stepId(), kind: 'gap', bk: 'bkpic', head: 'Complete the sentences', image: fish('wave.jpg'), phrase: 'She is [in] the room.', tr: 'Она в комнате.', opts: ['on', 'between', 'in', 'at', 'under', 'next to', 'behind', 'in front of'].map(w => ({ w })) }) },
-  { id: 'bkqa', kind: 'gap', t: 'Ответь по картинке', d: 'Фото и короткий ответ', make: () => ({ id: stepId(), kind: 'gap', bk: 'bkqa', head: 'Answer the questions', image: fish('wave.jpg'), phrase: 'Is she a teacher? [Yes, she is./Yes, she is/Yes she is]', tr: 'Она учитель? Да.', opts: [] }) },
-  { id: 'bkfree', kind: 'answer', t: 'Свободный ответ', d: 'Про себя, без автопроверки', make: () => ({ id: stepId(), kind: 'answer', bk: 'bkfree', head: 'Answer the questions about you', text: 'Do you like pizza?', note: 'Yes, I do. / No, I don’t.', tr: 'Yes, I do. I love pizza!' }) },
-  { id: 'odd', kind: 'odd', t: 'Найди лишнее', d: 'Одно слово не подходит', make: () => ({ id: stepId(), kind: 'odd', bk: 'odd', head: 'Circle the uncountable noun', ans: 2, note: 'Sugar — неисчисляемое, остальное можно посчитать.', opts: [{ w: 'potato', k: '#fbe1c8' }, { w: 'biscuit', k: '#fbedb0' }, { w: 'sugar', k: '#cfe6f7' }, { w: 'cherry', k: '#f8d3e2' }] }) },
+  ...tplsOf('gap', true),
+  ...tplsOf('answer', true),
+  ...tplsOf('odd'),
   // «Заполни таблицу» — как нарисовала Настя (18.11.2026): банк слов сверху (образцы зачёркнуты), ученик вписывает форму в нужную колонку
-  { id: 'sort', kind: 'sort', t: 'Заполни таблицу', d: 'Распредели слова по колонкам', make: () => ({ id: stepId(), kind: 'sort', bk: 'sort', tw: true, head: 'Complete the table', cols: ['-s', '-es', '-ies', '-ves', 'other'].map(t => ({ t })), rows: 4,
-    items: ([['bag', 'bags', 0, 1], ['child', 'children', 4, 1], ['boy', 'boys', 0], ['box', 'boxes', 1], ['baby', 'babies', 2], ['knife', 'knives', 3], ['man', 'men', 4], ['tomato', 'tomatoes', 1], ['leaf', 'leaves', 3],
-      ['cherry', 'cherries', 2], ['owl', 'owls', 0], ['foot', 'feet', 4], ['wolf', 'wolves', 3], ['strawberry', 'strawberries', 2], ['watch', 'watches', 1]] as [string, string, number, number?][])
-      .map(([w, a, c, ex]) => ({ w, a, c, ...(ex ? { ex: true } : {}) })) }) },
+  ...tplsOf('sort'),
 ]
 // «Красный Мерфи» (25.11.2026): своя вкладка меню — объяснение и упражнения (exercises/mf)
 function mfMake(id: string): Step { const t = MF_TPL.find((x) => x.id === id)!; return { id: stepId(), kind: 'mf', ...JSON.parse(JSON.stringify(t.s)) } }
 for (const t of MF_TPL) TEMPLATES.push({ id: t.id, kind: 'mf', t: t.t, d: t.d, make: () => mfMake(t.id) })
 export const MF_IDS = MF_TPL.map((t) => t.id)
 /** Задания учебника: номер в кружке и задание как в книге — на плашке меню и миниатюре (ExerciseMini); also — какие ещё задания закрывает */
+const bookOf = (kind: string) => Object.fromEntries((defOf(kind)?.templates ?? []).filter((t) => t.book).map((t) => [t.id, t.book!]))          // книжные задания перенесённого типа
 export const BOOK: Record<string, { n: number; en: string; also?: string; pic?: boolean }> = {
-  bkword: { n: 5, en: 'Write the possessive adjectives.', also: 'Write the plurals · Fill in the correct idiom · Write do, does and short answers' },
-  brackets: { n: 3, en: 'Put the verbs into the present simple or the present continuous.', also: 'Диалог по картинке — по реплике на экран', pic: true },
-  bkpick: { n: 6, en: 'Underline the correct word / phrase.', also: 'Write ’s or ’' },
-  bkpic: { n: 4, en: 'Complete the sentences.', also: 'Write This, That, These or Those · предлоги по картинкам: on, between, in…', pic: true },
-  bkqa: { n: 7, en: 'Answer the questions.', also: 'Is he a teacher? — Yes, he is.', pic: true },
-  bkfree: { n: 12, en: 'Answer the questions about you.' },
-  odd: { n: 2, en: 'Circle the uncountable noun in each group.' },
-  sort: { n: 7, en: 'Complete the table. Listen and check.' },
+  ...bookOf('gap'),
+  ...bookOf('answer'),
+  ...bookOf('odd'),
+  ...bookOf('sort'),
 }
 /** Тест · упражнения Насти — отдельная группа меню */
 export const BOOK_TPL = Object.keys(BOOK)
@@ -290,7 +234,7 @@ for (const id of BOOK_TPL) {
 export const SKILL_T: Record<string, string> = { L: 'Слух', R: 'Чтение', W: 'Письмо', S: 'Речь' }
 /** Цвета тегов — как плашки в меню упражнений (.chip.L … в CourseEditor / LessonRail) */
 export const SKILL_C: Record<string, string> = { L: '#1cb0f6', R: '#a560e8', W: '#ff9600', S: '#58cc02' }
-export const SKILLS: Record<string, string[]> = { choice: ['L'], audiotest: ['L'], pairs: ['R'], sayword: ['S'], fill: ['L'], type: ['W'], order: ['W'], answer: ['S', 'W'], kp: ['S'], kpfile: ['S'], kpball: ['S'], kpballive: ['S'], kpballive2: ['S'], kpballfix: ['S'], kpblurtext: ['S'], kpblurtext2: ['S'], kpblurtext3: ['S'], kpblurtext4: ['S'], kpblurtext5: ['S'], kpapi: ['S'], talk: ['S', 'L'], talkava: ['S', 'L'], talkptt: ['S', 'L'], talkptt2: ['S', 'L'], en_talk: ['S', 'L'], talkvn: ['S', 'L'], talkexam: ['S', 'L'], es_talk: ['S', 'L'], es_talkptt: ['S', 'L'], stt: ['S'], translate: ['W'], brackets: ['W'], sort: ['W'], odd: ['R'], bkword: ['W'], bkpick: ['R'], bkpic: ['R'], bkqa: ['W'], bkfree: ['W'] }
+export const SKILLS: Record<string, string[]> = { ...defOf('choice')!.skills, ...defOf('pairs')!.skills, ...defOf('speak')!.skills, ...defOf('gap')!.skills, ...defOf('order')!.skills, ...defOf('answer')!.skills, ...defOf('sort')!.skills, ...defOf('odd')!.skills, kp: ['S'], kpfile: ['S'], kpball: ['S'], kpballive: ['S'], kpballive2: ['S'], kpballfix: ['S'], kpblurtext: ['S'], kpblurtext2: ['S'], kpblurtext3: ['S'], kpblurtext4: ['S'], kpblurtext5: ['S'], kpapi: ['S'], talk: ['S', 'L'], talkava: ['S', 'L'], talkptt: ['S', 'L'], talkptt2: ['S', 'L'], en_talk: ['S', 'L'], talkvn: ['S', 'L'], talkexam: ['S', 'L'], es_talk: ['S', 'L'], es_talkptt: ['S', 'L'], stt: ['S'] }
 for (const id of BOOK_TPL) SKILLS['pg_' + id] = SKILLS[id]
 for (const id of MF_IDS) SKILLS[id] = id === 'mfinfo' || id === 'mf314' ? ['R'] : ['W']          // «Учебник 1:1» — те же навыки
 /** Какой это шаблон из меню «Exercise» (TEMPLATES) — по типу экрана и его настройкам: для миниатюры и тегов на ветке урока */
@@ -311,11 +255,7 @@ export function tplFromType(t: string): string | null {
 }
 export function tplOf(s: Step): string {
   if (s.bk && BOOK[s.bk]) return (s.bs === 'page' ? 'pg_' : '') + s.bk          // экран из группы «Тест · упражнения Насти» / «Учебник 1:1»
-  if (s.kind === 'choice') return s.show === 'text' ? 'audiotest' : 'choice'
-  // «Собери слово» (по буквам) и «Повтори за диктором» убраны из меню как дубли (17.11.2026): старые такие экраны работают как раньше,
-  // а в меню и на ветке — «Собери фразу» и «Повтори слово»
-  if (s.kind === 'order') return 'order'
-  if (s.kind === 'speak') return 'sayword'
+  const d = defOf(s.kind); if (d) return d.tpl?.(s) ?? s.kind          // перенесённый тип: какая плитка по флагам экрана — знает сам тип (tpl в def.ts); нет слота — kind
   if (s.kind === 'kp' && s.ball && s.ballLive) return s.ballText ? (s.ballFlow ? (s.ballStt ? (s.ballTr ? 'kpblurtext5' : 'kpblurtext4') : 'kpblurtext3') : s.ballSess ? 'kpblurtext2' : 'kpblurtext') : s.ballFix ? 'kpballfix' : s.ballV2 ? 'kpballive2' : 'kpballive'
   if (s.kind === 'kp' && s.ball) return 'kpball'
   if (s.kind === 'kp' && (s.engine === 'api' || s.engine === 'live')) return 'kpapi'
@@ -326,7 +266,6 @@ export function tplOf(s: Step): string {
   if (s.kind === 'talk' && s.avatar) return 'talkava'
   if (s.kind === 'kp' && s.dic === 'file') return 'kpfile'
   if (s.kind === 'mf') return mfTpl(s)
-  if (s.kind === 'gap') return s.opts?.length ? 'fill' : isWhole(s.phrase) ? 'translate' : hasHint(s.phrase) ? 'brackets' : 'type'
   return s.kind
 }
 export const tplTitle = (s: Step) => s.tn || (TEMPLATES.find((t) => t.id === tplOf(s))?.t ?? KINDS[s.kind].t)
@@ -339,59 +278,22 @@ export function skillsOf(s: Step): string[] {
 }
 /** Подпись экрана на рельсе: само слово, если оно уже есть */
 export function stepTitle(s: Step): string {
-  if (s.kind === 'intro') return s.word?.trim() || KINDS.intro.t
-  if (s.kind === 'choice') return s.opts?.[s.ans ?? 0]?.w?.trim() || KINDS.choice.t
-  if (s.kind === 'order') return s.phrase?.trim() || KINDS.order.t
-  if (s.kind === 'tip') return KINDS.tip.t
-  if (s.kind === 'speak') return s.phrase?.trim() || KINDS.speak.t
-  if (s.kind === 'gap') return gapParts(s.phrase).gap || KINDS.gap.t
-  if (s.kind === 'answer') return s.text?.trim() || KINDS.answer.t
+  const d = defOf(s.kind); if (d) return d.label?.(s) || KINDS[s.kind].t          // перенесённый тип: подпись из def.ts, нет — название типа
   if (s.kind === 'kp') return s.text?.trim() || KINDS.kp.t
   if (s.kind === 'talk') return KINDS.talk.t
   if (s.kind === 'stt') return s.text?.trim() || KINDS.stt.t
   if (s.kind === 'mf') return [s.no, (s.head ?? '').replace(/\*\*|==|!!|__/g, '')].filter(Boolean).join(' ').trim() || KINDS.mf.t
-  if (s.kind === 'odd') return s.opts?.[s.ans ?? 0]?.w?.trim() || KINDS.odd.t
-  if (s.kind === 'sort') return s.cols?.map(c => c.t).filter(Boolean).join(' / ') || KINDS.sort.t
-  const n = s.pairs?.filter(p => p.a.trim() && p.b.trim()).length ?? 0
-  return n ? `${n} ${n === 1 ? 'пара' : n < 5 ? 'пары' : 'пар'}` : KINDS.pairs.t
+  return KINDS[s.kind]?.t ?? ''
 }
 
 /** Чего не хватает, чтобы экран можно было пройти (пусто — готов) */
 export function stepIssue(s: Step): string {
-  if (s.kind === 'intro') return s.word?.trim() || s.video || s.image ? '' : 'Нет слова и файла'
-  if (s.kind === 'choice') {
-    const o = s.opts ?? []
-    if (o.length < 2) return 'Нужно хотя бы 2 варианта'
-    const a = o[s.ans ?? 0]
-    if (!a) return 'Не выбран верный ответ'
-    if (s.ask === 'audio' && !(s.audio || a.audio) && s.show !== 'text') return 'Нет звука для вопроса'          // текстом можно и без звука: «Circle the uncountable noun» — вопрос в заголовке
-    if (s.ask === 'tr' && !a.t?.trim()) return 'Нет перевода у верного ответа'
-    if (s.show === 'pics' && o.some(x => !x.image)) return 'Не у всех вариантов есть фото'
-    return ''
-  }
-  if (s.kind === 'order') return orderParts(s).length >= 2 ? '' : s.by === 'letters' ? 'Нужно слово хотя бы из 2 букв' : 'Нужна фраза хотя бы из 2 слов'
-  if (s.kind === 'tip') return s.text?.trim() || s.opts?.length ? '' : 'Нет текста подсказки'
-  if (s.kind === 'speak') return s.phrase?.trim() || s.video ? '' : 'Нет фразы и видео'
-  if (s.kind === 'gap') {
-    const g = gapParts(s.phrase).gap
-    if (!g) return 'Отметьте пропуск: слово в [скобках]'
-    if (s.opts?.length && !s.opts.some(o => gapOk(o.w, g))) return 'Среди вариантов нет верного'
-    if (gapList(s.phrase).filter(x => x.g != null).length > (s.opts?.length ? 1 : GAPS_MAX)) return s.opts?.length ? 'С вариантами — только один пропуск' : 'Не больше 2 пропусков'
-    return ''
-  }
-  if (s.kind === 'answer') return s.text?.trim() ? '' : 'Нет вопроса'
+  const d = defOf(s.kind); if (d) return d.issue?.(s) ?? ''          // перенесённый тип: из def.ts, нет issue — экран всегда готов
   if (s.kind === 'kp') return !s.text?.trim() ? 'Нет вопроса' : !s.ideal?.trim() ? 'Нет эталона' : ''
   if (s.kind === 'talk' && s.exam) return !s.text?.trim() ? 'Нет вопроса' : !s.ideal?.trim() ? 'Нет эталона' : ''          // собеседование: без вопроса консулу нечего спросить
   if (s.kind === 'mf') return s.mode === 'info' ? ((s.opts?.length ?? 0) ? '' : 'Нет разделов') : !mfFields(s).length ? 'Нет строк для ответа' : mfFields(s).some((f) => !f.a.trim()) ? 'Не у всех строк есть ответ' : ''
   if (s.kind === 'talk' || s.kind === 'stt') return ''          // роль Gemini необязательна — по умолчанию консул на Карту поляка
-  if (s.kind === 'odd') { const o = (s.opts ?? []).filter(x => x.w?.trim()); return o.length < 3 ? 'Нужно хотя бы 3 слова' : !s.opts?.[s.ans ?? 0]?.w?.trim() ? 'Не отмечено лишнее' : '' }
-  if (s.kind === 'sort') {
-    const c = s.cols ?? [], it = (s.items ?? []).filter(x => x.w?.trim())
-    if (c.length < 2 || c.some(x => !x.t?.trim())) return 'Подпишите колонки'
-    if (s.tw) { const f = (s.items ?? []).filter(x => x.a?.trim()); return f.some(x => !x.w?.trim()) ? 'У каждого ответа — слово для банка' : f.filter(x => !x.ex || s.noEx).length < 1 ? 'Нужен хотя бы один ответ' : '' }
-    return it.length < 2 ? 'Нужно хотя бы 2 фразы' : ''
-  }
-  return (s.pairs?.filter(p => p.a.trim() && p.b.trim()).length ?? 0) >= 2 ? '' : 'Нужно хотя бы 2 пары'
+  return ''
 }
 /** «Повтори за диктором» голосом: какие слова фразы распознались (порядок не важен, повторы считаются), score — доля угаданных.
  *  Сокращения сравниваем как полные формы: «I'm» = «I am» (распознавание пишет и так, и так). */
@@ -406,66 +308,16 @@ export function speechMatch(phrase?: string, heard?: string) {
   const n = words.filter(x => srWords(x.w).length).length
   return { words, score: n ? words.filter(x => x.ok).length / n : 0 }
 }
-/** «Заполни таблицу»: колонки → образцы (вписаны заранее) и сколько клеток вписывать; строк — не меньше rows */
-export function twLayout(s: Step) {
-  const it = (s.items ?? []).filter(x => x.w?.trim() || x.a?.trim()), cols = (s.cols ?? []).map((_, ci) => {
-    const all = it.filter(x => x.c === ci && x.a?.trim()), ex = s.noEx ? [] : all.filter(x => x.ex)
-    return { ex, need: all.length - ex.length }
-  })
-  const rows = Math.max((s.rows as number) ?? 0, ...cols.map(c => c.ex.length + c.need), 1)
-  return { cols, rows, bank: it.filter(x => x.w?.trim()) }
-}
-/** Проверка таблицы: в колонке порядок не важен — каждое вписанное слово ищем среди ещё не найденных ответов колонки (a: «leaves/leafs») */
-export function twCheck(s: Step, typed: string[][]) {
-  const n = (v?: string) => { const x = (v ?? '').replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim(); return s.cs ? x : x.toLowerCase() }
-  const miss: string[] = []
-  const ok = (s.cols ?? []).map((_, ci) => {
-    const left = (s.items ?? []).filter(x => x.c === ci && x.a?.trim() && (s.noEx || !x.ex)).map(x => ({ w: x.a!.split('/')[0].trim(), a: x.a!.split('/').map(n).filter(Boolean) }))
-    const res = (typed[ci] ?? []).map(v => { if (!n(v)) return null; const k = left.findIndex(a => a.a.includes(n(v))); if (k < 0) return false; left.splice(k, 1); return true })
-    miss.push(...left.map(a => a.w))
-    return res
-  })
-  return { ok, miss, all: !miss.length && ok.every(c => c.every(v => v !== false)) }
-}
+/** «Заполни таблицу»: раскладка колонок и проверка — в exercises/sort/model.ts (нужны и описанию, и виду, и плееру) */
+export { twLayout, twCheck } from '../exercises/sort/model'
 /** Текст подсказки → кусочки: обычные и **жирные** */
 export const tipParts = (t?: string) => (t ?? '').split(/\*\*(.+?)\*\*/g).map((x, i) => ({ x, b: i % 2 === 1 })).filter(p => p.x)
-/** Фраза с пропуском: «And [you]?» → до, пропуск, после */
-export function gapParts(p?: string) {
-  const m = /^(.*?)\[([^\]]+)\](.*)$/s.exec(p ?? '')
-  return m ? { a: m[1], gap: m[2].trim(), b: m[3] } : { a: p ?? '', gap: '', b: '' }
-}
-/** Ответ верный без учёта регистра, апострофов и знаков препинания */
-const norm = (v?: string) => (v ?? '').toLowerCase().replace(/[’‘`]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim()
-export const sameAnswer = (a?: string, b?: string) => !!norm(b) && norm(a) === norm(b)
-// Упражнения по учебнику (17.11.2026): в пропуске можно несколько верных через «/» — [isn't/is not];
-// пропусков в фразе — до двух (вписать); подсказка в скобках — просто текст фразы: «(He) [His] father is a doctor.»
-export const GAPS_MAX = 2
-/** Верные ответы пропуска: «isn't/is not» → ['isn't', 'is not'] */
-export const gapAlts = (g?: string) => (g ?? '').split('/').map(x => x.trim()).filter(Boolean)
-/** Ответ подходит к пропуску — к любому из вариантов через «/» */
-export const gapOk = (a?: string, g?: string) => gapAlts(g).some(x => sameAnswer(a, x))
-/** Фраза → кусочки: текст и пропуски по порядку. «Do[es] he [like] it?» → [{t:'Do'},{g:'es',i:0},{t:' he '},{g:'like',i:1},{t:' it?'}] */
-export function gapList(p?: string): { t?: string; g?: string; i?: number }[] {
-  const out: { t?: string; g?: string; i?: number }[] = []; let i = 0, last = 0
-  for (const m of (p ?? '').matchAll(/\[([^\]]+)\]/g)) {
-    if (m.index! > last) out.push({ t: p!.slice(last, m.index) })
-    out.push({ g: m[1].trim(), i: i++ }); last = m.index! + m[0].length
-  }
-  if (last < (p ?? '').length) out.push({ t: p!.slice(last) })
-  return out
-}
-/** После пропуска — подсказка в скобках: «[has lost] (lose)» → «Раскрой скобки» */
-export const hasHint = (p?: string) => /\]\s*\([^)]+\)/.test(p ?? '')
-/** Текст фразы → кусочки: обычный и (подсказка в скобках) — у ученика подсказка синяя */
-export const hintParts = (t?: string) => (t ?? '').split(/(\([^)]+\))/g).filter(Boolean).map(x => ({ x, h: /^\(.*\)$/.test(x) }))
-/** Вся фраза — один пропуск: «Переведи фразу» */
-export const isWhole = (p?: string) => /^\s*\[[^\]]+\]\s*$/.test(p ?? '')
-/** Фраза с первым верным ответом в каждом пропуске — для «Правильный ответ: …» */
-export const gapFull = (p?: string) => gapList(p).map(x => x.t ?? gapAlts(x.g)[0]).join('')
-/** Слова фразы для «Собери фразу» (по пробелам; знаки препинания остаются при словах) */
-export const phraseWords = (p?: string) => (p ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 12)
-/** Кусочки «Собери фразу / слово»: слова — или буквы (by: 'letters') */
-export const orderParts = (s?: Partial<Step> | null) => (s?.by === 'letters' ? [...(s.phrase ?? '').replace(/\s+/g, '')].slice(0, 14) : phraseWords(s?.phrase))
+/** Фраза с пропуском, верные ответы, пропуски по порядку, сравнение ответа — в exercises/gap/model.ts (нужны и описанию, и виду) */
+export { gapParts, gapAlts, gapOk, gapList, GAPS_MAX, sameAnswer } from '../exercises/gap/model'
+/** Подсказка в скобках, фраза-перевод и «Правильный ответ» — тоже в exercises/gap/model.ts */
+export { hasHint, hintParts, isWhole, gapFull } from '../exercises/gap/model'
+/** Слова фразы и кусочки «Собери фразу / слово» — в exercises/order/model.ts (нужны и описанию, и виду) */
+export { phraseWords, orderParts } from '../exercises/order/model'
 
 /** Карточка колоды → поля экрана */
 export interface CardLike { id?: string; front: string; back: string; example?: string; exampleTr?: string; image?: string; audio?: string; exampleAudio?: string }
@@ -477,11 +329,7 @@ export const cardToPair = (c: CardLike): Pair => ({ a: c.front, b: c.back })
 export const stepRefs = (s: Step): string[] => [s.image, s.audio, s.video, s.exAudio, ...(s.opts ?? []).flatMap(o => [o.image, o.audio])].filter(Boolean) as string[]
 
 /** Перемешать (для вариантов и пар у ученика) */
-export function shuffle<T>(a: T[], rnd = Math.random): T[] {
-  const r = a.slice()
-  for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [r[i], r[j]] = [r[j], r[i]] }
-  return r
-}
+export { shuffle }          // живёт в exercises/_core/util.ts (нужен и упражнениям, а они lesson.ts не импортируют)
 
 /** Копия шагов для сервера и коллег: файлы «только в этом браузере» не отправляем */
 export function stepsOut(steps: Step[] | undefined): Step[] {
@@ -586,7 +434,7 @@ function stepFrom(o: any): Step | null {
   if (Array.isArray(o.opts)) {
     const opts = o.opts.map((x: any) => (typeof x === 'string' ? { w: x } : x)).filter((x: any) => str(x?.w))
       .map((x: any) => ({ w: x.w.trim(), ...(tileHex(x.k) ? { k: tileHex(x.k) } : {}), ...(str(x.t) ? { t: x.t } : {}), ...(str(x.image) ? { image: x.image } : {}), ...(str(x.audio) ? { audio: x.audio } : {}) }))
-    if (opts.length) s.opts = o.kind === 'tip' ? opts : opts.slice(0, o.kind === 'odd' ? ODD_MAX : o.kind === 'gap' ? GAP_OPTS_MAX : o.kind === 'mf' ? MF_OPTS : OPTS_MAX)
+    if (opts.length) s.opts = o.kind === 'tip' ? opts : opts.slice(0, o.kind === 'mf' ? MF_OPTS : defOf(o.kind)?.limits?.opts ?? OPTS_MAX)
     if (s.ans != null && s.opts && s.ans >= s.opts.length) delete s.ans
   }
   if (o.kind === 'mf') { Object.assign(s, mfClean(o)) }          // «Красный Мерфи»: свои поля (exercises/mf/data.ts)

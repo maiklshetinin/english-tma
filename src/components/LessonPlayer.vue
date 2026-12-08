@@ -13,6 +13,7 @@ import BackButton from './BackButton.vue'
 import { review as rvStore, toggleFav } from '../pages/review/store'
 import { keyOf } from '../pages/review/utils'
 import { exOf } from '../exercises'
+import { defOf } from '../exercises/defs'          // перенесённые упражнения: как открыть, проверить, что ответил (exercises/<тип>/def.ts → play)
 import { providePlay, useEdit } from '../exercises/ctx'
 import { checkAnswer } from '../utils/ai'
 import { checkSmart, getPick } from '../utils/kpcheck'
@@ -20,7 +21,7 @@ import { checkLive } from '../utils/kplive'
 import { ballNet, ballLiveOf } from '../utils/kpball'
 import { kpCfg, kpApi } from '../exercises/kp/defaults'
 import { mfFields, mfCheck } from '../exercises/mf/data'
-import { shuffle, orderParts, gapParts, gapOk, gapList, BOOK, twLayout, twCheck, speechMatch } from '../utils/lesson'
+import { orderParts, gapParts, gapOk, gapList, BOOK, twCheck, speechMatch, isAuto } from '../utils/lesson'
 
 const props = defineProps({
   steps: { type: Array, required: true },
@@ -78,18 +79,9 @@ function setup() {
   if (!props.edit && !props.mini && !props.idle && step.value) { exT0 = Date.now(); exHid = 0; exHidAt = document.hidden ? Date.now() : 0 }
   recStop(true); rec.url = ''; rec.err = ''; rec.heard = ''; rec.miss = false
   const s = step.value; if (!s || props.edit) return
-  if (s.kind === 'choice') { const idx = (s.opts ?? []).map((_, k) => k); st.order = props.single || props.mini ? idx : shuffle(idx) }
-  if (s.kind === 'pairs') {
-    const idx = full(s).map((_, k) => k)
-    st.L = props.single || props.mini ? idx : shuffle(idx); st.R = props.single || props.mini ? idx.slice().reverse() : shuffle(idx)
-  }
-  if (s.kind === 'order') { const idx = orderParts(s).map((_, k) => k); let o = props.mini ? idx.slice().reverse() : shuffle(idx); if (idx.length > 1 && o.every((v, k) => v === k)) o = idx.slice(1).concat(0); st.pool = o }
   const keep = props.single || props.mini || (props.embedded && s.bk)          // в редакторе книжные — в том же порядке, что в правке (18.11.2026: окно «менялось»)
-  if (s.kind === 'gap' && s.opts?.length) { const idx = s.opts.map((_, k) => k); st.order = keep ? idx : shuffle(idx) }
-  if (s.kind === 'sort' && s.tw) st.tw = twLayout(s).cols.map(c => Array(c.need).fill(''))          // «Заполни таблицу»: что ученик вписал, по колонкам
-  if (s.kind === 'odd' || s.kind === 'sort') { const idx = (s.kind === 'odd' ? s.opts : s.items ?? []).map((_, k) => k); st.order = keep || s.mix === false ? idx : shuffle(idx) }
-  if (s.kind === 'intro' || s.kind === 'tip' || s.kind === 'talk' || s.kind === 'stt' || (s.kind === 'mf' && s.mode === 'info')) { st.done = true; if (props.track) emit('answer', { step: s, ok: null }) }
-  if (s.kind === 'answer' && s.bk && s.bs === 'page') st.mode = 'write'          // Т4 «Answer the questions about you» — сразу пишем, как в книге
+  const pi = defOf(s.kind)?.play?.init; if (pi) Object.assign(st, pi(s, { keep, single: !!props.single, mini: !!props.mini }))          // начальное состояние перенесённого типа — из его def.ts
+  if (isAuto(s)) { st.done = true; if (props.track) emit('answer', { step: s, ok: null }) }
   if (s.kind === 'speak' && props.track) emit('answer', { step: s, ok: null })          // «Повтори» — без оценки, но «Продолжить» — только когда ученик правда что-то сказал (17.11.2026: молчание засчитывалось)          // без оценки — только «встречалось»
   if (!props.single && !props.embedded) autoplay()
 }
@@ -111,7 +103,9 @@ function pick(k) {
   st.picked = k; verdict(k === (step.value.ans ?? 0))
 }
 const right = computed(() => step.value?.kind === 'choice' ? st.picked === (step.value.ans ?? 0) : st.res === true)
-const checks = computed(() => ['choice', 'order', 'gap', 'odd', 'sort', 'kp'].includes(step.value?.kind) || (step.value?.kind === 'mf' && step.value.mode !== 'info'))
+const graded = (s) => !!defOf(s?.kind)?.play?.graded          // перенесённый тип сам говорит, что у него есть «верно / неверно»
+const scored = (s) => (graded(s) && s?.kind !== 'pairs') || s?.kind === 'kp'          // зелёный / красный подвал и «вернёмся в конце» — как раньше: у «Пар» их нет (ответ в Review идёт, см. watch(st.done))
+const checks = computed(() => scored(step.value) || (step.value?.kind === 'mf' && step.value.mode !== 'info'))
 
 // ---- пары ----
 function tap(side, k) {
@@ -222,7 +216,7 @@ function sendText() { if (st.text.trim()) st.done = true }
 function report(text) { const s = step.value, t = String(text ?? '').trim(); if (!props.track || !s || !t) return; emit('answer', { step: s, ok: null, text: t }) }
 
 // ---- дальше ----
-const later = computed(() => (retry || props.again) && st.done && (['choice', 'order', 'gap', 'odd', 'sort', 'kp'].includes(step.value?.kind) || (step.value?.kind === 'mf' && step.value.mode !== 'info')) && !right.value && !st.ai?.error)          // ошибка → «вернёмся в конце» (без проверки ИИ — не ошибка)
+const later = computed(() => (retry || props.again) && st.done && (scored(step.value) || (step.value?.kind === 'mf' && step.value.mode !== 'info')) && !right.value && !st.ai?.error)          // ошибка → «вернёмся в конце» (без проверки ИИ — не ошибка)
 // «Ответ по смыслу» меньше 60 % возвращается в конце урока только один раз: вторая попытка снова мимо — урок идёт дальше
 const kpBack = new Set()
 // на ветке в редакторе повтор встаёт в конец сразу, как только ответили неверно (не ждём «Продолжить»)
@@ -252,10 +246,8 @@ const words = computed(() => {
 const say = (a) => { au?.pause(); au = new Audio(src(a, 'audio')); au.play().catch(() => {}) }
 // что ответил ученик — текстом, для журнала заходов (utils/runlog.js): выбранный вариант, собранная фраза, вписанное, сказанное
 function answerText(s) {
-  if (s.kind === 'choice' || s.kind === 'odd') return s.opts?.[st.picked]?.w ?? ''
-  if (s.kind === 'order') return st.built.map(x => pw.value[x]).join(s.by === 'letters' ? '' : ' ')
-  if (s.kind === 'gap') return st.typed
-  if (s.kind === 'kp' || s.kind === 'answer') return st.text
+  const pa = defOf(s.kind)?.play?.answer; if (pa) return pa(s, st)          // перенесённый тип: выбранный вариант / собранная фраза / вписанное — из def.ts
+  if (s.kind === 'kp') return st.text
   if (s.kind === 'mf') return mfFields(s).map(f => st.mf[f.k] ?? '').join(' | ')
   return ''
 }
@@ -264,8 +256,8 @@ watch(() => st.done, (d) => {
   const s = step.value
   // «С места» (05.12.2026): экран пройден (появилось «Продолжить») — для любого типа, в том числе без оценки (голосовой «Ответ», «Повтори» без распознавания).
   // Экраны, которые «пройдены» сами при открытии (intro / tip / talk / stt / mf info), не считаем — ученик ещё ничего не сделал
-  if (d && s && props.track && !(s.kind === 'intro' || s.kind === 'tip' || s.kind === 'talk' || s.kind === 'stt' || (s.kind === 'mf' && s.mode === 'info'))) emit('passed', s)
-  if (!d || !s || !['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp', 'answer'].includes(s.kind) && !(s.kind === 'mf' && s.mode !== 'info')) return
+  if (d && s && props.track && !isAuto(s)) emit('passed', s)
+  if (!d || !s || !graded(s) && s.kind !== 'kp' && s.kind !== 'answer' && !(s.kind === 'mf' && s.mode !== 'info')) return
   if (st.took == null && exT0) st.took = Math.round(exMs() / 1000)          // результат пришёл — время выполнения зафиксировано
   if (!props.track) return
   // «Ответь на вопрос» — без оценки, но ответ пишем в журнал заходов и в «с места» (05.12.2026): раньше возвращались тут же — упражнение в историю не попадало,
@@ -282,12 +274,12 @@ const onKey = (e) => { if (e.key === 'Enter' && !props.single && !props.embedded
 const isBook = computed(() => !isFinal.value && !!step.value?.bk && !!BOOK[step.value.bk])
 // «Учебник 1:1» (18.11.2026) — отдельная вкладка: оформление точно как в книге (bs: 'page'); без bs — Настин вид
 const isPage = computed(() => isBook.value && step.value?.bs === 'page')
-const needCheck = computed(() => !st.done && ((step.value?.kind === 'gap' && !step.value.opts?.length) || step.value?.kind === 'odd' || step.value?.kind === 'sort' || step.value?.kind === 'kp' || (step.value?.kind === 'mf' && step.value.mode !== 'info')))
+const needCheck = computed(() => !st.done && ((step.value?.kind === 'gap' && !step.value.opts?.length) || !!defOf(step.value?.kind)?.play?.button || step.value?.kind === 'kp' || (step.value?.kind === 'mf' && step.value.mode !== 'info')))
 // ---- книжные (экспериментальные): «Найди лишнее» и «Распредели по колонкам» ----
 const sortLeft = computed(() => (step.value?.kind !== 'sort' ? 0 : step.value.tw ? st.tw.flat().filter(v => !v.trim()).length : st.order.filter(k => st.place[k] == null).length))
 // «Заполни таблицу» (Настя, 18.11.2026): банк слов, образцы зачёркнуты; ученик вписывает форму в колонку — порядок в колонке не важен
 const chatKp = computed(() => step.value?.kind === 'kp' && step.value.dic !== 'file')          // строка ввода как в чате — в подвале экрана
-const canCheck = computed(() => { const k = step.value?.kind; return k === 'mf' ? mfFields(step.value).length > 0 && mfFields(step.value).every(f => (st.mf[f.k] ?? '').trim()) : k === 'kp' ? !!st.text.trim() && !st.busy : k === 'odd' ? st.picked != null : k === 'sort' ? (step.value.tw ? st.tw.flat().length > 0 : (step.value.items?.length ?? 0) > 0) && sortLeft.value === 0 : typedAll.value })
+const canCheck = computed(() => { const k = step.value?.kind, pc = defOf(k)?.play?.canCheck; return k === 'mf' ? mfFields(step.value).length > 0 && mfFields(step.value).every(f => (st.mf[f.k] ?? '').trim()) : k === 'kp' ? !!st.text.trim() && !st.busy : pc ? pc(step.value, st) : k === 'sort' ? (step.value.tw ? st.tw.flat().length > 0 : (step.value.items?.length ?? 0) > 0) && sortLeft.value === 0 : typedAll.value })
 function sortPick(k) { if (!st.done) st.sel = st.sel === k ? null : k }
 function sortPut(c) { if (st.done || st.sel == null) return; st.place = { ...st.place, [st.sel]: c }; st.sel = null; hapticTick?.() }
 function sortBack(k) { if (st.done) return; const p = { ...st.place }; delete p[k]; st.place = p }
@@ -296,7 +288,7 @@ function checkAny() {
   const s = step.value; if (st.done || !canCheck.value) return
   if (s.kind === 'kp') return aiCheck()
   if (s.kind === 'mf') { st.mfr = mfCheck(s, st.mf); return verdict(st.mfr.all) }
-  if (s.kind === 'odd') return verdict(st.picked === (s.ans ?? 0))
+  const pv = defOf(s.kind)?.play?.verdict; if (pv) return verdict(pv(s, st))          // «Найди лишнее»: verdict из def.ts
   if (s.kind === 'sort' && s.tw) { st.twr = twCheck(s, st.tw); return verdict(st.twr.all) }
   if (s.kind === 'sort') return verdict((s.items ?? []).every((_, k) => sortOkAt(k)))
   check()

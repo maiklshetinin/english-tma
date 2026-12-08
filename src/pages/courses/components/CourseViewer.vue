@@ -21,7 +21,7 @@ import { useAuthStore } from '../../../stores/auth'
 import { ask } from '../../../composables/useDialog'
 import { showToast } from '../../../composables/useToast'
 import BackButton from '../../../components/BackButton.vue'
-import { INTERACTIVE, stepIssue, lessonMin } from '../../../utils/lesson'
+import { INTERACTIVE, stepIssue, lessonMin, isGraded } from '../../../utils/lesson'
 import { practiceSteps } from '../../../utils/practice'
 
 const router = useRouter(), route = useRoute()
@@ -139,7 +139,7 @@ function qnOf(x, u) {
 // ---------- Чекпоинт собирается сам ----------
 // Экраны учителя (если положил) + экраны из уроков этой Chapter, где ученик ошибся (прогресс с сервера; в «Как видит ученик» — ошибки
 // этого просмотра). Ошибок нет — проверяемые экраны из уроков Chapter, до CK_MAX, равномерно — чекпоинт не бывает пустым.
-const GRADED = ['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp'], CK_MAX = 8
+const CK_MAX = 8
 const open = ref(null)                         // открытое во весь экран задание
 // 3.12.2026: где открыт урок — экран «Разговора» по этому адресу сохраняет «Задание» (слова из чата) прямо в экран курса; пишет только преподаватель («Как видит ученик»)
 provide('exCourse', reactive({ id: computed(() => props.id), item: computed(() => open.value?.id ?? null), canWrite: self }))
@@ -161,7 +161,7 @@ const missOf = (id) => { const base = mine.value.lessons?.[id]?.miss ?? []; retu
 function ckParts(x) {
   const u = units.value.find(u => u.tasks.some(t => t.id === x.id))
   const before = u ? u.tasks.slice(0, u.tasks.findIndex(t => t.id === x.id)) : []
-  const pool = before.filter(t => t.type !== 'checkpoint').flatMap(t => okSteps(t).filter(s => GRADED.includes(s.kind)).map(s => ({ s, from: t.id })))
+  const pool = before.filter(t => t.type !== 'checkpoint').flatMap(t => okSteps(t).filter(s => isGraded(s.kind)).map(s => ({ s, from: t.id })))
   const weak = pool.filter(p => missOf(p.from).includes(p.s.id))
   const own = okSteps(x), seen = new Set(own.map(s => s.id))
   let auto = weak.filter(p => !seen.has(p.s.id))
@@ -191,7 +191,7 @@ function go(x, at = 0) { startLog(x); startAt.value = at; peek.value = null; ope
 // «Пройти заново» — весь урок целиком, по порядку, и засчитывается ещё раз (новая дата).
 function skillsReview(x) {
   const now = Date.now(), cfg = { retention: algo.retention, maxDays: algo.maxDays }, miss = new Set(missOf(x.id))
-  const scr = okSteps(x).filter(st => GRADED.includes(st.kind)).map((st) => {
+  const scr = okSteps(x).filter(st => isGraded(st.kind)).map((st) => {
     const m = cid.value ? review.items[screenKey(cid.value, x.id, st.id)] : null, s = m ? stateOf(m, now, cfg) : null
     return { st, due: miss.has(st.id) || !!(s && !s.isNew && (s.failed || s.due <= now)), r: s && !s.isNew ? (s.failed ? -1 : s.recall) : -1 }
   }).filter(o => o.due).sort((a, b) => a.r - b.r).map(o => o.st)
@@ -296,7 +296,7 @@ const cid = computed(() => course.value?.id ?? props.id)
 const stepHome = computed(() => { const m = {}; for (const u of units.value) for (const t of u.tasks) if (t.type !== 'checkpoint') for (const st of t.steps ?? []) m[st.id] = t; return m })
 function repeatOf(u) {
   const now = Math.max(tick.value, Date.now()), cfg = { retention: algo.retention, maxDays: algo.maxDays }
-  const pool = u.tasks.filter(t => t.type !== 'checkpoint' && INTERACTIVE.includes(t.type)).flatMap(t => okSteps(t).filter(st => GRADED.includes(st.kind)).map(st => ({ st, t })))
+  const pool = u.tasks.filter(t => t.type !== 'checkpoint' && INTERACTIVE.includes(t.type)).flatMap(t => okSteps(t).filter(st => isGraded(st.kind)).map(st => ({ st, t })))
   const mem = (x) => { if (!x) return null; const st = stateOf(x, now, cfg); return st.isNew ? null : st }
   const isDue = (st) => st.failed || st.due <= now
   const list = [], used = new Set(), words = new Set(); let next = Infinity, started = false

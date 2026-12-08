@@ -58,6 +58,15 @@ describe('ученик видит экран из шаблона', () => {
     expect(w.find('.tip b').text()).toBe('hello')
     expect(w.findAll('.tr')).toHaveLength(1); expect(w.find('.tr').text()).toContain('Привет!')
   })
+  it('Подсказка у ученика (track): «пройден» сам — в журнал «показано» (ok: null), в «с места» не идёт; «Новое слово» так же (play.auto / isAuto)', async () => {
+    for (const step of [{ id: 't', kind: 'tip', text: 'Rule', opts: [{ w: 'Hi!', t: 'Привет!' }] }, { id: 'i', kind: 'intro', word: 'hi', tr: 'привет' }]) {
+      const w = mount(LessonPlayer, { props: { steps: [step, { id: 'c', kind: 'pairs', pairs: [{ a: 'a', b: 'б' }, { a: 'c', b: 'д' }] }], resolve, track: true } })
+      await nextTick(); await nextTick()
+      const ans = w.emitted('answer') ?? []
+      expect(ans).toHaveLength(1); expect((ans[0][0] as any).ok).toBeNull(); expect((ans[0][0] as any).step.kind).toBe(step.kind)
+      expect(w.emitted('passed')).toBeUndefined()
+    }
+  })
 })
 
 describe('правка — тот же шаблон: поля на месте текста', () => {

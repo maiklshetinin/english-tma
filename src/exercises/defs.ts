@@ -1,0 +1,34 @@
+// Реестр «логики» упражнений (05.12.2026) — единственное место, где упражнение подключается к приложению (кроме вида в ./index.js).
+// Здесь только чистые описания (def.ts), без .vue: этот файл тянет utils/lesson.ts, а не наоборот.
+// Упражнения, которых тут ещё нет (kp, talk, stt, mf), живут по-старому — их типы зашиты в utils/lesson.ts и LessonPlayer.vue (идёт перенос, см. MIGRATION.md).
+import type { ExerciseDef } from './_core/define'
+import odd from './odd/def'
+import tip from './tip/def'
+import intro from './intro/def'
+import speak from './speak/def'
+import pairs from './pairs/def'
+import choice from './choice/def'
+import order from './order/def'
+import gap from './gap/def'
+import answer from './answer/def'
+import sort from './sort/def'
+
+/** ← сюда одна строка на каждое перенесённое упражнение (и import выше) */
+export const DEFS: ExerciseDef[] = [odd, tip, intro, speak, pairs, choice, order, gap, answer, sort]
+
+/** Собрать реестр; дубль kind или id шаблона — ошибка (скопировал папку и забыл переименовать — упадёт сразу, а не затрёт чужое упражнение) */
+export function makeRegistry(list: ExerciseDef[]) {
+  const map = new Map<string, ExerciseDef>(), ids = new Map<string, string>()          // ids: id шаблона → kind
+  for (const d of list) {
+    if (map.has(d.kind)) throw new Error(`exercises/defs: тип «${d.kind}» уже есть — у скопированной папки поменяйте kind`)
+    map.set(d.kind, d)
+    for (const t of d.templates) {
+      if (ids.has(t.id)) throw new Error(`exercises/defs: шаблон «${t.id}» уже есть у «${ids.get(t.id)}» — у скопированной папки поменяйте id шаблонов`)
+      ids.set(t.id, d.kind)
+    }
+  }
+  return (kind: unknown): ExerciseDef | undefined => map.get(String(kind))
+}
+
+/** Описание типа экрана; undefined — тип ещё не перенесён (работает по-старому) */
+export const defOf = makeRegistry(DEFS)

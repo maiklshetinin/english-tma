@@ -9,7 +9,7 @@ import { useRouter } from 'vue-router'
 import BackButton from '../../components/BackButton.vue'
 import AppIcon from '../../components/AppIcon.vue'
 import { rate, recallAt, intervalOf, hitsOf, exName, LV_DAYS } from '../../pages/review/utils'
-import { INTERACTIVE, stepIssue } from '../../utils/lesson'
+import { INTERACTIVE, stepIssue, isGraded } from '../../utils/lesson'
 import { algo } from '../../stores/algo'
 import { API, apiRequest, fb, isDemo } from '../../firebase'
 const router = useRouter()
@@ -32,7 +32,7 @@ const RV_MAX = 10                                            // как в Course
 const PACES = [[0, 'всё в 1 день'], [1, 'урок в день'], [2, 'через день']]
 
 // ── курс: пример или ваш (главы → уроки → проверяемые экраны со словами) ──
-const GRADED = ['choice', 'order', 'gap', 'pairs', 'odd', 'sort', 'kp'], CK_MAX = 8
+const CK_MAX = 8
 const DEMO = [
   { title: 'Chapter 1: Приветствия', own: [], lessons: [{ title: 'Урок 1 · Hello', screens: [
     { id: 's2', kind: 'Выбери ответ', words: ['Hello'] }, { id: 's3', kind: 'Пары', words: ['Bye', 'See you'] }, { id: 's4', kind: 'Собери фразу', words: ['Nice to meet you'] }] }] },
@@ -47,7 +47,7 @@ function fromCourse(d) {
     if (x.type === 'unit') { cur = { title: x.title || 'Глава', own: [], lessons: [] }; out.push(cur); continue }
     if (!cur) { cur = { title: 'Без главы', own: [], lessons: [] }; out.push(cur) }
     if (!INTERACTIVE.includes(x.type)) continue
-    const scr = (x.steps ?? []).filter(st => GRADED.includes(st.kind) && !stepIssue(st))
+    const scr = (x.steps ?? []).filter(st => isGraded(st.kind) && !stepIssue(st))
       .map(st => ({ id: `${x.id}:${st.id}`, kind: exName(st), words: [...new Set(hitsOf(st, { ok: true }).map(h => h.text))] })).filter(sc => sc.words.length)
     if (x.type === 'checkpoint') cur.own.push(...scr.map(sc => ({ ...sc, id: 'own' + sc.id })))
     else if (scr.length) cur.lessons.push({ title: x.title || 'Урок', screens: scr })

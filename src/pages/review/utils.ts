@@ -8,7 +8,8 @@
 // Уровни по стабильности: < 3 дн — слабое, 3–20 дн — среднее, от 21 дн — сильное (как «зрелые» карточки в Anki).
 // Здесь только расчёт (без хранения) — чтобы было легко проверить тестами.
 import { fsrs, generatorParameters, createEmptyCard, forgetting_curve, Rating, State, type Card, type FSRS } from 'ts-fsrs'
-import { gapParts, orderParts, KINDS, type Step } from '../../utils/lesson'
+import { KINDS, type Step } from '../../utils/lesson'
+import { defOf } from '../../exercises/defs'          // перенесённые упражнения сами говорят, какие слова они кладут в Review (words)
 
 const DAY = 86_400_000
 
@@ -52,13 +53,7 @@ export const kindOf = (text: string): RKind => (clean(text).split(' ').length <=
 export function hitsOf(s: Step, res: { ok?: boolean | null; wrong?: number[] } = {}): RHit[] {
   const ok = res.ok ?? null, out: RHit[] = []
   const add = (h: RHit) => { if (clean(h.text)) out.push({ ...h, text: clean(h.text), tr: clean(h.tr) }) }
-  if (s.kind === 'intro') add({ text: s.word ?? '', tr: s.tr, image: s.image, audio: s.audio, ok: null })
-  if (s.kind === 'tip') for (const o of s.opts ?? []) add({ text: o.w, tr: o.t, audio: o.audio, ok: null })
-  if (s.kind === 'choice') { const o = s.opts?.[s.ans ?? 0]; if (o) add({ text: o.w, tr: o.t, image: o.image ?? s.image, audio: o.audio ?? s.audio, ok }) }
-  if (s.kind === 'pairs') (s.pairs ?? []).filter(p => p.a?.trim() && p.b?.trim()).forEach((p, k) => add({ text: p.a, tr: p.b, ok: ok == null ? null : !(res.wrong ?? []).includes(k) }))
-  if (s.kind === 'order') add({ text: s.by === 'letters' ? orderParts(s).join('') : s.phrase ?? '', tr: s.tr, audio: s.audio, kind: s.by === 'letters' ? 'word' : undefined, ok })
-  if (s.kind === 'gap') { const g = gapParts(s.phrase); add({ text: g.a + g.gap + g.b, tr: s.tr, image: s.image, audio: s.audio, ok }) }
-  if (s.kind === 'speak') add({ text: s.phrase ?? '', tr: s.tr, image: s.image, audio: s.audio, ok: null })          // речь не проверяем — только «встречалось»
+  const dw = defOf(s.kind)?.words; if (dw) for (const h of dw(s, res)) add(h)          // слова экрана — из его def.ts (intro, tip, choice, pairs, order, gap, speak)
   return out
 }
 
