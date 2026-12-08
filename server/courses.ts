@@ -14,7 +14,7 @@ import { isMediaUrl } from './media.js'
 export interface CoursesDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'> }
 export const COURSE_TYPES = ['unit', 'video', 'photo', 'lesson', 'checkpoint', 'words', 'hw', 'test', 'tutor', 'reward']
 export const COURSE_ITEMS_MAX = 500, COURSES_MAX = 100
-export const INTERACTIVE = ['lesson', 'checkpoint', 'words', 'hw', 'test'], STEP_KINDS = ['intro', 'choice', 'pairs', 'order', 'tip', 'speak', 'gap', 'answer', 'sort', 'odd', 'kp', 'talk', 'stt', 'mf'], STEPS_MAX = 40
+export const INTERACTIVE = ['lesson', 'checkpoint', 'words', 'hw', 'test'], STEP_KINDS = ['intro', 'choice', 'pairs', 'order', 'tip', 'speak', 'gap', 'answer', 'sort', 'odd', 'kp', 'talk', 'mf'], STEPS_MAX = 40
 const ID = /^[\w-]{1,64}$/
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
 /** Число в пределах (иначе — нет поля): настройки моделей экрана — пауза, температура */
@@ -29,11 +29,9 @@ export interface Course { id: string; title: string; mode: 'wave' | 'line'; prog
 // Настройки упражнений курса (21.11.2026, «{ }» на плитке меню Exercise; src/exercises/presets.ts): промпты и настройки «Ответа по
 // смыслу» и «Разговора» на весь курс. Хранятся как поля экрана своего шаблона — те же проверки, что у экрана, без вопроса и эталона
 export const PRESET_TPLS: Record<string, Record<string, unknown>> = { kpblurtext5: { kind: 'kp' },          // «Ответ по смыслу» — единственное упражнение kind kp (08.12.2026)
-  talk: { kind: 'talk' }, talkava: { kind: 'talk', avatar: true }, talkptt: { kind: 'talk', avatar: true, ptt: true }, talkptt2: { kind: 'talk', avatar: true, ptt: true, busuu: true },
-  talkvn: { kind: 'talk', avatar: true, ptt: true, vn: true },          // 24.11.2026: «Рация · голосовые»
-  talkexam: { kind: 'talk', avatar: true, ptt: true, exam: true },          // 24.11.2026: «Собеседование · рация»
-  es_talk: { kind: 'talk', lang: 'es-ES' }, es_talkptt: { kind: 'talk', avatar: true, ptt: true, lang: 'es-ES' } }          // свой промпт стенографа (ballPrompt, ballTool) на курс и пресеты          // 24.11.2026: вкладка «Испанский» (es-talk, es-talkptt)
-const PRESET_DROP = ['id', 'kind', 'text', 'ideal', 'head', 'star', 'n', 'autoplay', 'pv', 'avatar', 'ptt', 'busuu', 'vn', 'exam', 'image', 'audio', 'video', 'exAudio', 'audioBy', 'skills', 'min', 'topic', 'lang', 'lock', 'guard']          // язык и замок — из типа, в настройках не хранятся (24.11.2026)
+  talk: { kind: 'talk' }, en_talk: { kind: 'talk', lang: 'en-US' }, es_talk: { kind: 'talk', lang: 'es-ES' },          // 9.12.2026: «Разговор» — по языку (pl- / en- / es- в типе)
+  talkptt: { kind: 'talk', ptt: true }, en_talkptt: { kind: 'talk', ptt: true, lang: 'en-US' }, es_talkptt: { kind: 'talk', ptt: true, lang: 'es-ES' } }          // «Рация с персонажем»
+const PRESET_DROP = ['id', 'kind', 'text', 'ideal', 'head', 'star', 'n', 'autoplay', 'pv', 'ptt', 'image', 'audio', 'video', 'exAudio', 'audioBy', 'skills', 'min', 'topic', 'lang', 'lock', 'guard']          // язык и замок — из типа, в настройках не хранятся (24.11.2026)
 export const INK_MAX = 300, INK_POINTS = 4000, TEMPLATES_MAX = 30          // TEMPLATES_MAX — своих упражнений из конструктора в курсе
 export const NOTE_COLORS = ['#ffffff', '#e6e6e6', '#ffc4b8', '#ffd6a8', '#ffe99a', '#c7efc4', '#bdeee9', '#c4e1ff', '#ddd0ff', '#ffc9e6'], NOTES_MAX = 200
 
@@ -47,7 +45,7 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
   // промпты «Ответа по смыслу» и «Разговора»: пустая строка — тоже значение (стёрли в JSON экрана — пусто, умолчание не подставлять; 21.11.2026)
   const putT = (o: Record<string, unknown>, k: string, v: unknown, n: number) => { if (typeof v === 'string') o[k] = v.slice(0, n) }
   // 24.11.2026: язык ответа (польский — умолчание, не хранится) и свои поля запросов в API (request — объект до 8000 знаков, src/utils/overlay.js)
-  const LANG_OK = ['en-US', 'en-GB', 'es-ES']
+  const LANG_OK = ['en-US', 'es-ES']
   const putReq = (o: Record<string, unknown>, v: unknown) => { if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) { const s = JSON.stringify(v); if (s.length <= 8000) o.request = JSON.parse(s) } }
   const step = (raw: unknown): Step => {
     const r = (raw ?? {}) as Record<string, unknown>, kind = String(r.kind)
@@ -88,18 +86,14 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
     // чем озвучен звук экрана (Gemini, 20.11.2026): «модель|голос» — показать в редакторе
     { const by = r.audioBy; if (typeof by === 'string' && TTS_BY.test(by)) o.audioBy = by }
     // «Разговор с Gemini» (Live API, 20.11.2026, эксперимент): задание, роль ИИ, голос, модель
-    if (kind === 'talk') { put(o, 'text', str(r.text, 300)); putT(o, 'prompt', r.prompt, 4000); if (typeof r.voice === 'string' && /^[A-Za-z]{2,20}$/.test(r.voice)) o.voice = r.voice; if (typeof r.model === 'string' && /^[a-z0-9.-]{3,80}$/.test(r.model)) o.model = r.model; if (LANG_OK.includes(String(r.lang))) o.lang = r.lang
+    if (kind === 'talk') { put(o, 'text', str(r.text, 300)); putT(o, 'prompt', r.prompt, 4000); if (typeof r.voice === 'string' && /^[A-Za-z]{2,20}$/.test(r.voice)) o.voice = r.voice; if (typeof r.model === 'string' && /^[a-z0-9.-]{3,80}$/.test(r.model)) o.model = r.model; if (LANG_OK.includes(String(r.lang))) o.lang = r.lang; else if (r.lang === 'en-GB' || (r.busuu === true && !r.lang)) o.lang = 'en-US'          // старые: en-GB и флаг busuu — теперь en-US
       // 20.11.2026: всё, что уходит в Live-модель, из JSON экрана (src/exercises/talk/defaults.ts; только отличия от умолчаний) и персонаж (шаблон «Разговор с персонажем»)
       putT(o, 'lock', r.lock, 2000); putT(o, 'opener', r.opener, 500); putT(o, 'guard', r.guard, 500); putT(o, 'evalPrompt', r.evalPrompt, 6000); putT(o, 'evalAsk', r.evalAsk, 2000)          // guard, eval* — 21.11.2026
       putT(o, 'notes', r.notes, 4000)          // 1.12.2026: «Задание» — список для ученика (что переводить, по номерам), кнопка в разговоре; модели не уходит
       put(o, 'silenceMs', within(r.silenceMs, 200, 5000, true)); if (r.endSens === 'high') o.endSens = 'high'; put(o, 'temperature', within(r.temperature, 0, 2))
-      if (r.noiseSuppression === true) o.noiseSuppression = true; if (r.avatar === true) o.avatar = true; if (r.ptt === true) o.ptt = true; if (r.busuu === true) o.busuu = true; if (r.vn === true) o.vn = true
+      if (r.noiseSuppression === true) o.noiseSuppression = true; if (r.ptt === true || r.vn === true || r.exam === true) o.ptt = true          // рация с персонажем; старые «голосовые» и «собеседование» — тоже рация
       putReq(o, r.request)
-      put(o, 'ideal', str(r.ideal, 6000)); if (r.star === true) o.star = true; { const n = Number(r.n); if (Number.isInteger(n) && n > 0 && n < 100) o.n = n }          // 24.11.2026: вопрос (text), эталон, звезда, номер — у всех разговоров, не только у собеседования
-      if (r.exam === true) { o.exam = true; o.ptt = true }
-      { const pv = Number(r.pv); if (Number.isInteger(pv) && pv > 0 && pv < 100) o.pv = pv } }          // пресет типа (talkexam-2), 24.11.2026          // «Собеседование · рация» (24.11.2026): эталон, звезда, номер
-    // «Транскрипция» (Gemini 3.5 Transcribe Live, 20.11.2026, эксперимент): подсказка, язык
-    if (kind === 'stt') { put(o, 'text', str(r.text, 300)); if (['en-US', 'es-ES'].includes(String(r.lang))) o.lang = r.lang }
+      { const pv = Number(r.pv); if (Number.isInteger(pv) && pv > 0 && pv < 100) o.pv = pv } }          // пресет типа (talkptt-2), 24.11.2026
     // Книжные (экспериментальные, 17.11.2026): «Найди лишнее» — плитки слов, одна лишняя; «Распредели по колонкам» — фразы по 2–3 колонкам.
     // k — цвет плитки (o/g/y/p/b), mix — перемешивать у ученика, hint — подсказка «Нажмите фразу, затем колонку»
     // цвет плитки — код #rrggbb (19.11.2026); старые буквы — в коды тех же цветов
@@ -157,7 +151,7 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       out.file = v
     }
     if ((INTERACTIVE.includes(type) || type === 'screen') && Array.isArray(r.steps)) {
-      out.steps = r.steps.slice(0, type === 'screen' ? 1 : STEPS_MAX).map(step)
+      out.steps = r.steps.filter((x) => (x as { kind?: unknown } | null)?.kind !== 'stt').slice(0, type === 'screen' ? 1 : STEPS_MAX).map(step)          // «Транскрипция» (stt) убрана 9.12.2026 — такие экраны в старых курсах тихо отбрасываем, курс сохраняется
       if (new Set(out.steps.map((x) => x.id)).size !== out.steps.length) throw fail(400, 'duplicate step id')
     }
     if (loose) { out.x = num(r.x); out.y = num(r.y) }
@@ -213,10 +207,12 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       // настройки упражнений курса: те же поля и проверки, что у экрана этого шаблона; вопрос, эталон, файлы — не берём
       const presets: Record<string, Record<string, unknown>> = {}
       const bp = b.presets
-      // 24.11.2026: и пресеты типа — «talkexam-1» … «talkexam-99»: те же поля + имя (name); не больше 20 на тип
+      // 24.11.2026: и пресеты типа — «talkptt-1» … «talkptt-99»: те же поля + имя (name); не больше 20 на тип
       const nOf = (k: string) => { const m = /^(.+)-([1-9]\d?)$/.exec(k); return m && PRESET_TPLS[m[1]] ? { tpl: m[1], n: +m[2] } : PRESET_TPLS[k] ? { tpl: k, n: 0 } : null }
       const per: Record<string, number> = {}
-      if (bp && typeof bp === 'object' && !Array.isArray(bp)) for (const [key, raw] of Object.entries(bp as Record<string, unknown>)) {
+      if (bp && typeof bp === 'object' && !Array.isArray(bp)) for (const [key0, raw] of Object.entries(bp as Record<string, unknown>)) {
+        const key = key0.replace(/^talkptt2(?=-|$)/, 'en_talkptt')          // старая «Рация Busuu» (talkptt2) — теперь en_talkptt
+        if (key !== key0 && key in (bp as object)) continue          // свой en_talkptt главнее
         const kn = nOf(key); if (!kn) continue
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
         if (kn.n && (per[kn.tpl] = (per[kn.tpl] ?? 0) + 1) > 20) continue

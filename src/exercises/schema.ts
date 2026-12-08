@@ -37,16 +37,11 @@ const EXTRA: Record<string, SKey[]> = {
     { key: 'autoplay', type: 'bool', label: 'Звук вопроса играет сам' },
     { key: 'audio', type: 'file', label: 'Звук вопроса (озвучка)' },
   ],
-  talk: [{ key: 'busuu', type: 'bool', label: 'Рация «как в Busuu» — свои настройки курса' },
-    { key: 'vn', type: 'bool', label: 'Рация · голосовые: реплики ученика — голосовыми, как в Telegram (без распознавания)' },
-    { key: 'exam', type: 'bool', label: 'Собеседование · рация: вопрос (text), эталон (ideal) и звезда — в роль консула метками {question}, {reference}, {star}' },
-    { key: 'ideal', type: 'text', label: 'Эталон ответа — консул сверяет с ним (собеседование)' },
-    { key: 'star', type: 'bool', label: 'Красная звезда — ответ знать обязательно (собеседование)' },
-    { key: 'n', type: 'number', label: 'Номер вопроса, как в домашке (собеседование)' },
+  talk: [
     { key: 'notes', type: 'text', label: 'Список для ученика — кнопка «Задание» (что переводить, по номерам): пункт с новой строки, номера по порядку или свои («12. …»); или массив' }],
 }
 // обязательные у экрана (кроме kind)
-const REQ: Record<string, string[]> = { kp: ['text'], talk: [], stt: [] }
+const REQ: Record<string, string[]> = { kp: ['text'], talk: [] }
 
 /** Ключи JSON экрана s: что можно написать, с подписью, видом и значением сейчас (def — действующее: своё ← курс ← умолчание) */
 export function stepSchema(s: any): SKey[] {

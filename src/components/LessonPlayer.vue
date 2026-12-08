@@ -261,7 +261,7 @@ function answerText(s) {
 watch(() => st.done, (d) => {
   const s = step.value
   // «С места» (05.12.2026): экран пройден (появилось «Продолжить») — для любого типа, в том числе без оценки (голосовой «Ответ», «Повтори» без распознавания).
-  // Экраны, которые «пройдены» сами при открытии (intro / tip / talk / stt / mf info), не считаем — ученик ещё ничего не сделал
+  // Экраны, которые «пройдены» сами при открытии (intro / tip / talk / mf info), не считаем — ученик ещё ничего не сделал
   if (d && s && props.track && !isAuto(s)) emit('passed', s)
   if (!d || !s || !graded(s) && s.kind !== 'kp' && s.kind !== 'answer' && !(s.kind === 'mf' && s.mode !== 'info')) return
   if (st.took == null && exT0) st.took = Math.round(exMs() / 1000)          // результат пришёл — время выполнения зафиксировано

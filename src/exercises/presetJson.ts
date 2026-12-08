@@ -8,13 +8,10 @@ import { splitKey, presetFor, type PresetTpl } from './presets'
 
 export const PRESET_FORM: Record<PresetTpl, Record<string, unknown>> = {
   kpblurtext5: { kind: 'kp' },
-  talk: { kind: 'talk' }, talkava: { kind: 'talk', avatar: true }, talkptt: { kind: 'talk', avatar: true, ptt: true }, talkptt2: { kind: 'talk', avatar: true, ptt: true, busuu: true },
-  talkvn: { kind: 'talk', avatar: true, ptt: true, vn: true },
-  talkexam: { kind: 'talk', avatar: true, ptt: true, exam: true },
-  en_talk: { kind: 'talk', busuu: true },
-  es_talk: { kind: 'talk', lang: 'es-ES' }, es_talkptt: { kind: 'talk', avatar: true, ptt: true, lang: 'es-ES' },
+  talk: { kind: 'talk' }, en_talk: { kind: 'talk', lang: 'en-US' }, es_talk: { kind: 'talk', lang: 'es-ES' },
+  talkptt: { kind: 'talk', ptt: true }, en_talkptt: { kind: 'talk', ptt: true, lang: 'en-US' }, es_talkptt: { kind: 'talk', ptt: true, lang: 'es-ES' },
 }
-// key — тип (talkexam) или его пресет (talkexam-2, 24.11.2026): пресет показывается целиком (базовый + свои отличия), хранит — только отличия от базового
+// key — тип (talkptt) или его пресет (talkptt-2, 24.11.2026): пресет показывается целиком (базовый + свои отличия), хранит — только отличия от базового
 const baseOf = (key: string) => (splitKey(key)?.base ?? key) as PresetTpl
 const nOf = (key: string) => splitKey(key)?.n ?? 0
 const isKp = (key: string) => PRESET_FORM[baseOf(key)].kind === 'kp'

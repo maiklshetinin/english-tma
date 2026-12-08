@@ -92,7 +92,7 @@ const PRESET_SET = new Set(PRESET_TPLS)
 const preT = ref(null), preText = ref(''), preErr = ref(''), preK = ref(0)          // preK — окно заново (после «Вернуть умолчания»)
 const preName = (id) => { const k = splitKey(id), b = TEMPLATES.find(t => t.id === (k?.base ?? id))?.t ?? id; return k?.n ? `${b} · ${pvList(k.base).find(v => v.n === k.n)?.name ?? 'пресет ' + k.n}` : b }
 // ---------- Пресеты типа (24.11.2026) ----------
-// У типа (talkexam, kp…) — несколько вариантов общих настроек: «talkexam-1», «talkexam-2»… Хранятся в курсе (doc.presets) рядом с базовым,
+// У типа (talkptt, kp…) — несколько вариантов общих настроек: «talkptt-1», «talkptt-2»… Хранятся в курсе (doc.presets) рядом с базовым,
 // каждый — только свои отличия от базового и имя. Счётчик на плитке → сверху ряд пресетов: выбрать (с ним плитка ляжет на урок),
 // «{ }» — настройки пресета, корзина, ＋ — копия выбранного под следующим номером. Выбор пресета на плитке — в этом браузере
 const pvOpen = ref('')
@@ -607,7 +607,7 @@ const XGROUPS_STD = (() => {
     { k: 'W', t: '', d: '', ids: ['order', 'type', 'translate'], cols: 2 },
     { k: 'S', t: '', d: '', ids: ['sayword', 'answer'], cols: 2 },
   ]
-  const used = new Set([...gs.flatMap(g => g.ids), ...BOOK_TPL, ...PAGE_TPL, 'kpblurtext5', 'talk', 'talkava', 'talkptt', 'talkvn', 'talkexam', 'stt', 'es_talk', 'es_talkptt', ...MF_IDS])          // kpblurtext5, talkava и talkptt — на своей вкладке «Karta Polaka»; talkptt2 (копия рации) — в «Как в Busuu», в «Речи»
+  const used = new Set([...gs.flatMap(g => g.ids), ...BOOK_TPL, ...PAGE_TPL, 'kpblurtext5', 'talk', 'talkptt', 'es_talk', 'es_talkptt', ...MF_IDS])          // kpblurtext5, talk и talkptt — на вкладке «Karta Polaka», es_… — на «Испанском»; en_talk и en_talkptt — в «Как в Busuu», в «Речи»
   for (const x of TPL.filter(v => !used.has(v.id))) (gs.find(g => g.k === (SKILLS[x.id] ?? [])[0]) ?? gs[0]).ids.push(x.id)          // новый шаблон — в группу его первого тега
   return gs.map(g => ({ ...g, items: g.ids.map(id => TPL.find(v => v.id === id)).filter(Boolean) }))
 })()
@@ -620,8 +620,8 @@ const XGROUPS_BOOK = [
 // «Как в учебнике» (18.11.2026) — те же 8 типов, но вид максимально как страница учебника (bs: 'page'); Настины остаются отдельной вкладкой
 const XGROUPS_PAGE = XGROUPS_BOOK.map(g => ({ ...g, k: 'p' + g.k, items: g.ids.map(id => TPL.find(v => v.id === 'pg_' + id)).filter(Boolean) }))
 // «Karta Polaka» (19.11.2026) — упражнения курса к собеседованию: ответ своими словами, проверяет Gemini по эталону
-const XGROUPS_KP = [{ k: 'S', t: 'Ответ по смыслу', d: 'эталон под размытием — слова открываются по мере речи', items: TPL.filter(v => v.id === 'kpblurtext5') }, { k: 'S', t: 'Разговор с Gemini', d: 'живой голос сразу в Gemini, не текст', items: TPL.filter(v => v.id === 'talk') }, { k: 'S', t: 'Разговор с персонажем', d: 'тот же разговор, персонаж говорит · тест', items: TPL.filter(v => v.id === 'talkava') }, { k: 'S', t: 'Разговор · рация', d: 'нажал — говоришь, нажал — ответ · тест', items: TPL.filter(v => v.id === 'talkptt') }, { k: 'S', t: 'Рация · голосовые', d: 'реплики — голосовыми, как в Telegram · тест', items: TPL.filter(v => v.id === 'talkvn') }, { k: 'S', t: 'Собеседование · рация', d: 'консул спрашивает вопрос из домашки, оценка речи · тест', items: TPL.filter(v => v.id === 'talkexam') }, { k: 'S', t: 'Транскрипция', d: 'сказать — увидеть текст · эксперимент', items: TPL.filter(v => v.id === 'stt') }]
-// «Испанский» (24.11.2026): разговоры с Gemini по-испански — язык зашит в тип (es-talk, es-talkptt)
+const XGROUPS_KP = [{ k: 'S', t: 'Ответ по смыслу', d: 'эталон под размытием — слова открываются по мере речи', items: TPL.filter(v => v.id === 'kpblurtext5') }, { k: 'S', t: 'Разговор с Gemini', d: 'живой голос сразу в Gemini, не текст', items: TPL.filter(v => v.id === 'talk') }, { k: 'S', t: 'Разговор · рация', d: 'персонаж; нажал — говоришь, нажал — ответ', items: TPL.filter(v => v.id === 'talkptt') }]
+// «Испанский»: разговоры с Gemini по-испански — язык в префиксе типа (es-talk, es-talkptt)
 const XGROUPS_ES = [{ k: 'S', t: 'Разговор с Gemini', d: 'живой голос, по-испански', items: TPL.filter(v => v.id === 'es_talk') }, { k: 'S', t: 'Разговор · рация', d: 'нажал — говоришь, по-испански', items: TPL.filter(v => v.id === 'es_talkptt') }]
 // «Красный Мерфи» (25.11.2026): упражнения по English Grammar in Use (красный Мёрфи) — вкладка пока пустая, упражнения добавляются по одному
 // 25.11.2026: одной группой — плитки переносятся по ширине (несколько групп стоят в один ряд и уезжали вбок с прокруткой)

@@ -30,17 +30,14 @@ describe('рация в live.js', () => {
     const t = startTranscribe({ key: 'k' }); await new Promise((r) => setTimeout(r, 5))
     t.flush(); expect(FakeWS.last.sent.at(-1)).toEqual({ realtimeInput: { audioStreamEnd: true } }); t.stop()
   })
-  it('шаблон «Разговор · рация»: talk с ptt и персонажем, флаг не теряется при «Применить»', () => {
-    const s = TEMPLATES.find((t) => t.id === 'talkptt').make()
-    expect(s.kind).toBe('talk'); expect(s.ptt).toBe(true); expect(s.avatar).toBe(true); expect(tplOf(s)).toBe('talkptt')
-    expect(applyStepJson(s, JSON.stringify({ ...stepJson(s), silenceMs: 1500 }))).toBe('')
-    expect(s.ptt).toBe(true); expect(tplOf({ id: 'x', kind: 'talk', avatar: true })).toBe('talkava')
-  })
-  it('копия рации для «Как в Busuu» (talkptt2): тот же talk с ptt, но свой шаблон; флаг busuu не теряется при «Применить»', () => {
-    const s = TEMPLATES.find((t) => t.id === 'talkptt2').make()
-    expect(s.kind).toBe('talk'); expect(s.ptt).toBe(true); expect(s.busuu).toBe(true); expect(tplOf(s)).toBe('talkptt2')
-    expect(tplOf({ id: 'x', kind: 'talk', ptt: true, avatar: true })).toBe('talkptt')          // рация из Karta Polaka — как была
-    expect(applyStepJson(s, JSON.stringify({ ...stepJson(s), silenceMs: 1500 }))).toBe('')
-    expect(s.busuu).toBe(true); expect(s.ptt).toBe(true); expect(tplOf(s)).toBe('talkptt2')
+  it('шаблон «Разговор · рация»: talk с ptt, язык — по типу; флаги не теряются при «Применить»', () => {
+    for (const [id, lang] of [['talkptt', undefined], ['en_talkptt', 'en-US'], ['es_talkptt', 'es-ES']] as const) {
+      const s = TEMPLATES.find((t) => t.id === id).make()
+      expect(s.kind).toBe('talk'); expect(s.ptt).toBe(true); expect(s.lang).toBe(lang); expect(tplOf(s)).toBe(id)
+      expect(applyStepJson(s, JSON.stringify({ ...stepJson(s), silenceMs: 1500 }))).toBe('')
+      expect(s.ptt).toBe(true); expect(s.lang).toBe(lang); expect(tplOf(s)).toBe(id)
+    }
+    expect(tplOf({ id: 'x', kind: 'talk', avatar: true })).toBe('talk')          // старый «с персонажем» — обычный разговор
+    expect(tplOf({ id: 'x', kind: 'talk', ptt: true, busuu: true })).toBe('en_talkptt')          // старая копия Busuu
   })
 })

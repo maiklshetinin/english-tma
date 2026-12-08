@@ -1,6 +1,6 @@
 // Реестр «логики» упражнений (05.12.2026) — единственное место, где упражнение подключается к приложению (кроме вида в ./index.js).
 // Здесь только чистые описания (def.ts), без .vue: этот файл тянет utils/lesson.ts, а не наоборот.
-// Упражнения, которых тут ещё нет (kp, talk, stt, mf), живут по-старому — их типы зашиты в utils/lesson.ts и LessonPlayer.vue (идёт перенос, см. MIGRATION.md).
+// Упражнения, которых тут ещё нет (kp, talk, mf), живут по-старому — их типы зашиты в utils/lesson.ts и LessonPlayer.vue (идёт перенос, см. MIGRATION.md).
 import type { ExerciseDef } from './_core/define'
 import odd from './odd/def'
 import tip from './tip/def'

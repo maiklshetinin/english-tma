@@ -77,16 +77,20 @@ await C.put(me, 'k12', { ...course, items: [{ id: 'L', type: 'lesson', title: ''
   ok('разговор с Gemini: поля сохраняются, мусор срезан', s[0].kind === 'talk' && s[0].text === 'Собеседование' && s[0].prompt === 'Jesteś konsulem' && s[0].voice === 'Puck' && s[0].model === 'gemini-3.8-live' && !('junk' in s[0]) && !('voice' in s[1]) && !('model' in s[1])) }
 // 20.11.2026: настройки моделей из JSON экрана и персонаж — сохраняются, неверные значения срезаются
 await C.put(me, 'k13t', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [
-  { id: 't1', kind: 'talk', avatar: true, ptt: true, lock: 'Mów po polsku.', opener: 'Dzień dobry', silenceMs: 2000, endSens: 'high', temperature: 0.4, noiseSuppression: true, notes: '1. a\n2. b' },
-  { id: 't2', kind: 'talk', avatar: 'yes', silenceMs: 50, temperature: 9, endSens: 'mid' },
+  { id: 't1', kind: 'talk', ptt: true, lock: 'Mów po polsku.', opener: 'Dzień dobry', silenceMs: 2000, endSens: 'high', temperature: 0.4, noiseSuppression: true, notes: '1. a\n2. b' },
+  { id: 't2', kind: 'talk', ptt: 'yes', silenceMs: 50, temperature: 9, endSens: 'mid' },
   { id: 'k1', kind: 'kp', text: 'Q', ideal: 'I', ballPrompt: 'P: {question}', ballTool: 'T', topic: 'Temat', ball: true, ballLive: true, engine: 'api', dic: 'file' }] }] })
 { const s = ((await C.get('k13t')) as any).items[0].steps
-  ok('разговор: персонаж и настройки модели сохраняются', s[0].avatar === true && s[0].ptt === true && s[0].lock === 'Mów po polsku.' && s[0].opener === 'Dzień dobry' && s[0].silenceMs === 2000 && s[0].endSens === 'high' && s[0].temperature === 0.4 && s[0].noiseSuppression === true)
+  ok('разговор: рация и настройки модели сохраняются', s[0].ptt === true && s[0].lock === 'Mów po polsku.' && s[0].opener === 'Dzień dobry' && s[0].silenceMs === 2000 && s[0].endSens === 'high' && s[0].temperature === 0.4 && s[0].noiseSuppression === true)
   ok('разговор: список «Задание» (notes) сохраняется, у экрана без него — нет', s[0].notes === '1. a\n2. b' && !('notes' in s[1]))
-  ok('разговор: неверные значения срезаны', !('avatar' in s[1]) && !('ptt' in s[1]) && !('silenceMs' in s[1]) && !('temperature' in s[1]) && !('endSens' in s[1]))
+  ok('разговор: неверные значения срезаны', !('ptt' in s[1]) && !('silenceMs' in s[1]) && !('temperature' in s[1]) && !('endSens' in s[1]))
   ok('ответ по смыслу: промпт стенографа, описание heard и тема сохраняются без флагов; убранные флаги — срезаны', s[2].ballPrompt === 'P: {question}' && s[2].ballTool === 'T' && s[2].topic === 'Temat' && !('ball' in s[2]) && !('ballLive' in s[2]) && !('engine' in s[2]) && !('dic' in s[2])) }
-await C.put(me, 'k13', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [{ id: 'z1', kind: 'stt', text: 'Powiedz coś', lang: 'en-US', junk: 1 }] }] })
-{ const s = ((await C.get('k13')) as any).items[0].steps[0]; ok('транскрипция: подсказка и язык сохраняются', s.kind === 'stt' && s.text === 'Powiedz coś' && s.lang === 'en-US' && !('junk' in s)) }
+// 9.12.2026: два типа разговора, язык — поле lang; старые флаги: busuu / en-GB → en-US, «голосовые» и «собеседование» → рация, «с персонажем» — обычный разговор; stt убран
+await C.put(me, 'k13', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [{ id: 'z1', kind: 'talk', busuu: true, text: 'Hi' }, { id: 'z2', kind: 'talk', lang: 'en-GB', ptt: true }, { id: 'z3', kind: 'talk', vn: true }, { id: 'z4', kind: 'talk', avatar: true, exam: true, ideal: 'x', star: true, n: 2 }, { id: 'z5', kind: 'talk', avatar: true }] }] })
+{ const s = ((await C.get('k13')) as any).items[0].steps
+  ok('разговор: busuu и en-GB → lang en-US; голосовые и собеседование → рация; «с персонажем» — обычный', s[0].lang === 'en-US' && !('busuu' in s[0]) && !('ptt' in s[0]) && s[1].lang === 'en-US' && s[1].ptt === true && s[2].ptt === true && !('vn' in s[2]) && s[3].ptt === true && !('exam' in s[3]) && !('ideal' in s[3]) && !('star' in s[3]) && !('n' in s[3]) && !('avatar' in s[4]) && !('ptt' in s[4]))
+  await C.put(me, 'k13s', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [{ id: 'z1', kind: 'stt', text: 'x' }, { id: 'z2', kind: 'talk' }] }] })
+  ok('транскрипция (stt) убрана: такой экран тихо отбрасывается, курс сохраняется', ((await C.get('k13s')) as any).items[0].steps.map((x: any) => x.id).join() === 'z2') }
 // «Заполни таблицу»: ответ и образец в клетке, строки, регистр — сохраняются; колонки чистятся
 await C.put(me, 'k10', { ...course, items: [{ id: 'L', type: 'lesson', title: '', steps: [
   { id: 't1', kind: 'sort', bk: 'sort', tw: true, rows: 40, cs: true, noEx: 'x', cols: [{ t: '-s', z: 1 }, { t: 'other' }], items: [{ w: 'bag', a: 'bags', c: 0, ex: true }, { w: 'man', a: 'men', c: 1, ex: 'y' }] }] }] })
@@ -128,18 +132,18 @@ await C.put(me, 'k20', { ...course, presets: { kpblurtext5: { ballPrompt: 'Об�
     p.kpblurtext5.ballPrompt === 'Общий промпт' && p.kpblurtext5.ballTool === '' && p.kpblurtext5.pass === 70 && !('text' in p.kpblurtext5) && !('ideal' in p.kpblurtext5) && !('engine' in p.kpblurtext5) && !p.kpapi
     && p.talkptt.guard === '' && p.talkptt.lock === 'L' && p.talkptt.voice === 'Puck' && !('ptt' in p.talkptt) && !p.nope) }
 { const p = (await C.get('k20')).presets as any
-  ok('копия рации для «Как в Busuu»: свои настройки курса, не мешают «рации»; служебный флаг не хранится', p.talkptt2.guard === 'Busuu' && !('busuu' in p.talkptt2) && !('ptt' in p.talkptt2) && p.talkptt.guard === '') }
+  ok('рация en: свои настройки курса, не мешают pl-рации; старый talkptt2 читается как en_talkptt; служебные флаги не хранятся', p.en_talkptt.guard === 'Busuu' && !('talkptt2' in p) && !('busuu' in p.en_talkptt) && !('ptt' in p.en_talkptt) && p.talkptt.guard === '') }
 // 24.11.2026: испанский, тема, чем диктовать, свои поля запросов — сохраняются; «Собеседование · рация» — вопрос, эталон, звезда, номер
 await C.put(me, 'k21', { ...course, items: [{ id: 'l1', type: 'lesson', title: 'L', steps: [
   { id: 'a1', kind: 'kp', text: 'Q', ideal: 'A', topic: 'Entrevista', request: { ballLive: { generationConfig: { topP: 0.9 } } } },
-  { id: 'a2', kind: 'talk', text: 'Kiedy?', ideal: '**6** grudnia', exam: true, star: true, n: 3, lang: 'es-ES', request: { live: { generationConfig: { maxOutputTokens: 100 } } } },
-  { id: 'a3', kind: 'talk', text: 'x', ideal: 'не берём без exam', request: 'строка — нет' }] }],
-  presets: { talkexam: { prompt: 'Rola {question} / {reference}', exam: true, ideal: 'нет', request: { eval: { a: 1 } } } } })
+  { id: 'a2', kind: 'talk', text: 'Kiedy?', ptt: true, lang: 'es-ES', request: { live: { generationConfig: { maxOutputTokens: 100 } } } },
+  { id: 'a3', kind: 'talk', text: 'x', ideal: 'эталона у разговора нет', request: 'строка — нет' }] }],
+  presets: { talkptt: { prompt: 'Rola', exam: true, ideal: 'нет', request: { eval: { a: 1 } } }, es_talk: { voice: 'Puck' } } })
 { const c = await C.get('k21') as any, [a1, a2, a3] = c.items[0].steps
   ok('Ответ по смыслу: тема и request сохраняются', a1.topic === 'Entrevista' && a1.request.ballLive.generationConfig.topP === 0.9)
-  ok('Собеседование · рация: exam (и ptt), эталон, звезда, номер, request', a2.exam === true && a2.ptt === true && a2.ideal === '**6** grudnia' && a2.star === true && a2.n === 3 && a2.lang === 'es-ES' && a2.request.live.generationConfig.maxOutputTokens === 100)
-  ok('обычный разговор: эталон не берём; request не объект — нет', !('ideal' in a3) && !('request' in a3))
-  ok('настройки «Собеседования» в курсе: роль-шаблон и request; служебный флаг и эталон — нет', c.presets.talkexam.prompt === 'Rola {question} / {reference}' && c.presets.talkexam.request.eval.a === 1 && !('exam' in c.presets.talkexam) && !('ideal' in c.presets.talkexam)) }
+  ok('рация es: ptt, язык, request', a2.ptt === true && a2.lang === 'es-ES' && a2.request.live.generationConfig.maxOutputTokens === 100)
+  ok('разговор: эталон не берём; request не объект — нет', !('ideal' in a3) && !('request' in a3))
+  ok('настройки рации в курсе: роль и request; служебный флаг и эталон — нет; es_talk — свой набор', c.presets.talkptt.prompt === 'Rola' && c.presets.talkptt.request.eval.a === 1 && !('exam' in c.presets.talkptt) && !('ideal' in c.presets.talkptt) && c.presets.es_talk.voice === 'Puck') }
 // 3.12.2026: «Задание» разговора из урока — одно поле одного экрана
 await C.put(me, 'k22', { ...course, items: [{ id: 'l1', type: 'lesson', title: 'L', steps: [{ id: 'a1', kind: 'talk', text: 'T' }, { id: 'a2', kind: 'choice', text: 'C' }] }, { id: 'l2', type: 'lesson', title: 'L2', steps: [{ id: 'a1', kind: 'talk', text: 'Другой' }] }] })
 { const r: any = await C.setStepNotes(other, 'k22', 'l1', 'a1', { notes: 'dzień dobry\nproszę' }), c = await C.get('k22') as any

@@ -4,7 +4,7 @@
 // Вместо ответа ученика, звука и т. п. — метки ‹…›; ключ API не показываем.
 import { kpCfg, kpReady, fill } from './kp/defaults'
 import { heardTool } from './kp/session'
-import { talkCfg, talkRole, LANGS } from './talk/defaults'
+import { talkCfg, talkSystem, LANGS } from './talk/defaults'
 import { liveSetup, sttSetup, micOpts, audioMsg, imageMsg, LIVE_URL } from '../utils/live'
 import { kpPlain } from '../utils/ai'
 import { evalBody } from '../utils/speech'
@@ -30,7 +30,7 @@ export function requests(raw: any): Req[] {
     out.push({ to: 'Transcribe Live · вторая расшифровка того же звука', via: ws, body: sttSetup('‹свежая …transcribe-live ключа›', c.lang), note: 'Работает рядом с Live; выключается переключателем на экране' })
   } else if (raw.kind === 'talk') {
     const c: any = talkCfg(raw), ptt = raw.ptt === true
-    out.push({ to: 'Разговор · Live API', via: ws, body: liveSetup({ model: auto(c.model, 'auto: модель из подвала или свежая Live-модель ключа'), system: talkRole(c, raw), voice: c.voice, lang: c.lang, temperature: c.temperature, silenceMs: c.silenceMs, endSens: c.endSens, manual: ptt, extra: reqOf(c, 'live') }), own: 'live',
+    out.push({ to: 'Разговор · Live API', via: ws, body: liveSetup({ model: auto(c.model, 'auto: модель из подвала или свежая Live-модель ключа'), system: talkSystem(c), voice: c.voice, lang: c.lang, temperature: c.temperature, silenceMs: c.silenceMs, endSens: c.endSens, manual: ptt, extra: reqOf(c, 'live') }), own: 'live',
       note: 'Модель не приняла язык и паузы — переподключаемся без них' })
     if (c.opener) out.push({ to: 'Первая реплика (чтобы Gemini начала)', via: 'WebSocket, второе сообщение', body: { realtimeInput: { text: c.opener } } })
     out.push({ to: 'Голос ученика', via: 'WebSocket, каждые 100 мс' + (ptt ? ' — пока зажата кнопка' : ''), body: ptt ? [{ realtimeInput: { activityStart: {} } }, audioMsg(PCM), { realtimeInput: { activityEnd: {} } }] : audioMsg(PCM) })

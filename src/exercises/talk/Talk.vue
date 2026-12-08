@@ -3,7 +3,7 @@
 // По умолчанию — собеседование на Карту поляка: Gemini — консул, спрашивает по-польски, ученик отвечает голосом.
 // В правке: что делает ученик (text), роль Gemini (prompt — видит только ИИ), голос и модель. Ход разговора — расшифровка пузырями.
 // Без оценки: «Продолжить» доступна сразу (как у «Подсказки»).
-// Язык — из JSON экрана (lang: pl-PL, en-US, en-GB; 21.11.2026). Всё, что уходит в Live-модель (роль, замок языка, первая реплика, пауза, чувствительность, температура, шумодав), — в JSON экрана
+// Язык — из JSON экрана (lang: pl-PL, en-US, es-ES; 21.11.2026). Всё, что уходит в Live-модель (роль, замок языка, первая реплика, пауза, чувствительность, температура, шумодав), — в JSON экрана
 // (кнопка «{ }»), умолчания — defaults.ts (talkCfg); в экране хранятся только отличия (20.11.2026).
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, watchEffect, inject } from 'vue'
 import ExHead from '../parts/ExHead.vue'
@@ -16,15 +16,13 @@ import { ai } from '../../utils/gemini'
 import { aiIcon } from '../../utils/ai'
 import { VOICES } from '../../utils/tts'
 import SpeechReport from '../parts/SpeechReport.vue'
-import VoiceNote from '../parts/VoiceNote.vue'
-import { bars } from '../stt/sttfile'
 import { liveImage } from '../../utils/shrink'
 import TalkAvatar from './TalkAvatar.vue'
 import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speech'
 import J from './talk.json'
 import { gradeFromReply } from './grade'
 import { diffWords } from './diff'
-import { LANGS, talkCfg, talkRole, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean } from './defaults'
+import { LANGS, talkCfg, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean, talkSystem } from './defaults'
 import { showToast } from '../../composables/useToast'
 import { apiRequest } from '../../firebase'
 import { tp, setPick, setVoice as setVPick, setEval, setGrade, loadModels } from './prefs'
@@ -38,16 +36,16 @@ const models = computed(() => tp.models), voice = computed(() => cfg.value.voice
 const lessonModel = computed(() => (cfg.value.model === 'auto' ? '' : cfg.value.model))          // 'auto' — самая свежая Live-модель ключа
 onMounted(() => { if (!p?.idle) loadModels(); if (p?.mini && props.part === 'body') demo() })
 // Миниатюра в меню «Exercise» (24.11.2026): экран «в работе» — разговор идёт, в чате видно, чем вариант отличается:
-// рация — облачко «Transcribe Live пишет…», рация · голосовые — голосовое, обычный разговор — текстом. Без сети и микрофона
+// рация — облачко «Transcribe Live пишет…», обычный разговор — текстом. Без сети и микрофона
 function demo() {
   const pl = lang.value === 'pl-PL'
-  const ai1 = pl ? 'Dzień dobry. Proszę powiedzieć, czym jest dla Pana Adwent?' : 'Hello! Tell me, what do you usually do at the weekend?'
-  const me1 = pl ? 'Adwent to czas oczekiwania na Boże Narodzenie.' : 'I usually meet my friends and go hiking.'
+  const es = lang.value === 'es-ES'
+  const ai1 = pl ? 'Dzień dobry. Proszę powiedzieć, czym jest dla Pana Adwent?' : es ? '¡Hola! Cuéntame, ¿qué sueles hacer los fines de semana?' : 'Hello! Tell me, what do you usually do at the weekend?'
+  const me1 = pl ? 'Adwent to czas oczekiwania na Boże Narodzenie.' : es ? 'Normalmente quedo con mis amigos y vamos de excursión.' : 'I usually meet my friends and go hiking.'
   mkCtl(); const c = C.value
   st.value = 'live'; t0.value = Date.now() - 21000; now.value = Date.now(); used.value = 'gemini-3.8-flash-live'
   lines.value = [{ role: 'ai', t: ai1, closed: true }]
-  if (vn.value) lines.value.push({ role: 'me', t: '', closed: true, vn: { url: '#', sec: 9, peaks: [.3, .6, .9, .5, .8, 1, .6, .4, .8, .9, .5, .7, .3, .6, .9, .4, .7, .3, .5, .3, .6, .8, .4, .3], model: 'Gemini 3.8 Live' } })
-  else if (ptt.value) { lines.value.push({ role: 'me', t: me1, closed: false, draft: true }); c.pt = 'talk'; c.lv = .5; c.stt = 'Transcribe Live'; c.trs = 'open' }
+  if (ptt.value) { lines.value.push({ role: 'me', t: me1, closed: false, draft: true }); c.pt = 'talk'; c.lv = .5; c.stt = 'Transcribe Live'; c.trs = 'open' }
   else lines.value.push({ role: 'me', t: me1, closed: true })
 }          // экран не выбран на холсте (idle, 23.11.2026) — Google не спрашиваем
 watch(() => p?.idle, (v) => { if (!v) loadModels() })
@@ -58,7 +56,7 @@ const editor = inEditor()
 const pick = computed(() => (editor ? '' : tp.pick)), vpick = computed(() => (editor ? '' : tp.voice))
 const vSel = computed(() => vpick.value || voice.value)
 // в редакторе: совпало с умолчанием (код ← настройки курса) — поле экрана убрать, иначе записать
-const base = () => talkCfg({ ptt: props.step.ptt, avatar: props.step.avatar, busuu: props.step.busuu, exam: props.step.exam, vn: props.step.vn, lang: props.step.lang })
+const base = () => talkCfg({ ptt: props.step.ptt, lang: props.step.lang })
 function onVoice(v) { if (editor) setF('voice', v === base().voice ? '' : v); else setVPick(v === voice.value ? '' : v) }
 function onModel(v) { if (editor) setF('model', (v || 'auto') === base().model ? '' : v || 'auto'); else setPick(v === lessonModel.value ? '' : v) }
 // надписи на «таблетках» подвала — коротко (список под ними — полный)
@@ -68,7 +66,7 @@ const vName = (n) => { const v = VOICES.find((x) => x[0] === n); return v ? `${v
 const think = (m) => /think/i.test(m)
 // язык разговора — польский: расшифровка и голос закреплены, перед ролью — «замок» (lock): иначе Live-модель сама угадывает язык
 // и с акцентом «слышит» русский (20.11.2026)
-// 21.11.2026: язык — из JSON экрана (lang: "pl-PL" | "en-US" | "en-GB"), по нему же умолчания роли, замок PL / EN и подсказки
+// 21.11.2026: язык — из JSON экрана (lang: "pl-PL" | "en-US" | "es-ES"), по нему же умолчания роли, замок PL / EN и подсказки
 const lang = computed(() => cfg.value.lang)          // в модель — явно (startTalk → languageCode)
 const L = computed(() => LANGS[lang.value])
 const defPrompt = computed(() => talkCfg({ lang: lang.value }).prompt)
@@ -84,7 +82,7 @@ const sec = computed(() => { const s = Math.max(0, Math.round((now.value - t0.va
 // «Проверка реплик» (4.12.2026, тест): вердикт по реплике ученика — из ответа Gemini, которая идёт следом (grade.ts); промпт и функции не нужны
 const gradeEnabled = computed(() => gradeOn(props.step))
 const grades = computed(() => lines.value.map((l, i) => {
-  if (!gradeEnabled.value || !tp.grade || l.role !== 'me' || l.vn || l.draft || !l.t || l.t.includes('?')) return null          // выключено / не его реплика / вопрос ученика («Jak będzie…?») — не оцениваем
+  if (!gradeEnabled.value || !tp.grade || l.role !== 'me' || l.draft || !l.t || l.t.includes('?')) return null          // выключено / не его реплика / вопрос ученика («Jak będzie…?») — не оцениваем
   const n = lines.value[i + 1]
   if (n && n.role === 'ai') return gradeFromReply(n.t) ?? (n.closed ? null : { wait: true })          // ответ ещё идёт — ждём маркер
   return n ? null : { wait: true }          // ответа пока нет
@@ -125,8 +123,8 @@ async function start() {
   usedV.value = vpick.value || voice.value
   const c = cfg.value
   mkCtl(); logT0 = Date.now(); lg('app', `подключаюсь · ${liveName(m)} · голос ${usedV.value} · ${lang.value}${ptt.value ? ' · рация' : ''}`)
-  sess = startTalk({ key, model: m, voice: usedV.value, lang: lang.value, system: talkRole(c, props.step), opener: c.opener, manual: ptt.value,
-    silenceMs: c.silenceMs, endSens: c.endSens, temperature: c.temperature, noiseSuppression: c.noiseSuppression, extra: reqOf(c, 'live'), rec: evalOn.value || vn.value ? onPcm : null, on: {
+  sess = startTalk({ key, model: m, voice: usedV.value, lang: lang.value, system: talkSystem(c), opener: c.opener, manual: ptt.value,
+    silenceMs: c.silenceMs, endSens: c.endSens, temperature: c.temperature, noiseSuppression: c.noiseSuppression, extra: reqOf(c, 'live'), rec: evalOn.value ? onPcm : null, on: {
     state: (s, info) => {
       lg(s === 'error' ? 'err' : 'app', (s === 'error' ? '' : 'Live: ' + s) + (info ? (s === 'error' ? '' : ' · ') + info : ''))
       if (s === 'live' && info) { note.value = info; return }
@@ -150,10 +148,6 @@ function stop() { if (C.value?.pt === 'talk') voiceSend(); trDone(trTok); sess?.
 // («Соединение закрылось (1008)») — пузыри оставались «…».
 // Язык: реплика с кириллицей — подсказка «по-польски»; Gemini ответила не по-польски — просим по-польски
 const ptt = computed(() => !!props.step.ptt)
-// «Рация · голосовые» (24.11.2026, тест; step.vn): то же самое, но без распознавания — реплика ложится в чат голосовым, как в Telegram
-// (▶ — переслушать себя). Пишется тот же звук, что слышит Gemini Live (её микрофон, между нажатиями). Расшифровку подключим потом
-const vn = computed(() => ptt.value && !!props.step.vn)
-let vnPcm = null, vnLv = null, vnT0 = 0
 const urls = []
 const pinLine = ref(null), pinBig = ref(false)          // 6.12.2026: прикреплённое фото — «вырвано» из чата и висит над ним (чат идёт сзади); строка остаётся в ленте на своём месте, пока фото приколото — не рисуется; открепили — возвращается пузырём. Новое фото открепляет прежнее
 function pinPut(l) { if (pinLine.value) pinLine.value.pin = false; l.pin = true; pinLine.value = l; pinBig.value = false }
@@ -185,7 +179,6 @@ async function onImage(e) {
 }
 /** звук с микрофона Live (только пока нажато): в голосовое и в «Оценивать речь» */
 function onPcm(pcm, rms) {
-  if (vnPcm) { vnPcm.push(pcm); vnLv.push(Math.min(1, rms * 4)) }
   if (evalOn.value) onRec(pcm, rms)
 }
 const fmtS = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -203,7 +196,7 @@ const WAVE_N = 24, WAVE_STEP = 7
 let aiWarned = null, tr = null, trTok = 0, trFinT = 0, vLine = null, waveTm = 0, waveRaf = 0, waveAt = 0, micOn = false
 function mkCtl() {
   tp.ctl[props.step.id] = { pt: 'idle', conn: false, text: '', said: '', draft: '', err: '', stt: '', wave: Array(WAVE_N).fill(0), off: 0,
-    mic: micToggle, vn: vn.value, lv: 0, dur: '0:00', trs: 'off', net: [], log: [] }
+    mic: micToggle, lv: 0, dur: '0:00', trs: 'off', net: [], log: [] }
 }
 // бегущие полоски, как в Claude и «Ответе по смыслу»: раз в 70 мс громкость — новой полоской справа
 function waveRun(on) {
@@ -212,7 +205,7 @@ function waveRun(on) {
   c.off = 0
   if (!on) { c.wave = Array(WAVE_N).fill(0); c.lv = 0; return }
   waveAt = performance.now()
-  waveTm = setInterval(() => { c.lv = level.value; c.wave = [...c.wave.slice(1), level.value]; waveAt = performance.now(); if (vnT0) c.dur = fmtS((Date.now() - vnT0) / 1000) }, 70)
+  waveTm = setInterval(() => { c.lv = level.value; c.wave = [...c.wave.slice(1), level.value]; waveAt = performance.now() }, 70)
   const f = (t) => { c.off = Math.min(1, Math.max(0, (t - waveAt) / 70)) * WAVE_STEP; waveRaf = requestAnimationFrame(f) }
   waveRaf = requestAnimationFrame(f)
 }
@@ -228,8 +221,7 @@ async function micStart() {
   sess.talkStart()          // Gemini замолкает сразу (перебить), голос пошёл в Live
   c.err = ''; c.said = ''; c.draft = ''; c.pt = 'talk'; c.conn = true
   sfxMicOn(); micOn = true
-  if (!vn.value) { lines.value.push({ role: 'me', t: '', closed: false, draft: true }); vLine = lines.value.at(-1); atEnd.value = true; nextTick(() => toEnd(false)) }          // облачко «Transcribe Live пишет…» — сразу в чате
-  if (vn.value) { vnPcm = []; vnLv = []; vnT0 = Date.now(); c.dur = '0:00'; c.conn = false; waveRun(true); return }          // голосовое — без распознавания
+  lines.value.push({ role: 'me', t: '', closed: false, draft: true }); vLine = lines.value.at(-1); atEnd.value = true; nextTick(() => toEnd(false))          // облачко «Transcribe Live пишет…» — сразу в чате
   waveRun(true); c.trs = 'connecting'
   const model = await sttModel(key)
   if (tok !== trTok) return
@@ -248,15 +240,7 @@ async function micStart() {
 /** Микрофон ещё раз — договорил: activityEnd → Gemini отвечает на голос; хвост расшифровки дописывается в облачко до 1,5 с */
 function voiceSend() {
   const c = C.value; if (!c || c.pt !== 'talk') return
-  sess?.talkEnd(); sess?.quiet(false); lg('send', `реплика ушла · говорил ${((Date.now() - micT0) / 1000).toFixed(1).replace('.', ',')} с${vn.value ? ' · голосовым, без расшифровки' : ''}`)
-  if (vn.value) {
-    const pcm = vnPcm || [], lv = vnLv || []; vnPcm = vnLv = null; vnT0 = 0
-    c.pt = 'wait'; waveRun(false); level.value = 0; micOffSnd()
-    if (!pcm.length) return
-    const { blob, sec: s } = wavOf(pcm), url = URL.createObjectURL(blob); urls.push(url)
-    lines.value.push({ role: 'me', t: '', closed: true, vn: { url, sec: s, peaks: bars(lv), model: liveName(used.value || 'Gemini Live') } })          // под голосовым — какая модель услышала (Gemini 3.8 Live); atEnd.value = true; nextTick(() => toEnd(false))
-    reportRun(); return
-  }
+  sess?.talkEnd(); sess?.quiet(false); lg('send', `реплика ушла · говорил ${((Date.now() - micT0) / 1000).toFixed(1).replace('.', ',')} с`)
   c.pt = 'wait'; waveRun(false); level.value = 0; micOffSnd()
   const tok = trTok
   if (tr) { tr.hold(true); tr.flush(); c.trs = 'closing' }
@@ -265,9 +249,9 @@ function voiceSend() {
 /** В журнал заходов (Review → «Журнал»): что ученик сказал в разговоре — упражнение без оценки считается пройденным, когда он что-то сказал */
 function reportRun() {
   if (props.part !== 'body') return
-  const me = lines.value.filter((l) => l.role === 'me' && !l.vn).map((l) => l.t).filter((t) => t && t !== '…').join(' · '), vns = lines.value.filter((l) => l.vn).length
+  const me = lines.value.filter((l) => l.role === 'me').map((l) => l.t).filter((t) => t && t !== '…').join(' · ')
   const sc = t0.value ? Math.max(1, Math.round((Date.now() - t0.value) / 1000)) : 0          // главное в журнале — время: разговор без реплик тоже записываем
-  const t = me || (vns ? `голосовые реплики: ${vns}` : sc ? `разговор с Gemini · ${fmtS(sc)}` : ''); if (t) p?.report?.(t)
+  const t = me || (sc ? `разговор с Gemini · ${fmtS(sc)}` : ''); if (t) p?.report?.(t)
 }
 function trDone(tok) {
   if (tok !== trTok) return
@@ -282,7 +266,7 @@ function aiGuard() {
   const l = lines.value.at(-1); if (!l || l.role !== 'ai' || aiWarned === l) return
   if (CYR.test(l.t) || (l.t.match(L.value.alien) || []).length >= 2) { aiWarned = l; lg('app', `Gemini ответила не ${L.value.how}` + (cfg.value.guard ? ' — отправили просьбу' : '')); l.warn = `Gemini ответила не ${L.value.how}` + (cfg.value.guard ? ` — попросили ${L.value.how}` : ''); if (cfg.value.guard) sess?.send(cfg.value.guard) }          // просьба вернуться к языку — из JSON экрана (guard)
 }
-const outLevel = () => sess?.outLevel?.() ?? 0          // громкость голоса Gemini — для персонажа (step.avatar)
+const outLevel = () => sess?.outLevel?.() ?? 0          // громкость голоса Gemini — для персонажа (рация)
 
 // «Оценивать речь» во время разговора (20.11.2026): копится только свой голос (пока Gemini молчит); набралось ещё 20 с речи —
 // в фоне оценка (Flash Lite, вся своя речь с начала, до последних 3 минут) — уровень уточняется; занято — следующая ждёт.
@@ -387,7 +371,7 @@ watchEffect(() => {
   const n = [], s = st.value, liveNm = liveName(used.value || pickName.value || 'Live').replace(/^Gemini /, '')
   n.push({ k: 'live', name: 'Live · ' + liveNm, st: s === 'connecting' ? 'busy' : s === 'live' ? (c.pt === 'wait' ? 'busy' : 'on') : 'off',
     txt: s === 'connecting' ? 'подключаюсь' : s === 'live' ? (c.pt === 'talk' ? 'слышит вас' : c.pt === 'wait' ? 'отвечает' : 'соединение открыто') : s === 'ended' ? 'соединение закрыто' : 'не подключена' })
-  if (ptt.value && !vn.value) {
+  if (ptt.value) {
     const t = c.trs
     n.push({ k: 'tr', name: c.stt || 'Transcribe Live', st: t === 'connecting' || t === 'closing' ? 'busy' : t === 'open' ? 'on' : t === 'error' ? 'err' : 'off',
       txt: t === 'connecting' ? 'подключаюсь' : t === 'open' ? 'пишет текст' : t === 'closing' ? 'дописывает' : t === 'closed' ? 'закрыта до микрофона' : t === 'error' ? 'оборвалась' : 'ждёт микрофон' })
@@ -401,7 +385,7 @@ watchEffect(() => {
 })
 // подвал рации: строка ввода — пока идёт разговор; растёт по тексту, Enter — отправить, Shift+Enter — новая строка
 
-// Новый вид разговора (6.12.2026, как голосовой режим Claude) — у вариантов без рации (talk, en_talk, es_talk, talkava):
+// Новый вид разговора (6.12.2026, как голосовой режим Claude) — у вариантов без рации (talk, en_talk, es_talk):
 // управление внизу одной панелью, эквалайзер голоса, все настройки — в попапе (шестерёнка). Рация живёт по-старому: шапка и подвал.
 const newUi = computed(() => !ptt.value)
 const pop = ref(false), dockEl = ref(null), dockAnchor = ref(null), dockHost = ref(null)
@@ -468,7 +452,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
     <ExText v-if="p.edit" v-model="step.text" tag="p" class="tk" ph="Собеседование на Карту поляка: консул задаёт вопросы — отвечайте по-польски" multi>{{ step.text || 'Собеседование на Карту поляка: консул задаёт вопросы — отвечайте по-польски' }}</ExText>
     <!-- 24.11.2026: вверху — одна маленькая строка, всегда одинаковая: текст экрана (вопрос или задание; ★ — обязательный).
          Голос, PL и «Оценивать речь» — в подвале -->
-    <p v-if="!p.edit" class="tq" :title="qText"><b v-if="step.star" class="tqs">★</b>{{ qText }}</p>
+    <p v-if="!p.edit" class="tq" :title="qText">{{ qText }}</p>
 
     <template v-if="p.edit">
       <label class="tl">Роль Gemini <small>видит только ИИ · пусто — консул на Карту поляка</small></label>
@@ -481,9 +465,8 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
     </template>
 
     <div v-else class="tv" :class="[st, { nu: newUi, mn: !!p?.mini }]" @pointerdown.stop>
-      <div v-if="newUi && step.avatar" class="thd" :class="{ live: st === 'live' || st === 'connecting' }"><TalkAvatar :state="st" :out="outLevel" :inp="muted ? 0 : level" :idle="!!p?.mini || (!!p?.idle && st !== 'live' && st !== 'connecting')" /></div>
       <div v-if="!newUi" class="thd" :class="{ live: st === 'live' || st === 'connecting' }">          <!-- 1.12.2026: персонаж и микрофон — одна шапка, чат листается под ней -->
-        <TalkAvatar v-if="step.avatar" :state="st" :out="outLevel" :inp="muted ? 0 : level" :idle="!!p?.mini || (!!p?.idle && st !== 'live' && st !== 'connecting')" />
+        <TalkAvatar :state="st" :out="outLevel" :inp="muted ? 0 : level" :idle="!!p?.mini || (!!p?.idle && st !== 'live' && st !== 'connecting')" />
         <div class="tc">
           <button v-if="st !== 'live' && st !== 'connecting'" type="button" class="go" :disabled="!hasKeys" @click="start"><img v-if="icon" :src="icon" alt="" />{{ st === 'ended' ? 'Поговорить ещё раз' : 'Начать разговор' }}</button>
           <div v-else-if="ptt" class="pt" :class="C?.pt">          <!-- рация: большой микрофон под персонажем (вернули 24.11.2026 — внизу неудобно). Нажал — говоришь, нажал ещё раз — Gemini отвечает -->
@@ -493,7 +476,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
             </button>
             <span class="pi">{{ st === 'live' ? sec : '' }}</span>
-            <p class="pc"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : C?.pt === 'talk' ? (vn ? '● Запись ' + C.dur : 'Говорите') : C?.pt === 'wait' ? 'Gemini отвечает' : 'Нажмите и говорите' }}</b>
+            <p class="pc"><b>{{ st === 'connecting' ? 'Подключаюсь к Gemini…' : C?.pt === 'talk' ? 'Говорите' : C?.pt === 'wait' ? 'Gemini отвечает' : 'Нажмите и говорите' }}</b>
               <small>{{ st === 'connecting' ? '' : C?.pt === 'talk' ? 'нажмите ещё раз — реплика уйдёт в Gemini' : C?.pt === 'wait' ? 'нажмите — перебить и сказать своё' : 'нажмите ещё раз — Gemini ответит' }}<template v-if="note"> · {{ note }}</template></small>
               <small v-if="C?.err" class="fme">{{ C.err }}</small></p>
           </div>
@@ -510,7 +493,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
       <div v-if="newUi && pinLine" class="pin" :style="pinPos" @pointerdown.stop><div class="pinc" :class="{ big: pinBig }"><img :src="pinLine.img" alt="Фото, отправленное Gemini" @click="pinBig = !pinBig" /><button type="button" class="pinx" aria-label="Открепить фото — вернуть в чат" title="Открепить — фото вернётся в чат" @click="pinOff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button></div></div>
       <div v-if="lines.length" class="txw">
         <div ref="box" class="tx" :class="{ sc: scrolling }" @scroll.passive="onScroll">
-          <template v-for="(l, i) in lines" :key="i"><VoiceNote v-if="l.vn" class="vnb" :url="l.vn.url" :peaks="l.vn.peaks" :sec="l.vn.sec" status="live" :model="l.vn.model" via="голосом прямо в Live · без расшифровки" /><div v-else-if="!l.pin" class="b" :class="[l.role, { dr: l.draft, pic: l.img, bigpic: l.img && newUi, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><button v-if="l.img && newUi" type="button" class="rpin" aria-label="Прикрепить фото над чатом" title="Прикрепить над чатом" @click="pinPut(l)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
+          <template v-for="(l, i) in lines" :key="i"><div v-if="!l.pin" class="b" :class="[l.role, { dr: l.draft, pic: l.img, bigpic: l.img && newUi, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><button v-if="l.img && newUi" type="button" class="rpin" aria-label="Прикрепить фото над чатом" title="Прикрепить над чатом" @click="pinPut(l)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
@@ -589,10 +572,9 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
         <span ref="infoEl" class="evw"><label class="ev" :class="{ off: anyBusy }"><input type="checkbox" class="sw" :checked="evalOn" :disabled="anyBusy" @change="setEval($event.target.checked)" />📊 Оценивать речь</label>
           <button type="button" class="evi" :class="{ on: info }" aria-label="Как это работает" title="Как это работает" @click="info = !info">i</button>
           <span v-if="info" class="evp" role="dialog">
-            <b>Здесь работают {{ ptt && !vn ? 'три' : 'две' }} нейросети</b>
+            <b>Здесь работают {{ ptt ? 'три' : 'две' }} нейросети</b>
             <span class="evr"><i>🗣</i><span><b>Собеседник — Gemini Live</b> · {{ pickName }}<br />Слышит ваш голос сырым звуком (с произношением) и отвечает голосом.{{ ptt ? '' : ' Текст вашей речи в чате пишет тоже она.' }}</span></span>
-            <span v-if="vn" class="evr"><i>🎧</i><span><b>Ваши реплики — голосовыми, как в Telegram</b><br />Без распознавания: ▶ — переслушать, что сказали. Это тот же звук, что услышала Gemini.</span></span>
-            <span v-if="ptt && !vn" class="evr"><i>✍️</i><span><b>Текст вашей речи — Gemini Transcribe Live</b><br />Только показывает внизу и в чате, что услышано. Собеседнику не передаётся — он слушает сам звук.</span></span>
+            <span v-if="ptt" class="evr"><i>✍️</i><span><b>Текст вашей речи — Gemini Transcribe Live</b><br />Только показывает внизу и в чате, что услышано. Собеседнику не передаётся — он слушает сам звук.</span></span>
             <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />Каждые {{ STEP }} с вашей речи переслушивает запись (последние 3 мин) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Реплики собеседника — только контекст. Меньше 20 с речи — не оценивает; чем короче запись, тем ниже уверенность.</span></span>
             <small>Как оценивать — промпт evalPrompt в JSON экрана («{ }»)</small>
           </span></span>

@@ -22,29 +22,31 @@ describe('настройки упражнения курса («{ }» на пл�
     setPresets({ talkptt: { voice: 'Puck', guard: '', lock: 'EN', lang: 'en-US' } })
     expect(presetJson('talkptt')).toMatchObject({ voice: 'Puck' })
     for (const k of ['lang', 'lock', 'guard']) expect(presetJson('talkptt')).not.toHaveProperty(k)          // 24.11.2026: язык зашит в тип
-    expect(talkCfg({ ptt: true, avatar: true })).toMatchObject({ lang: 'pl-PL', guard: 'Odpowiadaj wyłącznie po polsku.' })
+    expect(talkCfg({ ptt: true })).toMatchObject({ lang: 'pl-PL', guard: 'Odpowiadaj wyłącznie po polsku.' })
     const j = { ...presetJson('kpblurtext5'), ballTool: 'Моя функция', pass: 60 }
     expect(presetFromJson('kpblurtext5', JSON.stringify(j)).fields).toEqual({ ballTool: 'Моя функция' })
     expect(presetFromJson('talk', JSON.stringify({ lock: '', lang: 'en-US', voice: 'Puck' })).fields).toEqual({ voice: 'Puck' })
     expect(presetKeys('kpblurtext5')).toEqual(expect.arrayContaining(['ballPrompt', 'ballTool']))
   })
-  it('«рация» в Karta Polaka (pl) и её копия в «Как в Busuu» (en) — общие настройки курса у каждой свои', () => {
-    setPresets({ talkptt: { voice: 'KP' }, talkptt2: { voice: 'BUSUU' } })
-    expect(talkCfg({ ptt: true, avatar: true }).voice).toBe('KP')
-    expect(talkCfg({ ptt: true, avatar: true, busuu: true }).voice).toBe('BUSUU')
+  it('рация pl и en — общие настройки курса у каждой свои (talkptt, en_talkptt); старый talkptt2 читается как en_talkptt', () => {
+    setPresets({ talkptt: { voice: 'KP' }, en_talkptt: { voice: 'EN' } })
+    expect(talkCfg({ ptt: true }).voice).toBe('KP')
+    expect(talkCfg({ ptt: true, lang: 'en-US' }).voice).toBe('EN')
     setPresets({ talkptt: { voice: 'KP' } })
-    expect(talkCfg({ ptt: true, avatar: true, busuu: true })).toMatchObject({ voice: 'Kore', lang: 'en-US', guard: 'Please reply only in English.' })          // у копии своих настроек нет — умолчания кода; язык — английский (тип en-talkptt2)
-    expect(presetJson('talkptt2')).not.toMatchObject({ voice: 'KP' })
+    expect(talkCfg({ ptt: true, lang: 'en-US' })).toMatchObject({ voice: 'Kore', lang: 'en-US', guard: 'Please reply only in English.' })          // у en_talkptt своих настроек нет — умолчания кода
+    expect(presetJson('en_talkptt')).not.toMatchObject({ voice: 'KP' })
+    setPresets({ talkptt2: { voice: 'OLD' } })
+    expect(talkCfg({ ptt: true, lang: 'en-US' }).voice).toBe('OLD')
   })
   it('роль и первая реплика курса на чужом языке у польской рации не берутся — умолчания польские', () => {
     setPresets({ talkptt: { opener: "Hello! Let's talk about traveling in Spain. Have you ever been to Spain, or is it on your travel bucket list?" }, 'talkptt-1': { prompt: 'Jesteś życzliwą nauczycielką.' } })
-    expect(talkCfg({ ptt: true, avatar: true, pv: 1 })).toMatchObject({ opener: 'Dzień dobry. Proszę zacząć rozmowę.', prompt: 'Jesteś życzliwą nauczycielką.' })
+    expect(talkCfg({ ptt: true, pv: 1 })).toMatchObject({ opener: 'Dzień dobry. Proszę zacząć rozmowę.', prompt: 'Jesteś życzliwą nauczycielką.' })
     setPresets({ talkptt: { opener: 'Dzień dobry! Proszę zacząć.' } })
-    expect(talkCfg({ ptt: true, avatar: true }).opener).toBe('Dzień dobry! Proszę zacząć.')
+    expect(talkCfg({ ptt: true }).opener).toBe('Dzień dobry! Proszę zacząć.')
   })
   it('испанский — свой тип: es_talk, es_talkptt; язык из пресета не меняется', () => {
     setPresets({ es_talkptt: { voice: 'Puck' }, talkptt: { lang: 'es-ES' } })
-    expect(talkCfg({ ptt: true, avatar: true, lang: 'es-ES' })).toMatchObject({ lang: 'es-ES', voice: 'Puck', guard: 'Responde solo en español.' })
-    expect(talkCfg({ ptt: true, avatar: true }).lang).toBe('pl-PL')
+    expect(talkCfg({ ptt: true, lang: 'es-ES' })).toMatchObject({ lang: 'es-ES', voice: 'Puck', guard: 'Responde solo en español.' })
+    expect(talkCfg({ ptt: true }).lang).toBe('pl-PL')
   })
 })

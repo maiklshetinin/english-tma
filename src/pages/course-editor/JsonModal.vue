@@ -26,7 +26,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'apply', 'close'])
 // Тип упражнения (24.11.2026): отдельного поля «тип» в JSON нет — приложение узнаёт шаблон по kind и флагам (utils/lesson.ts → tplOf).
 // Показываем ID, название и эти поля — чтобы было видно, что это за упражнение и что в JSON его задаёт
-const TPL_KEYS = ['kind', 'ptt', 'avatar', 'busuu', 'vn', 'exam', 'dic', 'engine', 'bs', 'lang']
+const TPL_KEYS = ['kind', 'ptt', 'dic', 'engine', 'bs', 'lang']
 const tplInfo = computed(() => {
   const t = props.tpl && TEMPLATES.find((x) => x.id === props.tpl); if (!t) return null
   let s = {}; try { s = t.make() || {} } catch { /* */ }

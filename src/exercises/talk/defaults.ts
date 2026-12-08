@@ -1,5 +1,5 @@
 // «Разговор с Gemini» (kind: 'talk'): всё, что уходит в Live-модель, и умолчания (20.11.2026).
-// Язык — из JSON экрана (lang): pl-PL (умолчание), en-US или en-GB (21.11.2026). От языка зависят умолчания роли, «замка» и первой
+// Два типа — talk (разговор) и talkptt (рация с персонажем); язык — в самом типе: pl-talk / en-talk / es-talk, pl-talkptt / en-talkptt / es-talkptt (lang: pl-PL | en-US | es-ES; 9.12.2026). От языка зависят умолчания роли, «замка» и первой
 // реплики, подпись-замок на экране (PL / EN) и то, на каком языке просим Gemini ответить, если она съехала на другой.
 // talkCfg(step) — действующие настройки (свои поля экрана поверх умолчаний): их показывает JSON экрана (кнопка «{ }»), по ним идёт разговор.
 // talkFields(raw) — из JSON оставить только отличия от умолчаний (их и храним в экране и на сервере).
@@ -45,20 +45,11 @@ export const ES_OPENER = '¡Hola! Empieza la conversación, por favor.'
 export const LANGS = {
   'pl-PL': { code: 'PL', ru: 'польский', how: 'по-польски', guard: 'Odpowiadaj wyłącznie po polsku.', image: 'Właśnie wysłałem zdjęcie. Obejrzyj je i zareaguj zgodnie ze swoją rolą.', prompt: '', lock: '', opener: '', alien: /\b(the|and|you|your|what|is|are|this|that|with)\b/gi },
   'en-US': { code: 'EN', ru: 'английский', how: 'по-английски', guard: 'Please reply only in English.', image: 'I just sent a picture. Take a look at it and react in your role.', prompt: EN_PROMPT, lock: EN_LOCK, opener: EN_OPENER, alien: /[ąćęłńśźż]|\b(jest|nie|się|tak|czy|dzień|proszę|dobrze)\b/gi },
-  'en-GB': { code: 'EN', ru: 'английский (британский)', how: 'по-английски', guard: 'Please reply only in English.', image: 'I just sent a picture. Take a look at it and react in your role.', prompt: EN_PROMPT, lock: EN_LOCK, opener: EN_OPENER, alien: /[ąćęłńśźż]|\b(jest|nie|się|tak|czy|dzień|proszę|dobrze)\b/gi },
   'es-ES': { code: 'ES', ru: 'испанский', how: 'по-испански', guard: 'Responde solo en español.', image: 'Acabo de enviar una imagen. Mírala y reacciona según tu papel.', prompt: ES_PROMPT, lock: ES_LOCK, opener: ES_OPENER, alien: /[ąćęłńśźż]|\b(the|and|you|your|what|are|this|that|with|jest|nie|się|tak)\b/gi },
 }
 export type Lang = keyof typeof LANGS
 export const langOf = (v: unknown): Lang => (typeof v === 'string' && v in LANGS ? v as Lang : LANG)
 /** умолчания текста для языка (польские — ниже, у них свои константы) */
-// «Собеседование · рация» (24.11.2026): консул спрашивает ОДИН вопрос из домашки и сверяет с эталоном — у экрана только вопрос (text),
-// эталон (ideal) и звезда (star); роль — общий шаблон с метками {question}, {reference}, {star} (правится на плитке курса для всех экранов)
-export const EXAM_PROMPT = 'Jesteś konsulem RP. Prowadzisz rozmowę kwalifikacyjną na Kartę Polaka. Mówisz tylko po polsku, spokojnie i życzliwie. ' +
-  'W tej rozmowie omawiasz tylko jedno pytanie: «{question}». Na początku zadaj to pytanie (możesz je lekko przeformułować) i czekaj na odpowiedź. ' +
-  'Porównuj odpowiedź z wzorcową odpowiedzią poniżej: jeśli brakuje czegoś ważnego — dopytaj (najwyżej 2–3 pytania pomocnicze) albo krótko podpowiedz. ' +
-  'Jeśli rozmówca robi błąd językowy — delikatnie popraw jednym zdaniem. {star}' +
-  'Na koniec krótko oceń odpowiedź: co było dobrze, czego zabrakło — i powiedz, że można przejść do następnego pytania.\n\nWzorcowa odpowiedź:\n{reference}'
-export const EXAM_STAR = 'To pytanie jest bardzo ważne — uczeń musi znać odpowiedź. '
 const defsOf = (l: Lang) => (l === 'pl-PL' ? { prompt: DEF_PROMPT, lock: LOCK, opener: OPENER } : { prompt: LANGS[l].prompt, lock: LANGS[l].lock, opener: LANGS[l].opener })
 
 /** «Оценивать речь» (после разговора — запись ученика в Flash Lite): промпт, {lang} — язык словами */
@@ -86,8 +77,8 @@ const okSilence = (v: unknown): v is number => typeof v === 'number' && Number.i
 const okTemp = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 2
 
 /** Действующие настройки экрана: свои поля поверх умолчаний */
-/** шаблон экрана — по нему настройки курса (presets): рация, с персонажем, обычный */
-export const talkTpl = (s: any) => (s?.lang === 'es-ES' ? (s.ptt ? 'es_talkptt' : 'es_talk') : s?.exam ? 'talkexam' : s?.ptt ? (s.vn ? 'talkvn' : s.busuu ? 'talkptt2' : 'talkptt') : s?.busuu ? 'en_talk' : s?.avatar ? 'talkava' : 'talk')
+/** шаблон экрана — по нему настройки курса (presets): talk / en_talk / es_talk и talkptt / en_talkptt / es_talkptt (рация с персонажем) */
+export const talkTpl = (s: any) => ({ 'pl-PL': '', 'en-US': 'en_', 'es-ES': 'es_' })[hardLang(s)] + (s?.ptt ? 'talkptt' : 'talk')
 /** Действующие настройки: умолчания кода ← настройки упражнения в курсе (src/exercises/presets.ts) ← свои поля экрана */
 export function talkCfg(s: any): TalkCfg {
   const own: any = {}
@@ -96,18 +87,18 @@ export function talkCfg(s: any): TalkCfg {
   // роль и первая реплика из настроек курса на чужом языке (остались с тех пор, как язык меняли: «Let's talk about Spain» у польской рации) — не берём
   const alien = LANGS[hardLang(s)].alien
   for (const k of ['prompt', 'opener']) if (typeof pre[k] === 'string' && (pre[k].match(alien) ?? []).length >= 2) delete pre[k]
-  return talkCode({ ...pre, ...own })          // pv — пресет типа (talkexam-2), 24.11.2026
+  return talkCode({ ...pre, ...own })          // pv — пресет типа (talkptt-2), 24.11.2026
 }
 /** текстовые поля: свои — как есть, даже пустые (стёрли в JSON — пусто, умолчание не подставляем; 21.11.2026) */
 export const TALK_TEXTS = ['prompt', 'lock', 'opener', 'guard', 'evalPrompt', 'evalAsk'] as const
 const ownT = (s: any, k: string) => (typeof s?.[k] === 'string' ? (s[k] as string) : undefined)
-/** язык — зашит в тип (24.11.2026): es_talk / es_talkptt — испанский, рация Busuu и en_talk — английский (флаг busuu), всё остальное (Карта поляка) — польский */
-export const hardLang = (s: any): Lang => (s?.lang === 'es-ES' ? 'es-ES' : s?.busuu ? 'en-US' : 'pl-PL')
+/** язык — зашит в тип: pl- (умолчание) / en- / es- */
+export const hardLang = (s: any): Lang => (s?.lang === 'en-GB' || (!s?.lang && s?.busuu === true) ? 'en-US' : langOf(s?.lang))          // старые экраны: en-GB и флаг busuu — теперь en-US
 function talkCode(s: any): TalkCfg {
   const lang = hardLang(s), d = defsOf(lang)
   return {
     lang,
-    prompt: ownT(s, 'prompt')?.trim() ?? (s?.exam || (txt(s?.ideal) && !(s?.busuu && !s?.ptt)) ? EXAM_PROMPT : d.prompt),          // 24.11.2026: есть эталон у экрана — роль консула с вопросом и эталоном (как у собеседования), во всех разговорах
+    prompt: ownT(s, 'prompt')?.trim() ?? d.prompt,
     lock: d.lock,          // замок языка — всегда из кода по языку типа
     opener: ownT(s, 'opener') ?? d.opener,
     voice: txt(s?.voice).trim() || DEF.voice,
@@ -129,12 +120,12 @@ function talkCode(s: any): TalkCfg {
 export function talkFields(raw: any): Partial<TalkCfg> {
   const o: any = {}
   if (!raw || typeof raw !== 'object') return o
-  const form = { ptt: raw.ptt, avatar: raw.avatar, busuu: raw.busuu, vn: raw.vn, exam: raw.exam }
+  const form = { ptt: raw.ptt }
   const x: any = talkCode(raw)
   const d: any = talkCfg({ ...form, lang: x.lang })          // умолчания роли / замка / реплики — для языка из JSON
   for (const k of Object.keys(x)) {
     if (raw[k] === undefined || k === 'lock' || k === 'guard') continue
-    if (k === 'lang') { if (x.lang === 'es-ES') o.lang = 'es-ES'; continue }          // язык — флаг типа: только испанский (es_talk), остальное — из типа
+    if (k === 'lang') { if (x.lang !== LANG) o.lang = x.lang; continue }          // язык — поле экрана (ставит префикс типа): польский — умолчание, не храним
     if (k === 'temperature' && raw.temperature === null && d.temperature === null) continue
     const base = d[k]
     if (!sameV(x[k], base)) o[k] = x[k]
@@ -169,14 +160,8 @@ export const notesRemove = (raw: unknown, i: number): string => notesJoin(notesL
 
 /** Роль целиком для Live-модели: замок языка + роль */
 export const talkSystem = (c: Pick<TalkCfg, 'lock' | 'prompt'>) => [c.lock.trim(), c.prompt.trim()].filter(Boolean).join(' ')
-/** эталон без разметки оформления (**жирный**, ==термин==, _курсив_, «• ») — так его видит модель (как kpPlain в utils/ai.js) */
-const plainRef = (t: unknown) => String(t ?? '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/==(.+?)==/g, '$1').replace(/(^|[^\p{L}\d])_(.+?)_(?![\p{L}\d])/gu, '$1$2').replace(/^• /gm, '- ').trim()
-/** Роль, которая уходит в Live-модель: замок + роль, метки {question}, {reference}, {star} — из экрана (собеседование; у остальных их нет) */
-export const talkRole = (c: Pick<TalkCfg, 'lock' | 'prompt'>, s?: { text?: string; ideal?: string; star?: boolean } | null) =>
-  talkSystem(c).replace(/\{(question|reference|star)\}/g, (_m, k) => (k === 'question' ? String(s?.text ?? '').trim() || '‹вопрос›' : k === 'reference' ? plainRef(s?.ideal) || '‹эталон›' : s?.star ? EXAM_STAR : ''))
-
 // «Проверка реплик» (4.12.2026, тест; grade.ts): реплика ученика зеленеет (верно) или краснеет с правильным вариантом под ней — по ответу Gemini, без промпта и функций;
-// пока Gemini не ответила — кружок «проверяется». Только у «Разговора» без рации: talk (pl-talk), en_talk (en-talk) и es_talk (es-talk, 6.12.2026)
+// пока Gemini не ответила — кружок «проверяется». Только у «Разговора» без рации: talk (pl-talk), en_talk (en-talk) и es_talk (es-talk)
 export const GRADE_TPLS = ['talk', 'en_talk', 'es_talk']
 export const gradeOn = (s: any) => GRADE_TPLS.includes(talkTpl(s))
 
