@@ -16,15 +16,14 @@
 // Файл в поле image / audio / video: https-ссылка (фото и озвучка карточек), ключ файла курса в S3 (t/…/c/…)
 // или «idb:<id>» — файл пока только в этом браузере (без сервера или до загрузки), на сервер такой не уходит.
 
-import { talkCfg, type EndSens } from '../exercises/talk/defaults'
 import { kpFields, kpShown } from '../exercises/kp/defaults'
 import { mfClean, mfFields, mfTpl, MF_OPTS } from '../exercises/mf/data'
 import { MF_TPL } from '../exercises/mf/tpl'
-import { defOf } from '../exercises/defs'          // перенесённые упражнения: их тип описан в своей папке, а не тут — exercises/README.md
+import { defOf, DEFS } from '../exercises/defs'          // перенесённые упражнения: их тип описан в своей папке, а не тут — exercises/README.md
 import { shuffle, fish } from '../exercises/_core/util'
 import { OPT } from '../exercises/choice/model'
 
-export type StepKind = 'intro' | 'choice' | 'pairs' | 'order' | 'tip' | 'speak' | 'gap' | 'answer' | 'sort' | 'odd' | 'kp' | 'talk' | 'mf'
+export type StepKind = string          // перенесённые типы — из exercises/defs.ts (добавить / убрать тип можно, не трогая этот файл); тут описаны только ещё не перенесённые kp и mf
 export interface Opt { w: string; t?: string; image?: string; audio?: string; k?: string }
 export interface SortItem { w: string; c: number; k?: string; a?: string; ex?: boolean }          // «Заполни таблицу» (tw): a — что вписать (bag → bags, варианты через /), ex — образец (зачёркнут в банке, вписан в таблицу)
 export interface Pair { a: string; b: string }
@@ -45,10 +44,7 @@ export interface Step {
   head?: string                                                      // своё задание вверху экрана вместо стандартного (конструктор упражнений)
   tn?: string; td?: string                                           // своё упражнение из конструктора: название и описание плитки (вместо шаблона)
   bk?: string; bn?: number; bs?: 'page'                                           // из какого задания учебника (BOOK) — группа «Тест · упражнения Насти»; bn — свой номер задания, как в книге
-  lang?: 'pl-PL' | 'en-US' | 'es-ES'; voice?: string                // «Разговор»: язык (его ставит префикс типа pl- / en- / es-; нет — польский) и голос Live-модели (нет — Kore)
   pv?: number          // пресет типа (24.11.2026): настройки «talkptt-2» из курса поверх базовых — src/exercises/presets.ts
-  ptt?: boolean                                                       // «Рация с персонажем» (talkptt): над разговором — персонаж, рот по голосу Gemini; нажал — говоришь, нажал — Gemini отвечает
-  lock?: string; opener?: string; silenceMs?: number; endSens?: EndSens; temperature?: number; noiseSuppression?: boolean   // «Разговор с Gemini»: замок языка, первая реплика, пауза до «договорил», чувствительность конца речи, температура, шумодав (нет — умолчания, exercises/talk/defaults.ts)
   mode?: string; no?: string; who?: string; post?: string; two?: boolean; inl?: boolean; copy?: boolean; below?: boolean; hints?: string[]          // «Красный Мерфи» (25.11.2026) — exercises/mf/data.ts
   banks?: { t: string; w: string[]; x: string[] }[]
   cols?: { t: string }[]; items?: SortItem[]; mix?: boolean; hint?: boolean; tw?: boolean; rows?: number | any[]; cs?: boolean; noEx?: boolean   // tw — «Заполни таблицу» (Настя, 18.11.2026): rows — строк, cs — с учётом регистра, noEx — без образцов; «Распредели по колонкам» / «Найди лишнее»: mix: false — не перемешивать, hint: false — без подсказки
@@ -74,21 +70,11 @@ export const MINI_W = 100, MINI_H = Math.round(MINI_W * SCR_MIN_H / PHONE_W)
 // оформление перенесённого типа — из его папки (exercises/<тип>/def.ts)
 const kindUi = (kind: string) => { const d = defOf(kind)!; return { t: d.title, d: d.ui.d, c: d.ui.c, dk: d.ui.dk, ic: d.ui.ic, head: d.head } }
 export const KINDS: Record<StepKind, { t: string; d: string; c: string; dk: string; ic: string; head: string }> = {
-  intro: kindUi('intro'),
-  choice: kindUi('choice'),
-  pairs: kindUi('pairs'),
-  order: kindUi('order'),
-  tip: kindUi('tip'),
-  speak: kindUi('speak'),
-  gap: kindUi('gap'),
-  answer: kindUi('answer'),
-  sort: kindUi('sort'),
+  ...Object.fromEntries(DEFS.map((d) => [d.kind, kindUi(d.kind)])),          // все перенесённые типы
   kp: { t: 'Ответ по смыслу', d: 'Ответ своими словами — ИИ сверяет с эталоном по смыслу', c: '#b07a33', dk: '#8a5a22', head: 'Ответьте устно на вопрос',
     ic: '<path d="M4 5h12v9H8l-4 3.5z"/><path d="M18.5 3.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/><path d="M7.5 9h5M7.5 11.5h3"/>' },
-  talk: kindUi('talk'),
   mf: { t: 'Красный Мерфи', d: 'Объяснение A, B, C, D и упражнения как в English Grammar in Use', c: '#c8232c', dk: '#9e1820', head: 'Write the answers.',
     ic: '<path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>' },
-  odd: kindUi('odd'),
 }
 /** Цвета плиток книжных экранов: ключ → фон / текст (как у Насти: персик, мята, лимон, роза, небо) */
 // Цвет плитки — шестизначный код фона #rrggbb (19.11.2026; раньше — буквы o, g, y, p, b: старые экраны переводятся в коды сами).
@@ -110,7 +96,7 @@ export function tileOf(k: string | undefined, i: number): { bg: string; fg: stri
 export const KIND_LIST = Object.keys(KINDS) as StepKind[]
 
 /** Примерное время экрана по типу, в минутах (как «11 MIN» у урока в Busuu); репетитор может поставить своё */
-export const KIND_MIN: Record<StepKind, number> = { intro: defOf('intro')!.min, choice: defOf('choice')!.min, pairs: defOf('pairs')!.min, order: defOf('order')!.min, tip: defOf('tip')!.min, speak: defOf('speak')!.min, gap: defOf('gap')!.min, answer: defOf('answer')!.min, sort: defOf('sort')!.min, odd: defOf('odd')!.min, kp: 2, talk: defOf('talk')!.min, mf: 3 }
+export const KIND_MIN: Record<StepKind, number> = { ...Object.fromEntries(DEFS.map((d) => [d.kind, d.min])), kp: 2, mf: 3 }
 export const MIN_CHOICES = [0.5, 1, 1.5, 2, 3, 5, 10]
 /** У ответа есть «верно / неверно» — такие экраны идут в ошибки урока и в чекпоинты (CourseViewer, CourseSandbox). Говорит сам тип (play.graded); «Ответ по смыслу» (kp) пока по-старому */
 export const isGraded = (kind: unknown): boolean => kind === 'kp' || !!defOf(kind)?.play?.graded
@@ -153,8 +139,10 @@ export function fishLesson(): Step[] {
 
 /** Шаблоны в меню редактора: тип экрана + готовая «рыба» (у одного типа может быть несколько видов) */
 // плитки меню перенесённого типа — из его папки; на месте плитки (порядок меню = порядок здесь)
-const tplsOf = (kind: string, book?: boolean) => (defOf(kind)?.templates ?? []).filter((t) => book === undefined || !!t.book === book).map((t) => ({ id: t.id, kind: kind as StepKind, t: t.t, d: t.d, make: (): Step => ({ id: stepId(), kind: kind as StepKind, ...t.make() } as Step) }))
-export const TEMPLATES: { id: string; kind: StepKind; t: string; d: string; make: () => Step }[] = [
+const tplsOf = (kind: string, book?: boolean) => (defOf(kind)?.templates ?? []).filter((t) => book === undefined || !!t.book === book).map((t) => ({ id: t.id, kind: kind as StepKind, t: t.t, d: t.d, ...(t.tab ? { tab: t.tab } : {}), ...(t.group ? { group: t.group } : {}), make: (): Step => ({ id: stepId(), kind: kind as StepKind, ...t.make() } as Step) }))
+/** типы, чьи плитки стоят в TEMPLATES по порядку меню (см. ниже); плитки остальных перенесённых типов — в конце, сами */
+const LISTED = new Set(['intro', 'choice', 'pairs', 'speak', 'order', 'tip', 'gap', 'answer', 'odd', 'sort'])
+export const TEMPLATES: { id: string; kind: StepKind; t: string; d: string; tab?: string; group?: { t: string; d: string }; make: () => Step }[] = [
   ...tplsOf('intro'),
   ...tplsOf('choice'),
   ...tplsOf('pairs'),
@@ -164,15 +152,15 @@ export const TEMPLATES: { id: string; kind: StepKind; t: string; d: string; make
   ...tplsOf('gap', false),
   ...tplsOf('answer', false),
   // Karta Polaka (19.11.2026): своя вкладка меню; ответ проверяет Gemini по эталону
-  { id: 'kpblurtext5', kind: 'kp', t: 'Ответ по смыслу', d: 'Эталон под размытием — слова открываются по мере речи (Live + Transcribe Live)', make: () => fishStep('kp') },
-  // «Разговор» и «Рация с персонажем» (9.12.2026): по два типа на язык — шесть плиток из exercises/talk/def.ts
-  ...tplsOf('talk'),
+  { id: 'kpblurtext5', kind: 'kp', t: 'Ответ по смыслу', tab: 'kp', group: { t: 'Ответ по смыслу', d: 'эталон под размытием — слова открываются по мере речи' }, d: 'Эталон под размытием — слова открываются по мере речи (Live + Transcribe Live)', make: () => fishStep('kp') },
   // ---- Тест · упражнения Насти по учебнику (18.11.2026): отдельная группа меню, плашка — как задание в учебнике (BOOK) ----
   ...tplsOf('gap', true),
   ...tplsOf('answer', true),
   ...tplsOf('odd'),
   // «Заполни таблицу» — как нарисовала Настя (18.11.2026): банк слов сверху (образцы зачёркнуты), ученик вписывает форму в нужную колонку
   ...tplsOf('sort'),
+  // остальные перенесённые типы (talk…) — их плитки подключаются сами; порядок меню у них — в редакторе (вкладка, группа: tab / group в def.ts)
+  ...DEFS.filter((d) => !LISTED.has(d.kind)).flatMap((d) => tplsOf(d.kind)),
 ]
 // «Красный Мерфи» (25.11.2026): своя вкладка меню — объяснение и упражнения (exercises/mf)
 function mfMake(id: string): Step { const t = MF_TPL.find((x) => x.id === id)!; return { id: stepId(), kind: 'mf', ...JSON.parse(JSON.stringify(t.s)) } }
@@ -199,7 +187,7 @@ for (const id of BOOK_TPL) {
 export const SKILL_T: Record<string, string> = { L: 'Слух', R: 'Чтение', W: 'Письмо', S: 'Речь' }
 /** Цвета тегов — как плашки в меню упражнений (.chip.L … в CourseEditor / LessonRail) */
 export const SKILL_C: Record<string, string> = { L: '#1cb0f6', R: '#a560e8', W: '#ff9600', S: '#58cc02' }
-export const SKILLS: Record<string, string[]> = { ...defOf('choice')!.skills, ...defOf('pairs')!.skills, ...defOf('speak')!.skills, ...defOf('gap')!.skills, ...defOf('order')!.skills, ...defOf('answer')!.skills, ...defOf('sort')!.skills, ...defOf('odd')!.skills, ...defOf('talk')!.skills, kpblurtext5: ['S'] }
+export const SKILLS: Record<string, string[]> = { ...Object.assign({}, ...DEFS.map((d) => d.skills)), kpblurtext5: ['S'] }
 for (const id of BOOK_TPL) SKILLS['pg_' + id] = SKILLS[id]
 for (const id of MF_IDS) SKILLS[id] = id === 'mfinfo' || id === 'mf314' ? ['R'] : ['W']          // «Учебник 1:1» — те же навыки
 /** Какой это шаблон из меню «Exercise» (TEMPLATES) — по типу экрана и его настройкам: для миниатюры и тегов на ветке урока */
@@ -207,7 +195,7 @@ for (const id of MF_IDS) SKILLS[id] = id === 'mfinfo' || id === 'mf314' ? ['R'] 
 // pl- — польский (Ответ по смыслу, разговор, рация), en_… — английский, es_… — испанский. Остальные (choice, pairs…) — без языка, как были.
 // Внутри (экраны в курсах, пресеты в базе) — прежние ID без языка (kp, talkptt-1): старые курсы и JSON читаются как раньше.
 export type TplLang = 'pl' | 'en' | 'es' | ''
-const PL_TPL = new Set(['kpblurtext5', 'talk', 'talkptt'])
+const PL_TPL = new Set(['kpblurtext5', ...DEFS.flatMap((d) => d.templates.filter((x) => x.lang === 'pl').map((x) => x.id))])          // польские — по описанию типа (templates[].lang)
 export const tplLang = (id: string): TplLang => (id.startsWith('es_') ? 'es' : id.startsWith('en_') ? 'en' : PL_TPL.has(id) ? 'pl' : '')
 /** ID шаблона → ID с языком: kpblurtext5 → pl-kpblurtext5, es_talk → es-talk, en_talkptt → en-talkptt; без ИИ — как есть (choice) */
 export const typeId = (id: string) => (id.startsWith('es_') ? 'es-' + id.slice(3) : id.startsWith('en_') ? 'en-' + id.slice(3) : tplLang(id) ? tplLang(id) + '-' + id : id)
@@ -312,7 +300,7 @@ export function stepJson(s: Step): Omit<Step, 'id'> {
   // (своё экрана ← курс ← умолчание): видно, что можно поменять. «Применить» оставит у экрана только то, что отличается от курса
   // (kpFields / talkFields) — не трогали, значит экран и дальше берёт общее из курса
   if (s.kind === 'kp') return { ...rest, ...kpShown(s) } as any
-  if (s.kind === 'talk') return { ...rest, ...talkCfg(s) } as any
+  const ai = defOf(s.kind)?.ai; if (ai) return { ...rest, ...ai.cfg(s) } as any          // тип с ИИ: настройки из описания (def.ai)
   return rest
 }
 /** Правка экрана его JSON-ом (кнопка «{ }» → «Править», 19.11.2026): экран s получает поля из текста, id остаётся.

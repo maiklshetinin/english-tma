@@ -14,6 +14,7 @@ import { provideEdit } from '../../exercises/ctx'
 import { useDecksStore } from '../words/stores/decks'
 import { stepJson, applyStepJson, tplOf, tplTitle, tplDesc, SKILL_T, skillsOf, BOOK } from '../../utils/lesson'
 import { assemble } from '../../exercises/assemble'
+import { defOf } from '../../exercises/defs'
 import { requests } from '../../exercises/requests'
 import JsonModal from './JsonModal.vue'
 import { stepSchema } from '../../exercises/schema'          // «Что принимает» в окне JSON экрана (23.11.2026)          // правка JSON — большое окно «как в VS Code» (21.11.2026)
@@ -282,7 +283,7 @@ function jsonApply(s) {
   jsonStop(s); rk[s.id] = (rk[s.id] ?? 0) + 1; changed()          // экран пересобрать с новыми полями
 }
 // «Как собирается» (21.11.2026): что из этого JSON уйдёт в чат и в модели — у «Ответа по смыслу» и «Разговора»; при правке — по тексту в поле
-const hasHow = (s) => s.kind === 'kp' || s.kind === 'talk'
+const hasHow = (s) => s.kind === 'kp' || !!defOf(s.kind)?.ai          // «Как собирается» / «Запрос в API» — у типов с ИИ
 function howOf(s) {
   let raw = null
   if (jsonEdit[s.id] != null) { try { raw = JSON.parse(jsonEdit[s.id]) } catch { return { parts: [], warn: ['JSON пока не разбирается — проверьте кавычки и запятые'] } } }

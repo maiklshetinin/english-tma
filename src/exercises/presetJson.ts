@@ -3,23 +3,30 @@
 // исключения — остаются у экрана; «Применить ко всем экранам курса» убирает у экранов исключения по этим полям.
 import { same } from '../utils/overlay'
 import { kpShown, kpDefaults } from './kp/defaults'
-import { talkCfg, talkDefaults } from './talk/defaults'
-import { splitKey, presetFor, type PresetTpl } from './presets'
+import { DEFS, defOf } from './defs'
+import { splitKey, presetFor } from './presets'
 
-export const PRESET_FORM: Record<PresetTpl, Record<string, unknown>> = {
-  kpblurtext5: { kind: 'kp' },
-  talk: { kind: 'talk' }, en_talk: { kind: 'talk', lang: 'en-US' }, es_talk: { kind: 'talk', lang: 'es-ES' },
-  talkptt: { kind: 'talk', ptt: true }, en_talkptt: { kind: 'talk', ptt: true, lang: 'en-US' }, es_talkptt: { kind: 'talk', ptt: true, lang: 'es-ES' },
+/** Форма плитки: kind и поля, которыми плитки типа отличаются (рация, язык) — те же `flags`, что кладёт на экран её make(). Нет общих настроек — undefined */
+export function presetForm(tpl: string): ({ kind: string } & Record<string, unknown>) | undefined {
+  if (tpl === 'kpblurtext5') return { kind: 'kp' }
+  for (const d of DEFS) {
+    const t = d.ai && d.templates.find((x) => x.id === tpl); if (!t) continue
+    const m: any = t.make()
+    return { kind: d.kind, ...Object.fromEntries((d.flags ?? []).filter((k) => m[k] !== undefined).map((k) => [k, m[k]])) }
+  }
 }
+/** действующие настройки и умолчания по форме: у kp — свои, у остальных — из описания типа (def.ai) */
+const shownOf = (kind: string, form: any) => (kind === 'kp' ? kpShown(form) : defOf(kind)!.ai!.cfg(form))          // form — без kind: настройки не должны получить лишний ключ
+const defaultsOf = (kind: string, form: any) => (kind === 'kp' ? kpDefaults(form) : defOf(kind)!.ai!.defaults(form))
 // key — тип (talkptt) или его пресет (talkptt-2, 24.11.2026): пресет показывается целиком (базовый + свои отличия), хранит — только отличия от базового
-const baseOf = (key: string) => (splitKey(key)?.base ?? key) as PresetTpl
+const baseOf = (key: string) => splitKey(key)?.base ?? key
 const nOf = (key: string) => splitKey(key)?.n ?? 0
-const isKp = (key: string) => PRESET_FORM[baseOf(key)].kind === 'kp'
-const formOnly = (key: string) => { const { kind: _k, ...f } = PRESET_FORM[baseOf(key)]; return nOf(key) ? { ...f, pv: nOf(key) } : f }
+const kindOf = (key: string) => presetForm(baseOf(key))!.kind
+const formOnly = (key: string) => { const { kind: _k, ...f } = presetForm(baseOf(key))!; return nOf(key) ? { ...f, pv: nOf(key) } : f }
 
 /** действующие общие настройки упражнения (или его пресета) в курсе — то, что показываем на плитке */
 export function presetJson(key: string): Record<string, unknown> {
-  const o: Record<string, unknown> = isKp(key) ? { ...kpShown(formOnly(key)) } : { ...talkCfg(formOnly(key)) }
+  const o: Record<string, unknown> = { ...shownOf(kindOf(key), formOnly(key)) }
   delete o.pv
   delete o.lang; delete o.lock; delete o.guard          // язык и замок — из типа, в JSON их нет (24.11.2026)
   return o
@@ -35,10 +42,11 @@ export function presetFromJson(tpl: string, text: string): { fields?: Record<str
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'Нужен объект { … }' }
   const form = formOnly(tpl)
   const { pv: _pv, ...bare } = form as any
-  const x: any = isKp(tpl) ? kpDefaults({ ...bare, ...raw }) : talkDefaults({ ...bare, ...raw })
+  const kind = kindOf(tpl)
+  const x: any = defaultsOf(kind, { ...bare, ...raw })
   // пресет: отличия — от действующего базового (код + общие настройки типа), не от кода
   const b = nOf(tpl) ? { ...bare, ...presetFor(baseOf(tpl)) } : bare
-  const d: any = isKp(tpl) ? kpDefaults(b) : talkDefaults(b)
+  const d: any = defaultsOf(kind, b)
   const o: Record<string, unknown> = {}
   for (const k of presetKeys(tpl)) {
     if (raw[k] === undefined) continue

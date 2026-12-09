@@ -14,8 +14,8 @@
 // Только для преподавателя. Хранение: на сервере (Firestore, курс целиком; кружки — в S3 через сервер), а в браузере —
 // копия на случай, когда сети нет (localStorage; видео до загрузки — IndexedDB). Без сервера (демо) — только в браузере.
 import { ask, say, askText, dialog } from '../../composables/useDialog'
-import { setPresets, PRESET_TPLS, splitKey, variantsOf } from '../../exercises/presets'
-import { presetJson, presetFromJson, presetKeys, PRESET_FORM } from '../../exercises/presetJson'
+import { setPresets, presetTpls, splitKey, variantsOf } from '../../exercises/presets'
+import { presetJson, presetFromJson, presetKeys, presetForm } from '../../exercises/presetJson'
 import { assemble } from '../../exercises/assemble'
 import { requests } from '../../exercises/requests'
 import { useAuthStore } from '../../stores/auth'
@@ -88,7 +88,7 @@ const doc = reactive(load())
 // Общие промпты и настройки «Ответа по смыслу» и «Разговора» на весь курс: действуют на все экраны этого упражнения без своих полей и на новые.
 // В курсе — только отличия от умолчаний кода (src/exercises/presetJson.ts); экраны берут их через src/exercises/presets.ts
 watch(() => doc.presets, (p) => setPresets(p), { deep: true, immediate: true })
-const PRESET_SET = new Set(PRESET_TPLS)
+const PRESET_SET = new Set(presetTpls())
 const preT = ref(null), preText = ref(''), preErr = ref(''), preK = ref(0)          // preK — окно заново (после «Вернуть умолчания»)
 const preName = (id) => { const k = splitKey(id), b = TEMPLATES.find(t => t.id === (k?.base ?? id))?.t ?? id; return k?.n ? `${b} · ${pvList(k.base).find(v => v.n === k.n)?.name ?? 'пресет ' + k.n}` : b }
 // ---------- Пресеты типа (24.11.2026) ----------
@@ -129,7 +129,7 @@ function preOpen(tpl) { tray.value = null; pvOpen.value = ''; preT.value = tpl; 
 // «Запрос в API» (24.11.2026): что уйдёт по сети с этими общими настройками; JSON не разбирается — последний верный
 let preLast = []
 const preReqs = computed(() => { try { return (preLast = requests({ text: '‹вопрос экрана›', ideal: '‹эталон экрана›', ...JSON.parse(preText.value), ...preForm.value })) } catch { return preLast } })
-const preForm = computed(() => { const k = splitKey(preT.value ?? ''), b = k?.base ?? preT.value; return { kind: b?.startsWith('kp') ? 'kp' : 'talk', ...(PRESET_FORM[b] ? (({ kind: _k, ...f }) => f)(PRESET_FORM[b]) : {}), ...(k?.n ? { pv: k.n } : {}) } })          // форма шаблона — из presetJson.ts (PRESET_FORM)
+const preForm = computed(() => { const k = splitKey(preT.value ?? ''), b = k?.base ?? preT.value; return { ...(presetForm(b) ?? {}), ...(k?.n ? { pv: k.n } : {}) } })          // форма шаблона (kind и флаги: рация, язык) — из presetJson.ts (presetForm)
 const preAsm = computed(() => { try { return assemble({ text: '‹вопрос экрана›', ideal: '‹эталон экрана›', ...JSON.parse(preText.value), ...preForm.value }) } catch { return { parts: [], warn: ['JSON пока не разбирается'], own: [] } } })
 function preSave() {
   const r = presetFromJson(preT.value, preText.value); if (r.error) { preErr.value = r.error; return }
@@ -607,7 +607,7 @@ const XGROUPS_STD = (() => {
     { k: 'W', t: '', d: '', ids: ['order', 'type', 'translate'], cols: 2 },
     { k: 'S', t: '', d: '', ids: ['sayword', 'answer'], cols: 2 },
   ]
-  const used = new Set([...gs.flatMap(g => g.ids), ...BOOK_TPL, ...PAGE_TPL, 'kpblurtext5', 'talk', 'talkptt', 'es_talk', 'es_talkptt', ...MF_IDS])          // kpblurtext5, talk и talkptt — на вкладке «Karta Polaka», es_… — на «Испанском»; en_talk и en_talkptt — в «Как в Busuu», в «Речи»
+  const used = new Set([...gs.flatMap(g => g.ids), ...BOOK_TPL, ...PAGE_TPL, ...TPL.filter(v => v.tab).map(v => v.id), ...MF_IDS])          // плитки с tab (def.ts / TEMPLATES) — на своих вкладках: «Karta Polaka», «Испанский»; остальные (en_talk…) — в группу по первому тегу
   for (const x of TPL.filter(v => !used.has(v.id))) (gs.find(g => g.k === (SKILLS[x.id] ?? [])[0]) ?? gs[0]).ids.push(x.id)          // новый шаблон — в группу его первого тега
   return gs.map(g => ({ ...g, items: g.ids.map(id => TPL.find(v => v.id === id)).filter(Boolean) }))
 })()
@@ -620,9 +620,11 @@ const XGROUPS_BOOK = [
 // «Как в учебнике» (18.11.2026) — те же 8 типов, но вид максимально как страница учебника (bs: 'page'); Настины остаются отдельной вкладкой
 const XGROUPS_PAGE = XGROUPS_BOOK.map(g => ({ ...g, k: 'p' + g.k, items: g.ids.map(id => TPL.find(v => v.id === 'pg_' + id)).filter(Boolean) }))
 // «Karta Polaka» (19.11.2026) — упражнения курса к собеседованию: ответ своими словами, проверяет Gemini по эталону
-const XGROUPS_KP = [{ k: 'S', t: 'Ответ по смыслу', d: 'эталон под размытием — слова открываются по мере речи', items: TPL.filter(v => v.id === 'kpblurtext5') }, { k: 'S', t: 'Разговор с Gemini', d: 'живой голос сразу в Gemini, не текст', items: TPL.filter(v => v.id === 'talk') }, { k: 'S', t: 'Разговор · рация', d: 'персонаж; нажал — говоришь, нажал — ответ', items: TPL.filter(v => v.id === 'talkptt') }]
+// Вкладки «Karta Polaka» и «Испанский» — по полю tab у плитки (def.ts / TEMPLATES): у каждой плитки своя группа, заголовок — group (нет — название и описание плитки)
+const XGROUPS_TAB = (tab) => TPL.filter(v => v.tab === tab).map(v => ({ k: (SKILLS[v.id] ?? [])[0] ?? 'S', t: v.group?.t ?? v.t, d: v.group?.d ?? v.d, items: [v] }))
+const XGROUPS_KP = XGROUPS_TAB('kp')
 // «Испанский»: разговоры с Gemini по-испански — язык в префиксе типа (es-talk, es-talkptt)
-const XGROUPS_ES = [{ k: 'S', t: 'Разговор с Gemini', d: 'живой голос, по-испански', items: TPL.filter(v => v.id === 'es_talk') }, { k: 'S', t: 'Разговор · рация', d: 'нажал — говоришь, по-испански', items: TPL.filter(v => v.id === 'es_talkptt') }]
+const XGROUPS_ES = XGROUPS_TAB('es')
 // «Красный Мерфи» (25.11.2026): упражнения по English Grammar in Use (красный Мёрфи) — вкладка пока пустая, упражнения добавляются по одному
 // 25.11.2026: одной группой — плитки переносятся по ширине (несколько групп стоят в один ряд и уезжали вбок с прокруткой)
 const XGROUPS_MURPHY = [

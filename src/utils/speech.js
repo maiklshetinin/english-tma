@@ -6,7 +6,7 @@ import { overlay } from './overlay'
 import { ai, mark, retryMs, errText, mask } from './gemini'
 import { pcmToWav } from './tts'
 import { checkModels, checkName } from './kpcheck'
-import { EVAL_PROMPT, EVAL_ASK } from '../exercises/talk/defaults'
+import { EVAL_PROMPT, EVAL_ASK } from './evalText'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models'
 const PK = 'tma.speech.model'

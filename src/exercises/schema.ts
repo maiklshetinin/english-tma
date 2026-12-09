@@ -2,12 +2,11 @@
 // справа видно, какие ключи есть, какие можно добавить и чего ждёт каждый; «Применить» не пройдёт с неизвестным ключом (опечатка,
 // переименовали), без обязательного (kind, вопрос) или с значением не того вида — раньше такое молча выбрасывалось, и экран ломался.
 // Источник — описания упражнений (src/exercises/<тип>/<тип>.json → fields) и те же правила, что у самого приложения:
-// у «Ответа по смыслу» и «Разговора» набор настроек зависит от формы (у разговора — рация, аватар…) — kpCfg, talkCfg.
+// у «Ответа по смыслу» и «Разговора» набор настроек зависит от формы (у разговора — рация, аватар…) — kpCfg и def.ai.cfg типа.
 import { EX } from './index'
 import { kpCfg } from './kp/defaults'
-import { talkCfg } from './talk/defaults'
-import { presetJson, PRESET_FORM } from './presetJson'
-import type { PresetTpl } from './presets'
+import { defOf } from './defs'
+import { presetJson, presetForm } from './presetJson'
 
 export type SType = 'kind' | 'text' | 'number' | 'bool' | 'select' | 'list' | 'file' | 'object' | 'any'
 export interface SKey { key: string; type: SType; label: string; options?: string[]; req?: boolean; def?: unknown; null?: boolean }
@@ -37,11 +36,9 @@ const EXTRA: Record<string, SKey[]> = {
     { key: 'autoplay', type: 'bool', label: 'Звук вопроса играет сам' },
     { key: 'audio', type: 'file', label: 'Звук вопроса (озвучка)' },
   ],
-  talk: [
-    { key: 'notes', type: 'text', label: 'Список для ученика — кнопка «Задание» (что переводить, по номерам): пункт с новой строки, номера по порядку или свои («12. …»); или массив' }],
 }
 // обязательные у экрана (кроме kind)
-const REQ: Record<string, string[]> = { kp: ['text'], talk: [] }
+const REQ: Record<string, string[]> = { kp: ['text'] }          // у типов с ai (def.ts) — свои: ai.extra и ai.req
 
 /** Ключи JSON экрана s: что можно написать, с подписью, видом и значением сейчас (def — действующее: своё ← курс ← умолчание) */
 export function stepSchema(s: any): SKey[] {
@@ -50,19 +47,19 @@ export function stepSchema(s: any): SKey[] {
   const fields: Record<string, any> = ex.fields ?? {}
   let keys = Object.keys(fields)
   let cur: Record<string, unknown> = {}
-  if (kind === 'kp') {
-    cur = kpCfg(s) as any
-  } else if (kind === 'talk') cur = talkCfg(s) as any
-  const req = new Set(REQ[kind] ?? [])
+  const ai = defOf(kind)?.ai
+  if (kind === 'kp') cur = kpCfg(s) as any
+  else if (ai) cur = ai.cfg(s)
+  const req = new Set([...(REQ[kind] ?? []), ...(ai?.req ?? [])])
   const out: SKey[] = [...COMMON]
   for (const k of keys) { const f = fromField(k, fields[k]); if (k in cur) f.def = cur[k]; if (s && k in s && k !== 'kind') f.def = s[k]; if (req.has(k)) f.req = true; out.push(f) }
-  for (const x of EXTRA[kind] ?? []) if (!out.some((o) => o.key === x.key)) out.push(s && x.key in s ? { ...x, def: s[x.key] } : x)
+  for (const x of [...(EXTRA[kind] ?? []), ...((ai?.extra ?? []) as SKey[])]) if (!out.some((o) => o.key === x.key)) out.push(s && x.key in s ? { ...x, def: s[x.key] } : x)
   return out
 }
 
 /** Ключи общих настроек упражнения в курсе («{ }» на плитке): только то, что курс хранит; def — действующее (код ← курс) */
-export function presetSchema(tpl: PresetTpl): SKey[] {
-  const kind = PRESET_FORM[tpl].kind as string, fields: Record<string, any> = (EX as any)[kind]?.fields ?? {}
+export function presetSchema(tpl: string): SKey[] {
+  const kind = presetForm(tpl)!.kind, fields: Record<string, any> = (EX as any)[kind]?.fields ?? {}
   const cur = presetJson(tpl)
   return Object.keys(cur).map((k) => ({ ...(fields[k] ? fromField(k, fields[k]) : { key: k, type: 'any' as SType, label: '' }), def: cur[k], ...(cur[k] === null ? { null: true } : {}) }))
 }

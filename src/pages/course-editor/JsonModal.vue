@@ -12,6 +12,7 @@ import JsonEdit from './JsonEdit.vue'
 import { checkKeys, blankOf } from '../../exercises/schema'
 import { jsonTheme, setJsonTheme, JSON_THEMES } from './jsonTheme.js'
 import { TEMPLATES, typeId } from '../../utils/lesson'
+import { DEFS } from '../../exercises/defs'
 
 const props = defineProps({
   modelValue: { type: String, default: '' }, title: { type: String, default: 'JSON' }, sub: { type: String, default: '' },
@@ -26,7 +27,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'apply', 'close'])
 // Тип упражнения (24.11.2026): отдельного поля «тип» в JSON нет — приложение узнаёт шаблон по kind и флагам (utils/lesson.ts → tplOf).
 // Показываем ID, название и эти поля — чтобы было видно, что это за упражнение и что в JSON его задаёт
-const TPL_KEYS = ['kind', 'ptt', 'dic', 'engine', 'bs', 'lang']
+const TPL_KEYS = ['kind', ...new Set(DEFS.flatMap((d) => d.flags ?? [])), 'dic', 'engine', 'bs']          // общие + флаги плиток из описаний типов (ptt, lang…) + пока не перенесённого kp
 const tplInfo = computed(() => {
   const t = props.tpl && TEMPLATES.find((x) => x.id === props.tpl); if (!t) return null
   let s = {}; try { s = t.make() || {} } catch { /* */ }

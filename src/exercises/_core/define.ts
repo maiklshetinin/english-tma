@@ -12,7 +12,7 @@ import type { RHit } from '../../pages/review/utils'          // тоже тол
 export interface BookDef { n: number; en: string; also?: string; pic?: boolean }
 
 /** Плитка в меню «Exercise». make() — «рыба»: готовый к прохождению экран БЕЗ id и kind (их добавит lesson.ts) */
-export interface TemplateDef { id: string; t: string; d: string; make: () => Record<string, any>; book?: BookDef; lang?: 'pl' | 'en' | 'es' }          // lang — язык плитки (для имени типа в JSON «pl-talk», «es-talk»); нет — без языка
+export interface TemplateDef { id: string; t: string; d: string; make: () => Record<string, any>; book?: BookDef; lang?: 'pl' | 'en' | 'es'; tab?: string; group?: { t: string; d: string } }          // tab — вкладка меню редактора, если не основная «Как в Busuu» («kp», «es»); group — заголовок группы плитки на такой вкладке (там у каждой плитки своя группа; нет — название и описание плитки); lang — язык плитки (для имени типа в JSON «pl-talk», «es-talk»); нет — без языка
 
 /** Что плеер говорит упражнению про текущий показ */
 export interface PlayEnv {
@@ -29,6 +29,17 @@ export interface PlayDef {
   canCheck?: (s: Step, st: any) => boolean                      // «Проверить» активна
   verdict?: (s: Step, st: any) => boolean                       // ответ верный? (вызывается по «Проверить»)
   answer?: (s: Step, st: any) => string                         // что ответил ученик — текстом, для журнала заходов
+}
+
+/** Упражнение с ИИ (Gemini): общие настройки курса (пресеты), окно JSON, «Как собирается» и «Запрос в API». Остальные типы поля `ai` не имеют.
+ *  Плитки с общими настройками курса — все плитки такого типа; форма плитки (рация, язык) — её `flags`, как их кладёт `make()`. */
+export interface AiDef {
+  cfg(s: any): Record<string, any>                              // действующие настройки экрана или формы (своё ← курс ← умолчание): их показывает JSON экрана и «{ }» на плитке
+  defaults(form: any): Record<string, any>                      // умолчания кода для формы плитки — от них считаются «только отличия» при сохранении настроек курса
+  extra?: { key: string; type: string; label: string }[]        // ключи экрана, которых нет в fields .json, но тип их понимает (окно JSON)
+  req?: string[]                                                // обязательные ключи экрана (кроме kind)
+  legacyKey?(k: string): string                                 // старое имя настройки курса → нынешнее (talkptt2 → en_talkptt); нет — имена не менялись
+  // «Как собирается» и «Запрос в API» — в <тип>/editor.ts (подхватывается сам, см. ../editorTools.ts): у def.ts тяжёлых зависимостей быть не должно
 }
 
 export interface ExerciseDef {
@@ -49,6 +60,7 @@ export interface ExerciseDef {
   issue?(s: Step): string                                       // чего не хватает, чтобы экран можно было пройти (пусто — готов)
   words?(s: Step, res: { ok?: boolean | null; wrong?: number[] }): RHit[]   // слова и фразы экрана для Review (ok: null — только «встречалось»; res — как ответил ученик; нет — экран в Review ничего не кладёт)
   play?: PlayDef
+  ai?: AiDef                                                      // упражнение с ИИ: настройки курса и инструменты редактора (см. AiDef)
 }
 
 /** Только для подсказок типов: ничего не делает */

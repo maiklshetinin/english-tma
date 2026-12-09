@@ -4,18 +4,13 @@
 // Вместо ответа ученика, звука и т. п. — метки ‹…›; ключ API не показываем.
 import { kpCfg, kpReady, fill } from './kp/defaults'
 import { heardTool } from './kp/session'
-import { talkCfg, talkSystem, LANGS } from './talk/defaults'
-import { liveSetup, sttSetup, micOpts, audioMsg, imageMsg, LIVE_URL } from '../utils/live'
+import { editorOf } from './editorTools'
+import { ws, PCM, type Req } from './_core/api'
+import { liveSetup, sttSetup, audioMsg } from '../utils/live'
 import { kpPlain } from '../utils/ai'
-import { evalBody } from '../utils/speech'
 import { reqOf } from '../utils/overlay'
 
-export interface Req { to: string; via: string; body: unknown; note?: string; own?: string }
-const GEN = 'https://generativelanguage.googleapis.com/v1beta/models/'
-const post = (m: string) => `POST ${GEN}${m}:generateContent  ·  x-goog-api-key: ‹ключ›`
-const ws = `WebSocket ${LIVE_URL}?key=‹ключ› — первое сообщение`
-const AUDIO = '‹звук WAV, base64›', PCM = '‹PCM 16 кГц, 100 мс, base64›'
-const auto = (m: string, what: string) => (!m || m === 'auto' ? `‹${what}›` : m)
+export type { Req }
 
 export function requests(raw: any): Req[] {
   const out: Req[] = []
@@ -28,19 +23,6 @@ export function requests(raw: any): Req[] {
       note: 'Микрофон включается один раз; после каждой паузы модель вызывает heard' })
     out.push({ to: 'Live · дальше — голос кусками, пока микрофон включён', via: 'WebSocket, каждые 100 мс', body: audioMsg(PCM) })
     out.push({ to: 'Transcribe Live · вторая расшифровка того же звука', via: ws, body: sttSetup('‹свежая …transcribe-live ключа›', c.lang), note: 'Работает рядом с Live; выключается переключателем на экране' })
-  } else if (raw.kind === 'talk') {
-    const c: any = talkCfg(raw), ptt = raw.ptt === true
-    out.push({ to: 'Разговор · Live API', via: ws, body: liveSetup({ model: auto(c.model, 'auto: модель из подвала или свежая Live-модель ключа'), system: talkSystem(c), voice: c.voice, lang: c.lang, temperature: c.temperature, silenceMs: c.silenceMs, endSens: c.endSens, manual: ptt, extra: reqOf(c, 'live') }), own: 'live',
-      note: 'Модель не приняла язык и паузы — переподключаемся без них' })
-    if (c.opener) out.push({ to: 'Первая реплика (чтобы Gemini начала)', via: 'WebSocket, второе сообщение', body: { realtimeInput: { text: c.opener } } })
-    out.push({ to: 'Голос ученика', via: 'WebSocket, каждые 100 мс' + (ptt ? ' — пока зажата кнопка' : ''), body: ptt ? [{ realtimeInput: { activityStart: {} } }, audioMsg(PCM), { realtimeInput: { activityEnd: {} } }] : audioMsg(PCM) })
-    if (!ptt) out.push({ to: 'Картинка в разговор (кнопка 🖼 в шапке)', via: 'WebSocket, при выборе файла: кадр, следом — подсказка текстом', body: [imageMsg('‹JPEG до 1024 px, base64›'), { realtimeInput: { text: LANGS[c.lang as keyof typeof LANGS].image } }] })
-    out.push({ to: 'Микрофон браузера', via: 'navigator.mediaDevices.getUserMedia — не API, но решает, что услышит модель', body: micOpts(c.noiseSuppression) })
-    if (ptt) {
-      out.push({ to: 'Рация · расшифровка своей речи', via: ws, body: sttSetup('‹свежая …transcribe-live ключа›', c.lang, reqOf(c, 'transcribe')), own: 'transcribe' })
-      if (c.guard) out.push({ to: 'Gemini ответила не на языке разговора', via: 'WebSocket, в тот же разговор', body: { realtimeInput: { text: c.guard } } })
-    }
-    out.push({ to: '«Оценивать речь» · Gemini API', via: post('‹модель оценки: выбор в подвале или первая у ключа›'), body: evalBody({ prompt: c.evalPrompt, ask: c.evalAsk, lang: c.lang, context: '‹реплики Gemini›', transcript: '‹что сказал ученик›', audio: AUDIO, extra: reqOf(c, 'eval') }), own: 'eval' })
-  }
+  } else out.push(...(editorOf(raw.kind)?.requests?.(raw) ?? []))
   return out
 }
