@@ -311,17 +311,21 @@ onMounted(() => { if (!props.mini) addEventListener('keydown', onKey) }); onUnmo
 // кружок = место в очереди; ошибочный экран встаёт в конец — там кружок с «×2», «×3». Над пройденным — время, над текущим — идёт, пока не «Готово».
 // Кружков много — окно вокруг текущего (сколько влезает — по ширине), края гаснут.
 const dots = computed(() => !props.single && !props.embedded && !props.mini)
-const dotsEl = ref(null), topEl = ref(null), dotWin = ref(7), backTop = ref(null); let ro = null
+const dotsEl = ref(null), topEl = ref(null), lpEl = ref(null), dotWin = ref(7), backTop = ref(null), backLeft = ref(null); let ro = null
 // Общий хедер (08.12.2026): центр первого кружка замеряем — «назад» (внутри .top) и ряд кнопок справа (PresenceBar, fixed) встают ровно на его линию
 function measure() {
   const d = dotsEl.value?.querySelector('i'), t = topEl.value; if (!d || !t || !dots.value) return
   const r = d.getBoundingClientRect(), tr = t.getBoundingClientRect(), cy = r.top + r.height / 2
   if (Math.abs((lg.cy ?? -99) - cy) > .4) lg.cy = cy
   backTop.value = cy - tr.top
+  // 09.12.2026: «назад» — вровень с левым краем блоков упражнения (содержимое .body), а не уезжает к краю окна или внутрь колонки шапки
+  const body = lpEl.value?.querySelector(':scope > .body')
+  if (body) { const br = body.getBoundingClientRect(), v = Math.round((br.left + (parseFloat(getComputedStyle(body).paddingLeft) || 0) - tr.left) * 2) / 2; if (backLeft.value !== v) backLeft.value = v }
 }
-const backSt = computed(() => (dots.value && backTop.value != null ? { top: backTop.value + 'px', marginTop: '0' } : null))
+const backSt = computed(() => (dots.value && backTop.value != null ? { top: backTop.value + 'px', marginTop: '0', ...(backLeft.value != null ? { left: backLeft.value + 'px' } : {}) } : null))
 onMounted(() => { if (dotsEl.value && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(([e]) => { dotWin.value = Math.max(3, Math.min(9, Math.floor(e.contentRect.width / 44))); measure() }); ro.observe(dotsEl.value) }; nextTick(measure); addEventListener('resize', measure) })
 onUnmounted(() => { ro?.disconnect(); removeEventListener('resize', measure); lg.cy = null })
+watch([i, isFinal], () => nextTick(measure))          // другое упражнение — другая ширина блоков: «назад» встаёт на их край сразу
 watch(nowT, measure)          // раз в секунду — на случай, если вёрстка сдвинулась (шрифты, панель графиков)
 const cells = computed(() => {
   if (!dots.value) return []
@@ -358,12 +362,12 @@ providePlay(reactive({
 </script>
 
 <template>
-  <div class="lp" :class="{ single, embedded, dm: dots, book: isBook, bkpg: isPage, bkqa: isPage && step?.bk === 'bkqa' }">
+  <div ref="lpEl" class="lp" :class="{ single, embedded, dm: dots, book: isBook, bkpg: isPage, bkqa: isPage && step?.bk === 'bkqa' }">
     <div ref="topEl" class="top">
       <BackButton v-if="closable && closeText" :to="closeText" :style="backSt" @click="emit('close')" />
       <button v-else-if="closable" class="x" title="Закрыть" :style="backSt" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div v-if="dots" ref="dotsEl" class="dots" :class="{ ml: win.l, mr: win.r }" :style="{ '--n': win.list.length }" role="img" :aria-label="`Упражнение ${Math.min(i + 1, cells.length)} из ${cells.length}`">
-        <div v-for="c in win.list" :key="c.k" class="lc" :class="[c.s, { f: c.k === win.a }]" :title="c.title"><b :class="{ run: c.run, stop: c.s === 'c' && !c.run }">{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div>
+        <div v-for="c in win.list" :key="c.k" class="lc" :class="[c.s, { f: c.k === win.a }]" :title="c.title"><b aria-hidden="true" /><i :class="{ lg: c.t.length > 4 }">{{ c.t }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div>
       </div>
       <div v-else class="pb"><i :style="{ width: (isFinal ? 100 : pct) + '%' }" /></div>
     </div>
@@ -434,7 +438,8 @@ providePlay(reactive({
 .lc { --dot: clamp(24px, calc(100cqw / var(--n) - 14px), 36px); position: relative; min-width: 0; display: grid; justify-items: center; gap: 2px }
 .lc b { width: 100%; height: 14px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 800; line-height: 14px; color: var(--text); font-variant-numeric: tabular-nums }
 .lc b.run { color: #e08600 } .lc b.stop { color: #0f7f52 }
-.lc i { position: relative; z-index: 1; display: grid; place-items: center; width: var(--dot); height: var(--dot); box-sizing: border-box; border: 2.5px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: clamp(11px, calc(var(--dot) * .4), 15px); font-style: normal; font-weight: 800; transition: background .2s, box-shadow .2s }
+.lc i { position: relative; z-index: 1; display: grid; place-items: center; width: var(--dot); height: var(--dot); box-sizing: border-box; border: 2.5px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: clamp(10px, calc(var(--dot) * .3), 12px); font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background .2s, box-shadow .2s }
+.lc i.lg { font-size: 10px; letter-spacing: -.03em }          /* 09.12.2026: время внутри кружка по центру; «10:05» — чуть мельче */
 .lc::before { content: ''; position: absolute; top: calc(16px + var(--dot) / 2 - 2px); left: -50%; width: 100%; height: 4px; border-radius: 2px; background: var(--border) } .lc.f::before { display: none }
 .lc.d i { border-color: transparent; background: var(--green, #58cc02); color: #fff; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #1fbe78 } .lc.d::before, .lc.c::before { background: #1fbe78 }
 .lc.c i { border-color: transparent; background: #ff9600; color: #fff; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #ff9600, 0 0 0 5px rgba(255, 150, 0, .2) }
@@ -489,6 +494,10 @@ providePlay(reactive({
 .lp.dm .top > .back-btn:hover, .lp.dm .top > .x:hover { background: var(--card); color: var(--text) }
 .lp.dm .top > .back-btn svg, .lp.dm .top > .x svg { width: 18px; height: 18px }
 .lp.dm .top { align-items: flex-end; padding-top: 8px; padding-bottom: 2px } .lp.dm .top > :first-child:not(.dots) { margin-bottom: 4px }
+.lp.dm:not(.embedded):not(.single) .top { position: relative; padding-top: 2px; padding-bottom: 0 }          /* высота шапки одна при любой ширине (раньше до 900px было 8px + 2px — шапка выше) */
+.lp.dm:not(.embedded):not(.single) .body { padding-top: 12px }
+.lp.dm:not(.embedded):not(.single) .top > :first-child:not(.dots) { position: absolute; left: 22px; top: 50%; margin: 0; translate: 0 -50% }          /* «назад» не в потоке шапки: left/top приходят замером (backSt) — край блоков и центр кружков */
+@media (max-width: 899.98px) { .lp.dm:not(.embedded):not(.single) .dots { margin: 0 44px } }          /* кнопка вышла из потока — кружкам оставляем место по бокам, чтобы не наезжали на неё */
 /* Во весь экран на компьютере — крупно, как в Busuu */
 @media (min-width: 900px) {
   /* как в Busuu: полоска прогресса по центру, 500px; «назад» — у края экрана */
