@@ -1,7 +1,7 @@
 // Общий договор для КАЖДОГО перенесённого упражнения (DEFS): добавил папку в реестр — эти проверки получил бесплатно.
 import { describe, it, expect } from 'vitest'
 import { DEFS, defOf, makeRegistry } from './defs'
-import { KIND_LIST, KINDS, KIND_MIN, SKILLS, TEMPLATES, BOOK, OPTS_MAX, newStep, fishStep, stepIssue, stepTitle, tplOf, stepsFromJson, isGraded, isAuto } from '../utils/lesson'
+import { KIND_LIST, KINDS, KIND_MIN, SKILLS, TEMPLATES, BOOK, OPTS_MAX, newStep, fishStep, stepIssue, stepTitle, tplOf, stepsFromJson, isGraded, isAuto, tplLang } from '../utils/lesson'
 import { hitsOf } from '../pages/review/utils'
 
 describe('реестр упражнений', () => {
@@ -44,11 +44,17 @@ describe('реестр упражнений', () => {
     expect(isGraded('choice')).toBe(true); expect(isGraded('pairs')).toBe(true); expect(isGraded('intro')).toBe(false); expect(isGraded('talk')).toBe(false)
     expect(isGraded('kp')).toBe(true)          // «Ответ по смыслу» ещё не перенесён — в списке isGraded
   })
-  it('isAuto: перенесённые — по описанию, старые — по списку (intro / talk / mf info), остальные нет', () => {
+  it('isAuto: перенесённые — по описанию, старые — по списку (mf info), остальные нет', () => {
     for (const d of DEFS) expect(isAuto({ kind: d.kind as any })).toBe(!!d.play?.auto)
     for (const k of ['intro', 'talk']) expect(isAuto({ kind: k as any })).toBe(true)
     expect(isAuto({ kind: 'mf', mode: 'info' })).toBe(true); expect(isAuto({ kind: 'mf', mode: 'a' })).toBe(false)
     for (const k of ['choice', 'pairs', 'order', 'speak', 'gap', 'answer', 'sort', 'kp']) expect(isAuto({ kind: k as any })).toBe(false)
+  })
+  it('язык плитки в описании (templates[].lang) = язык по id (tplLang): имя типа в JSON — pl-talk, en-talkptt, es-talk', () => {
+    for (const d of DEFS) for (const t of d.templates) expect(t.lang ?? '', t.id).toBe(tplLang(t.id))
+  })
+  it('flags: поля, которые плитка кладёт на экран, перечислены в описании (иначе JSON «только данные» их не получит)', () => {
+    for (const d of DEFS) for (const t of d.templates) for (const k of Object.keys(t.make())) if (['ptt', 'lang', 'ball'].includes(k)) expect(d.flags ?? [], d.kind + ' ' + t.id + ' ' + k).toContain(k)
   })
   it('каждый шаблон меню — у одного типа', () => { const ids = TEMPLATES.map((t) => t.id); expect(new Set(ids).size).toBe(ids.length) })
   it('defOf: перенесённый — описание, нет — undefined', () => { expect(defOf('odd')?.kind).toBe('odd'); expect(defOf('tip')?.kind).toBe('tip'); expect(defOf('nope')).toBeUndefined() })
@@ -66,15 +72,15 @@ describe('lesson.ts берёт общие списки из описаний', (
     const opts = Array.from({ length: 20 }, (_, i) => 'w' + i), len = (kind: string) => (stepsFromJson(JSON.stringify([{ kind, opts, phrase: 'a [b]', text: 't', ideal: 'i' }])) as any).steps[0].opts.length
     expect(OPTS_MAX).toBe(4)
     for (const d of DEFS) expect(len(d.kind), d.kind).toBe(d.kind === 'tip' ? 20 : d.limits?.opts ?? OPTS_MAX)          // tip — особый: без лимита
-    expect(len('talk')).toBe(OPTS_MAX); expect(len('kp')).toBe(OPTS_MAX)          // у этих в описании limits.opts нет — общий лимит
+    expect(len('kp')).toBe(OPTS_MAX)          // у kp (ещё не перенесён) в описании limits.opts нет — общий лимит
   })
 })
 
 describe('описаны не все типы — только перенесённые', () => {
-  it('у типа из DEFS есть kind в lesson.ts; без описания — только kp, talk, mf (они живут по-старому)', () => {
+  it('у типа из DEFS есть kind в lesson.ts; без описания — только kp, mf (они живут по-старому)', () => {
     for (const d of DEFS) expect(KIND_LIST, d.kind).toContain(d.kind)
-    expect(DEFS).toHaveLength(10)
-    expect(KIND_LIST.filter((k) => !defOf(k)).sort()).toEqual(['kp', 'mf', 'talk'])
+    expect(DEFS).toHaveLength(11)
+    expect(KIND_LIST.filter((k) => !defOf(k)).sort()).toEqual(['kp', 'mf'])
   })
 })
 

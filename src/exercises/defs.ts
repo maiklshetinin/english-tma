@@ -1,6 +1,6 @@
 // Реестр «логики» упражнений (05.12.2026) — единственное место, где упражнение подключается к приложению (кроме вида в ./index.js).
 // Здесь только чистые описания (def.ts), без .vue: этот файл тянет utils/lesson.ts, а не наоборот.
-// Упражнения, которых тут ещё нет (kp, talk, mf), живут по-старому — их типы зашиты в utils/lesson.ts и LessonPlayer.vue (идёт перенос, см. MIGRATION.md).
+// Упражнения, которых тут ещё нет (kp, mf), живут по-старому — их типы зашиты в utils/lesson.ts и LessonPlayer.vue (идёт перенос, см. MIGRATION.md).
 import type { ExerciseDef } from './_core/define'
 import odd from './odd/def'
 import tip from './tip/def'
@@ -12,9 +12,10 @@ import order from './order/def'
 import gap from './gap/def'
 import answer from './answer/def'
 import sort from './sort/def'
+import talk from './talk/def'
 
 /** ← сюда одна строка на каждое перенесённое упражнение (и import выше) */
-export const DEFS: ExerciseDef[] = [odd, tip, intro, speak, pairs, choice, order, gap, answer, sort]
+export const DEFS: ExerciseDef[] = [odd, tip, intro, speak, pairs, choice, order, gap, answer, sort, talk]
 
 /** Собрать реестр; дубль kind или id шаблона — ошибка (скопировал папку и забыл переименовать — упадёт сразу, а не затрёт чужое упражнение) */
 export function makeRegistry(list: ExerciseDef[]) {

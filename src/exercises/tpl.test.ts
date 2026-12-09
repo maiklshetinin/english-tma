@@ -1,5 +1,5 @@
 // Слот tpl: «какая плитка меню у экрана». Эталон — прежний tplOf из lesson.ts (до переноса веток в def.ts), скопированный сюда слово в слово
-// для перенесённых типов (choice, order, speak, gap); kp / talk / mf пока по-старому — у них ветки остались в lesson.ts, их здесь не проверяем.
+// для перенесённых типов (choice, order, speak, gap, talk); kp / mf пока по-старому — у них ветки остались в lesson.ts, их здесь не проверяем.
 // Новый tplOf обязан давать то же самое на всех сочетаниях флагов. Эталон не «улучшать» — он нужен, чтобы замечать любое изменение.
 import { describe, it, expect } from 'vitest'
 import { DEFS, defOf } from './defs'
@@ -14,6 +14,10 @@ function legacyTplOf(s: any): string {
   if (s.kind === 'order') return 'order'
   if (s.kind === 'speak') return 'sayword'
   if (s.kind === 'gap') return s.opts?.length ? 'fill' : isWhole(s.phrase) ? 'translate' : hasHint(s.phrase) ? 'brackets' : 'type'
+  if (s.kind === 'talk') {          // talk: язык (en-GB и флаг busuu = en-US) и «рация» (ptt) — слово в слово прежний talkTpl из talk/defaults.ts
+    const lang = s.lang === 'en-GB' || (!s.lang && s.busuu === true) ? 'en-US' : s.lang === 'en-US' || s.lang === 'es-ES' ? s.lang : 'pl-PL'
+    return (lang === 'en-US' ? 'en_' : lang === 'es-ES' ? 'es_' : '') + (s.ptt ? 'talkptt' : 'talk')
+  }
   return s.kind
 }
 const KINDS10 = DEFS.map((d) => d.kind)
@@ -23,6 +27,7 @@ for (const phrase of [undefined, '', 'a [b] c', 'a [b] (be) c', '[whole thing]',
 for (const by of [undefined, 'letters']) MX.push(['order', { by }], ['speak', { by }])
 for (const k of KINDS10) for (const bk of [undefined, ...Object.keys(BOOK), 'zzz']) for (const bs of [undefined, 'page']) MX.push([k, { bk, bs }])
 for (const k of KINDS10) for (const x of [{}, { tn: 'mine' }, { show: 'text' }, { ptt: true }, { ball: true }, { lang: 'es-ES' }, { opts: [{ w: 'a' }] }]) MX.push([k, x])
+for (const ptt of [undefined, false, true]) for (const lang of [undefined, 'pl-PL', 'en-US', 'en-GB', 'es-ES', 'xx-XX']) for (const busuu of [undefined, true]) MX.push(['talk', { ptt, lang, busuu }])
 
 describe('tpl: какая плитка у экрана', () => {
   it('новый tplOf = прежний на всех сочетаниях флагов (%d экранов)'.replace('%d', String(MX.length)), () => {
@@ -41,7 +46,7 @@ describe('tpl: какая плитка у экрана', () => {
       const ids = d.templates.map((t) => t.id)
       expect(ids, d.kind).toContain(tplOf(fishStep(d.kind as any))); expect(ids, d.kind).toContain(tplOf(newStep(d.kind as any)))
     }
-    expect(DEFS.filter((d) => d.tpl).map((d) => d.kind).sort()).toEqual(['choice', 'gap', 'speak'])          // у остальных семи — одна плитка, слота нет
+    expect(DEFS.filter((d) => d.tpl).map((d) => d.kind).sort()).toEqual(['choice', 'gap', 'speak', 'talk'])          // у остальных семи — одна плитка, слота нет
   })
   it('порядок проверок внутри типа: «с вариантами» важнее скобок и целой фразы', () => {
     expect(tplOf({ id: 'a', kind: 'gap', phrase: '[a] (b)', opts: [{ w: 'x' }] } as any)).toBe('fill'); expect(tplOf({ id: 'a', kind: 'speak' } as any)).toBe('sayword')
