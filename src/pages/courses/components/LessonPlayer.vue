@@ -33,6 +33,7 @@ const props = defineProps({
   track: Boolean,                                         // ученик проходит урок — ответы уходят в Review (emit 'answer')
   ckLog: { type: Object, default: null },                 // итог: что уйдёт в чекпоинт Chapter — { title, items: [{ ex, w }] } или { none: true }
   review: { type: Array, default: null },                 // итог: слова, которые урок записал в Review, — { text, tr, kind, audio, before, now, lv } (CourseViewer)
+  hist: { type: Object, default: null },                  // история за сегодня (прошлые заходы): { <экран>: { sec, done, n } } — время пройденных кружков, если в этом заходе его нет (зашли «с места»)
   idle: Boolean,                                          // экран на холсте редактора не выбран (23.11.2026): фоновые таймеры и анимации шаблона стоят (ctx idle)
   mini: Boolean,                                          // миниатюра экрана (ExerciseMini): всё по порядку, без случайностей и клавиш — тот же экран, только уменьшенный
   edit: Boolean,                                          // правка на ветке (LessonRail): тот же экран, поля правятся на месте; подвал — от ветки (slot foot)
@@ -334,7 +335,7 @@ const cells = computed(() => {
   return seq.value.map((si, k) => {
     seen[si] = (seen[si] || 0) + 1
     const n = Number(props.steps[si]?.n), s = isFinal.value || k < i.value ? 'd' : k === i.value ? 'c' : ''
-    const run = s === 'c' && st.took == null, sec = s === 'd' ? tm[k] : s === 'c' ? (st.took ?? (exT0 ? Math.round(exMs() / 1000) : 0)) : null
+    const run = s === 'c' && st.took == null, sec = s === 'd' ? (tm[k] ?? (props.hist?.[props.steps[si]?.id]?.done ? props.hist[props.steps[si].id].sec : undefined)) : s === 'c' ? (st.took ?? (exT0 ? Math.round(exMs() / 1000) : 0)) : null
     return { k, q: Number.isFinite(n) && n > 0 ? n : si + 1, x: seen[si], s, run, t: sec == null ? '' : durExact(sec),
       title: `Упражнение ${Number.isFinite(n) && n > 0 ? n : si + 1}${seen[si] > 1 ? ` · повтор ×${seen[si]}` : ''}${s === 'd' && sec != null ? ` · в урок засчитано ${durExact(sec)}` : s === 'c' ? (run ? ' · время идёт — остановится на «Готово»' : ' · время засчитано') : ''}` }
   })
@@ -505,7 +506,7 @@ providePlay(reactive({
   .lp:not(.embedded):not(.single) .top > :first-child:not(.pb):not(.dots) { position: absolute; left: 24px; top: 50%; margin-top: 11px; translate: 0 -50% }
   .lp:not(.embedded):not(.single) .dots { flex: none; width: 500px; max-width: max(180px, calc(100% - 140px)) }
   .lp.dm:not(.embedded):not(.single) .top { padding-top: 2px; padding-bottom: 0 }
-  .lp.dm:not(.embedded):not(.single) .body { padding-top: 12px }          /* хедер прижат кверху — и экран упражнения подтянут ближе */
+  .lp.dm:not(.embedded):not(.single) .body { padding-top: 7px }          /* хедер прижат кверху — и экран упражнения подтянут ближе */
   .lp.dm:not(.embedded):not(.single) .top > :first-child:not(.dots) { margin-top: 11px }          /* «назад» — на уровне кружков, а не подписей времени */
   .lp:not(.embedded):not(.single) .pb { flex: none; width: 500px; max-width: calc(100% - 140px); height: 12px }
   .lp:not(.embedded):not(.single) .body { max-width: 760px; gap: 18px; padding-top: 22px }

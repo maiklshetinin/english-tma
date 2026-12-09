@@ -29,7 +29,7 @@ const router = useRouter(), route = useRoute()
 // где ты в курсе — в адресе (#/path?c=курс&l=задание&s=экран): перезагрузил страницу — открыт тот же урок на том же экране.
 // В карточке ученика (of) адрес не трогаем.
 const urlOn = () => !props.of
-const startAt = ref(0)
+const startAt = ref(0), histSnap = ref(null)          // histSnap — время по экранам за сегодня ДО этого захода (для плеера)
 let qNow = null                                // последний записанный адрес: router.replace асинхронный, route.query отстаёт
 const setQ = (q) => { if (!urlOn()) return; const next = { ...(qNow ?? route.query), ...q }; qNow = next; for (const k in next) if (next[k] == null || next[k] === '') delete next[k]; router.replace({ query: next }).catch(() => {}) }
 const online = !isDemo && !!API && !!fb
@@ -184,7 +184,7 @@ function tap(x) {
   if (x.type === 'video' || x.type === 'photo') { inline.value = inline.value === x.id ? null : x.id; return }
   peek.value = peek.value === x.id ? null : x.id          // всё остальное — карточкой под заданием, без перехода на отдельную страницу
 }
-function go(x, at = 0) { rememberLast(x); startLog(x); startAt.value = at; peek.value = null; open.value = x; t0 = Date.now(); misses.clear(); for (const k in snap) delete snap[k]; for (const k in rvLog) delete rvLog[k] }
+function go(x, at = 0) { histSnap.value = x.virtual || props.of ? null : (ltOf(x)?.steps ?? null); rememberLast(x); startLog(x); startAt.value = at; peek.value = null; open.value = x; t0 = Date.now(); misses.clear(); for (const k in snap) delete snap[k]; for (const k in rvLog) delete rvLog[k] }
 // ── Лента сама приматывается к последнему уроку, где был (08.12.2026) ──
 // id последнего открытого урока хранится в браузере (tma.lastLesson.<курс>); открыли курс — лента встаёт на нём, нет такого — на «Сейчас».
 // Адрес с ?l= (перезагрузка внутри урока) не трогаем: там урок открывается сам. «Повторение» и «Повторить навыки» (virtual) не запоминаем.
@@ -638,7 +638,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" @answer="onAnswer" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" @answer="onAnswer" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>
