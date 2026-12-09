@@ -42,7 +42,9 @@ describe('CourseViewer: «С места» при полном журнале с�
     ;(w.vm as any).$.setupState.resumeSrv.value = { L1: { at: 1, fin: false, done: ['k0', 'k1', 'k2'] } }
     ;(w.vm as any).$.setupState.markRs(L1, 1); await nextTick()
     expect(vm.resumeOf(L1, vm.units[0])).toMatchObject({ at: 1, n: 3 })
-    ;(w.vm as any).$.setupState.markRs(L1, 3); await nextTick()          // дошёл до конца, «Готово» не нажал — нечего предлагать
+    ;(w.vm as any).$.setupState.markRs(L1, 3); await nextTick()          // ответил на последнее, «Готово» не нажал — урок не закончен: предлагаем последнее упражнение (09.12.2026)
+    expect(vm.resumeOf(L1, vm.units[0])).toMatchObject({ at: 2, n: 3 })
+    ;(w.vm as any).$.setupState.markRs(L1, -1); await nextTick()          // «Готово» нажато — больше не предлагаем
     expect(vm.resumeOf(L1, vm.units[0])).toBeNull()
   })
 })

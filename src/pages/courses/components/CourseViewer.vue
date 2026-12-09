@@ -264,8 +264,8 @@ const ltDay = (u) => (props.of ? 0 : dayLT(lt.value, u.tasks.map((t) => t.id)))
 const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // до 8 кружков — один ряд, больше — два ряда поровну: кружки остаются крупными, как на макете
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
-  const cols = ltCols(stepsOf(x).length)
-  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done, x: e?.n ?? 0, t: e?.done ? durExact(e.sec) : '' } })          // x — сколько раз прошли экран (08.12.2026): «×2» на кружке, как в плеере
+  const cols = ltCols(stepsOf(x).length), rsAt = resumeOf(x, u)?.at ?? -1
+  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done && k !== rsAt, rs: k === rsAt, x: e?.n ?? 0, t: e?.done ? durExact(e.sec) : '' } })          // x — сколько раз прошли экран (08.12.2026): «×2» на кружке, как в плеере
 }
 let rlog = null
 function startLog(x) {
@@ -291,7 +291,7 @@ onMounted(() => { document.addEventListener('visibilitychange', onHide); addEven
 onUnmounted(() => { document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', onHide); rlog?.close() })
 const onAnswer = (a) => {
   rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
-  { const x = open.value; if (x && !x.virtual && !props.of && (a.ok != null || a.text || a.score != null)) { const k = steps.value.findIndex((s) => s.id === a.step.id); if (k >= 0) rsMax(x, k + 1) } }          // ответил, но не нажал «Продолжить» — следующий экран уже «с места»
+  { const x = open.value; if (x && !x.virtual && !props.of && (a.ok != null || a.text || a.score != null)) { const k = steps.value.findIndex((s) => s.id === a.step.id); if (k >= 0) rsMax(x, a.ok === false ? k : k + 1) } }          // ответил, но не нажал «Продолжить» — следующий экран уже «с места»; ошибся — экран вернётся, остаёмся на нём (09.12.2026)
   if (String(a.step.id).startsWith('pr-')) { recordStep(a.step, a, { lesson: open.value?.home?.title, course: course.value?.title, noTags: true }); return }          // «Как это по-английски?» — только слова
   if (a.ok === false) misses.add(a.step.id)
   const hits = hitsOf(a.step, a), was = {}
@@ -434,7 +434,10 @@ function resumeOf(x, u) {
   // раньше resumeLoc перекрывал журнал: открыл 1-й экран → «с 1-го» → не показывалось — поэтому берём большее.
   // 05.12.2026: но журнал помнит ответы на ВСЕ экраны из прошлых заходов (sa = n) — тогда «больше» затирало позицию текущего захода (loc = 1) и плашка пропадала:
   // «все пройдены» из старых заходов не показываем, остаётся позиция этого захода
-  const at = sa >= list.length ? (loc ?? -1) : Math.max(loc ?? -1, sa)
+  let at = sa >= list.length ? (loc ?? -1) : Math.max(loc ?? -1, sa)
+  // 09.12.2026: ответил на ПОСЛЕДНЕЕ упражнение, но урок не завершил («Готово» не нажато) — at = n, раньше плашка пропадала и предлагалось «с начала».
+  // Урок не закончен — предлагаем продолжить с последнего упражнения.
+  if (at >= list.length) at = list.length - 1
   if (!(at > 0 && at < list.length)) return null
   return { at, n: list.length, name: stepName(list[at]) }
 }
@@ -518,7 +521,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
           <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ltOf(x) ? '' : qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span></div>
-          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, f: c.f }" :title="c.x > 1 ? `Упражнение ${c.q} · проходили ×${c.x}` : null"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f }" :title="c.x > 1 ? `Упражнение ${c.q} · проходили ×${c.x}` : null"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
           <div v-if="resumeOf(x, u)" class="rsr"><span v-if="resumeOf(x, u)" class="rsm" :title="`Остановились: упражнение ${resumeOf(x, u).at + 1} из ${resumeOf(x, u).n}`"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>          <!-- «Остановились: упражнение N из M» — отдельной строкой под уроком, как раньше -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
@@ -861,6 +864,7 @@ html.sim-mobile nav.nav { display: none }
 .lc::before { content: ''; position: absolute; top: calc(20px + var(--dot) / 2 - 2px); left: -50%; width: 100%; height: 4px; border-radius: 2px; background: var(--border) } .lc.f::before { display: none }
 .lc.d i { border-color: transparent; background: var(--green, #58cc02); color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1fbe78 } .lc.d::before { background: #1fbe78 }
 .lc .xn { position: absolute; top: -7px; right: -10px; padding: 0 3px; border-radius: 7px; background: #7b4df0; color: #fff; font-size: 9px; font-style: normal; font-weight: 900; line-height: 12px; box-shadow: 0 0 0 1.5px var(--card) }          /* повтор: ×2 — как в плеере */
+.lc.rs i { border-color: transparent; background: #ff9600; color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ff9600 }          /* «остановились здесь» — оранжевый, не зелёный «пройден» (09.12.2026) */
 .lt.ck .lc.d i { background: #ff9f1a; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ff9f1a }          /* чекпоинт — оранжевые кружки, линия и рамка те же */
 /* строка с виджетом: колонка подписей узкая (только слово «Урок», минуты и время), остальное место — виджету */
 .vrow[data-tid] { scroll-margin: 90px 0 }
