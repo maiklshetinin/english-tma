@@ -267,8 +267,11 @@ const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // �
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
   const cols = ltCols(stepsOf(x).length), rsAt = resumeOf(x, u)?.at ?? -1
-  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done && k !== rsAt, rs: k === rsAt, x: e?.n ?? 0, t: e?.done ? durExact(e.sec) : '' } })          // x — сколько раз прошли экран (08.12.2026): «×2» на кружке, как в плеере
+  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { k, f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done && k !== rsAt, rs: k === rsAt, x: e?.n ?? 0, t: e?.done ? durExact(e.sec) : '' } })          // x — сколько раз прошли экран (08.12.2026): «×2» на кружке, как в плеере
 }
+// Тап по кружку в карточке урока → сразу на этот вопрос (в т.ч. в непройденном уроке). Закрытые «по порядку» уроки и просмотр у преподавателя — не открываем.
+const canGo = (x) => !props.of && ready(x) && state(x) !== 'todo'
+function goQ(x, k) { if (canGo(x)) go(x, k) }
 let rlog = null
 function startLog(x) {
   rlog?.close(); rlog = null
@@ -483,13 +486,13 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
       <div v-if="!student && !of" class="tbar">
         <b class="tnm">{{ course.title }}</b>          <!-- 25.11.2026: какой курс выбран — тут; карандаш и корзина — рядом (слот actions, TeacherPath) -->
         <b>{{ done }} из {{ total }} · {{ total ? Math.round(done / total * 100) : 0 }}%</b><span class="tpr"><i :style="{ width: (total ? done / total * 100 : 0) + '%' }" /></span>
-        <small v-if="ltTotal" class="ltd" :title="ltTotalTip">⏱ сегодня {{ durExact(ltTotal) }}</small>
+        <small v-if="ltTotal" class="ltd" :title="ltTotalTip">⏱ сегодня <b class="ltn">{{ durExact(ltTotal) }}</b></small>
         <slot name="actions" />
         <button v-if="done" class="trs" title="Сбросить моё прохождение" aria-label="Сбросить моё прохождение" @click="resetMine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v5h-5" /></svg></button>
       </div>
       <template v-else>
       <h2 class="ctl">{{ course.title }}</h2>
-      <div class="cpill"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg><b>{{ done }} из {{ total }}</b><span>·</span><b>{{ total ? Math.round(done / total * 100) : 0 }}%</b><small v-if="ltTotal" class="ltd" :title="ltTotalTip">⏱ сегодня {{ durExact(ltTotal) }}</small></div>
+      <div class="cpill"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg><b>{{ done }} из {{ total }}</b><span>·</span><b>{{ total ? Math.round(done / total * 100) : 0 }}%</b><small v-if="ltTotal" class="ltd" :title="ltTotalTip">⏱ сегодня <b class="ltn">{{ durExact(ltTotal) }}</b></small></div>
       </template>
       <!-- «что попадёт в чекпоинты» — только в панели «Графики» урока (вкладка «Экраны → чекпоинты»), над путём курса не показываем -->
       <!-- «Повторить сейчас» (как в Busuu «Повторяй изученный материал», но одна на весь курс): всё, чему пора, со всех глав -->
@@ -512,7 +515,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
       <template v-for="u in units" :key="u.id">
       <section class="un" :class="{ all: u.tasks.length && u.pct === 100, sq: u.look === 'sq' }">
         <template v-if="u.title">
-          <div class="uh"><b>{{ u.title }}<template v-if="u.sub">: {{ u.sub }}</template></b><svg v-if="u.tasks.length && u.pct === 100" viewBox="0 0 24 24" class="uok"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.3l3 3 6-6.5" /></svg><small v-if="ltDay(u)" class="ltd">сегодня {{ durExact(ltDay(u)) }}</small></div>
+          <div class="uh"><b>{{ u.title }}<template v-if="u.sub">: {{ u.sub }}</template></b><svg v-if="u.tasks.length && u.pct === 100" viewBox="0 0 24 24" class="uok"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.3l3 3 6-6.5" /></svg><small v-if="ltDay(u)" class="ltd">сегодня <b class="ltn">{{ durExact(ltDay(u)) }}</b></small></div>
           <div class="ubar"><i :style="{ width: u.pct + '%' }" /><em :style="{ left: u.pct + '%', transform: `translate(-${u.pct}%, -50%)` }">{{ u.pct }}%</em></div>
         </template>
         <div v-for="(x, k) in u.tasks" :key="x.id" class="vrow" :data-tid="x.id" :class="[state(x), { first: k === 0, last: k === u.tasks.length - 1, peek: peek === x.id, rs: !!resumeOf(x, u) }]" :style="rsSt(x, u)">
@@ -524,7 +527,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
           <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ltOf(x) ? '' : qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span></div>
-          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f }" :title="c.x > 1 ? `Упражнение ${c.q} · проходили ×${c.x}` : null"><i :class="{ lg: c.t.length > 4 }">{{ c.t }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f, go: canGo(x) }" :role="canGo(x) ? 'button' : null" :tabindex="canGo(x) ? 0 : null" :title="`Упражнение ${c.q}${c.x > 1 ? ` · проходили ×${c.x}` : ''}${canGo(x) ? ' · нажмите, чтобы открыть' : ''}`" @click.stop="goQ(x, c.k)" @keydown.enter.stop="goQ(x, c.k)"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
           <div v-if="resumeOf(x, u)" class="rsr"><span v-if="resumeOf(x, u)" class="rsm" :title="`Остановились: упражнение ${resumeOf(x, u).at + 1} из ${resumeOf(x, u).n}`"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>          <!-- «Остановились: упражнение N из M» — отдельной строкой под уроком, как раньше -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
@@ -859,12 +862,13 @@ html.sim-mobile nav.nav { display: none }
 /* 26.11.2026: длинная плашка «Остановились…» сталкивала подпись под кружок — подпись теперь занимает остаток строки (flex 1, min-width 0), плашка переносится */
 /* 07.12.2026: время по урокам за сегодня (utils/lessonTime.js) */
 .ltt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: fit-content; max-width: 100%; margin-top: 2px; padding: 2px 10px; border-radius: 999px; background: #dff5ea; color: #0f7f52; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums } .ltt i { font-style: normal; font-size: 12px; font-weight: 700; color: #5f6b66 }
-.ltd { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: #0f7f52 }
-.lt { container-type: inline-size; flex: 1 1 0; min-width: 0; min-height: 80px; box-sizing: border-box; margin: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-content: center; gap: 8px 0; padding: 10px 12px; border: 2px solid color-mix(in srgb, #1fbe78 24%, var(--card)); border-radius: 18px; background: var(--card) }          /* как на макете: рамка в цвет урока, кружки крупные; больше 8 — два ряда */
-.lc { --dot: clamp(22px, calc((100cqw - 32px) / var(--n) - 10px), 36px); position: relative; min-width: 0; display: grid; justify-items: center }
+.ltd { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: var(--hint, #6b7570) } .ltd .ltn { font-size: 20px; font-weight: 800; line-height: 1; color: #0f7f52; font-variant-numeric: tabular-nums; vertical-align: -2px }          /* «сегодня» — серым, само время крупно и жирно, как в макете */
+.lt { container-type: inline-size; flex: 1 1 0; min-width: 0; min-height: 80px; box-sizing: border-box; margin: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-content: center; gap: 8px 0; padding: 8px 12px; border: 2px solid color-mix(in srgb, #1fbe78 24%, var(--card)); border-radius: 18px; background: var(--card) }          /* как на макете: рамка в цвет урока, кружки крупные; больше 8 — два ряда */
+.lc { --dot: clamp(22px, calc((100cqw - 32px) / var(--n) - 10px), 36px); position: relative; min-width: 0; display: grid; justify-items: center; gap: 6px }
+.lc b { width: 100%; height: 16px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(12px, calc(var(--dot) * .42), 15px); font-weight: 700; line-height: 16px; color: var(--text); font-variant-numeric: tabular-nums }          /* время — над кружком (как в плеере), номер вопроса — внутри */
+.lc.go { cursor: pointer } .lc.go:hover i { transform: translateY(-1px); filter: brightness(1.05) } .lc.go:focus-visible { outline: 2px solid #1fbe78; outline-offset: 2px; border-radius: 12px }
 .lc i { position: relative; z-index: 1; display: grid; place-items: center; width: var(--dot); height: var(--dot); box-sizing: border-box; border: 2.5px solid var(--border); border-radius: 50%; background: var(--surface); color: #b7b7b7; font-size: clamp(10px, calc(var(--dot) * .3), 12px); font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap }
-.lc i.lg { font-size: 10px; letter-spacing: -.03em }          /* время — внутри кружка по центру (09.12.2026) */
-.lc::before { content: ''; position: absolute; top: calc(var(--dot) / 2 - 2px); left: -50%; width: 100%; height: 4px; border-radius: 2px; background: var(--border) } .lc.f::before { display: none }
+.lc::before { content: ''; position: absolute; top: calc(22px + var(--dot) / 2 - 2px); left: -50%; width: 100%; height: 4px; border-radius: 2px; background: var(--border) } .lc.f::before { display: none }
 .lc.d i { border-color: transparent; background: var(--green, #58cc02); color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1fbe78 } .lc.d::before { background: #1fbe78 }
 .lc .xn { position: absolute; top: -7px; right: -10px; padding: 0 3px; border-radius: 7px; background: #7b4df0; color: #fff; font-size: 9px; font-style: normal; font-weight: 900; line-height: 12px; box-shadow: 0 0 0 1.5px var(--card) }          /* повтор: ×2 — как в плеере */
 .lc.rs i { border-color: transparent; background: #ff9600; color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ff9600 }          /* «остановились здесь» — оранжевый, не зелёный «пройден» (09.12.2026) */
