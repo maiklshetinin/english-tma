@@ -264,7 +264,7 @@ watch(() => props.id, (id) => { lt.value = readLT(id) })
 const ltOf = (x) => (props.of ? null : viewLT(lt.value, x.id))
 const ltDay = (u) => (props.of ? 0 : dayLT(lt.value, u.tasks.map((t) => t.id)))
 const ltTotal = computed(() => units.value.reduce((a, u) => a + ltDay(u), 0))          // 09.12.2026: всего за сегодня по курсу = сумма по главам (тот же localStorage, что и «сегодня» у главы)
-const ltTotalTip = 'Всего за сегодня по всем главам курса. Считается в этом браузере и обнуляется каждый день'
+const ltTotalTip = 'Время выполнения упражнений за сегодня по всем главам курса. Считается в этом браузере и обнуляется каждый день'
 const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // до 8 кружков — один ряд, больше — два ряда поровну: кружки остаются крупными, как на макете
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
@@ -275,13 +275,15 @@ function ltCells(x, u) {
 const canGo = (x) => !props.of && ready(x) && state(x) !== 'todo'
 function goQ(x, k) { if (canGo(x)) go(x, k) }
 let rlog = null
+let tooks = {}          // 09.12.2026: время выполнения по экранам этого захода — то же, что уходит в журнал
 function startLog(x) {
   rlog?.close(); rlog = null
+  const mineTooks = tooks = {}
   if (props.of || !x || !stepsOf(x).length) return          // 30.11.2026: «Повторение» (rv-…) и «Повторить навыки» (sk-…) тоже пишутся — сервер принимает их id
   const cidNow = props.id, list = stepsOf(x)
   const u = units.value.find(v => v.tasks.some(t => t.id === x.id))
   rlog = makeRunLog({ itemId: x.id, n: list.length, send: (b) => {
-    lt.value = addLT(cidNow, x.id, b)          // время по урокам за сегодня — в момент отправки, дошло ли до сервера — не важно
+    lt.value = addLT(cidNow, x.id, b, mineTooks)          // время по урокам за сегодня — в момент отправки, дошло ли до сервера — не важно
     if (!online) {                             // без сервера — в этом браузере, сразу в виде, как отдаёт GET /progress/log
       const vals = Object.values(b.steps)
       saveLocal({ ...b, course: cidNow, item: x.id, upd: Date.now(), ok: vals.filter(v => v.ok === true).length, all: vals.filter(v => v.ok === true || v.ok === false).length,
@@ -297,6 +299,7 @@ const onHide = (e) => { const h = e.type === 'pagehide' || document.visibilitySt
 onMounted(() => { document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', onHide) })
 onUnmounted(() => { document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', onHide); rlog?.close() })
 const onAnswer = (a) => {
+  if (a.took != null) (tooks[a.step.id] ??= {})[a.pos ?? 0] = a.took
   rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
   { const x = open.value; if (x && !x.virtual && !props.of && (a.ok != null || a.text || a.score != null)) { const k = steps.value.findIndex((s) => s.id === a.step.id); if (k >= 0) rsMax(x, a.ok === false ? k : k + 1) } }          // ответил, но не нажал «Продолжить» — следующий экран уже «с места»; ошибся — экран вернётся, остаёмся на нём (09.12.2026)
   if (String(a.step.id).startsWith('pr-')) { recordStep(a.step, a, { lesson: open.value?.home?.title, course: course.value?.title, noTags: true }); return }          // «Как это по-английски?» — только слова

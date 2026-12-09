@@ -20,13 +20,19 @@ export function readLT(cid, now = Date.now()) {
 }
 
 /** Записать пачку журнала (то, что отправляет makeRunLog). Возвращает новый объект курса. */
-export function addLT(cid, itemId, body, now = Date.now()) {
+// 09.12.2026: счёт общий с журналом — только выполненные упражнения и их «время выполнения» (took от плеера).
+// Просто заход в урок и сидение на экране не считаются. tooks = { <экран>: { <место в очереди>: сек } }
+export function addLT(cid, itemId, body, tooks = {}, now = Date.now()) {
   const lt = readLT(cid, now)
   const steps = {}
-  for (const [id, e] of Object.entries(body?.steps ?? {})) steps[id] = [Math.max(0, e.sec || 0), isDone(e) ? 1 : 0, Math.max(0, Math.min(100, Math.round(e.t || 0)))]
-  if (!(body?.sec > 0) && !Object.values(steps).some((s) => s[1])) return lt          // открыл и сразу ушёл — нечего показывать
+  for (const [id, e] of Object.entries(body?.steps ?? {})) {
+    const took = Object.values(tooks[id] ?? {}), done = isDone(e) || took.length > 0
+    const sec = took.length ? took.reduce((a, b) => a + b, 0) : done ? e.sec || 0 : 0          // без took (экран без замера) — время экрана
+    steps[id] = [Math.max(0, sec), done ? 1 : 0, Math.max(0, Math.min(100, Math.round(e.t || 0)))]
+  }
+  if (!Object.values(steps).some((s) => s[1])) return lt          // ничего не выполнил — нечего считать
   const it = (lt.items[itemId] ??= { runs: {} })
-  it.runs[body.run] = { at: body.at ?? now, sec: Math.max(0, body.sec || 0), fin: !!body.fin, steps }
+  it.runs[body.run] = { at: body.at ?? now, sec: Object.values(steps).reduce((a, s) => a + s[0], 0), fin: !!body.fin, steps }
   try { localStorage.setItem(LT_KEY(cid), JSON.stringify(lt)) } catch { /* приватный режим */ }
   return lt
 }
