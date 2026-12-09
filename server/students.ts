@@ -6,21 +6,14 @@ import { fail } from './login.js'
 import { LEVELS } from './types.js'
 import { cleanUsername, isUsername } from './tgphoto.js'
 import { addDays } from './schedule.js'
-import { cached, dropAfterWrites } from './cache.js'
+import { dropAfterWrites } from './cache.js'
+import { makeStudentsView, pub, iso } from './studentsView.js'
 import type { ArchivedStudent, Level, PriceChange, Student, StudentDoc, StudentInput, TokenUser } from './types.js'
 
 export { LEVELS }
 const COLORS = ['#ff4b4b', '#1cb0f6', '#ce82ff', '#58cc02', '#ff9600', '#2b70c9', '#ff86d0']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-// Что отдаём на сайт (без служебных полей)
-const pub = (id: string, x: StudentDoc): Student => ({
-  id, name: x.name, level: x.level, color: x.color, username: x.username || '', streak: x.streak ?? 0, coins: x.coins ?? 0,
-  status: x.status || 'invited', tgId: x.tgId ?? null, photoUrl: x.photoUrl || '', price: x.price ?? 0, priceHistory: x.priceHistory ?? [{ from: '', price: x.price ?? 0 }], payment: x.payment,
-  lastSeenAt: typeof x.lastSeenAt === 'number' ? x.lastSeenAt : null,
-})
-
-const iso = (t: unknown): string | null => (t && typeof (t as any).toDate === 'function' ? (t as any).toDate().toISOString() : null)   // Timestamp → ISO
 const ID = /^[\w-]{1,64}$/
 const SEEN_WRITE_MS = 10 * 60_000       // «в сети»: в базу — не чаще раза в 10 минут
 
@@ -39,14 +32,15 @@ export function nextHourKey(tz: string, now: Date): string {
 }
 
 export interface StudentsDeps {
-  db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'>
+  db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'delete'>
   tz?: string; now?: () => Date                                  // часовой пояс расписания и «сейчас» (для тестов)
   photoByUsername?: (username: string) => Promise<string>      // фото по нику из Telegram; не передан — фото не ищем
 }
 
 export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Moscow', now = () => new Date() }: StudentsDeps) {
   const col = () => db.collection('students')
-  const alive = () => cached(db, 'students:alive', () => col().where('archived', '==', false).get())      // из памяти сервера (cache.ts), сбрасывает любая правка учеников
+  // Список учеников — одним документом studentsView/all (studentsView.ts), из памяти сервера (cache.ts); любая правка учеников обновляет и его
+  const view = makeStudentsView(db, FieldValue)
   const seenMem = new Map<string, { uid: string; at: number; wrote: number }>()      // «в сети» — в памяти (см. seen)
   const withSeen = (x: Student): Student => { const at = seenMem.get(x.id)?.at; return at && at > (x.lastSeenAt ?? 0) ? { ...x, lastSeenAt: at } : x }
 
@@ -66,7 +60,7 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       }
       if (t - m.at < 30_000) return null
       m.at = t
-      if (t - m.wrote >= SEEN_WRITE_MS) { m.wrote = t; await ref.update({ lastSeenAt: t }) }
+      if (t - m.wrote >= SEEN_WRITE_MS) { m.wrote = t; await ref.update({ lastSeenAt: t }); await view.patch(sid, { lastSeenAt: t }) }
       return { id: sid, at: t }
     },
     /** Кто отмечался за последние 5 минут: { studentId: время } — новому окну преподавателя при подключении */
@@ -77,7 +71,7 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
     },
     // Преподаватель — все активные ученики; ученик — только своя запись, и только если она всё ещё привязана к его аккаунту
     async list(user: TokenUser): Promise<Student[]> {
-      if (user.role === 'teacher') return (await alive()).docs.map((d) => withSeen(pub(d.id, d.data() as StudentDoc)))
+      if (user.role === 'teacher') return (await view.read()).alive.map(withSeen)
       if (user.role === 'student' && user.studentId) {
         const d = await col().doc(String(user.studentId)).get()
         return d.exists && !d.get('archived') && `tg:${d.get('tgId')}` === user.uid ? [pub(d.id, d.data() as StudentDoc)] : []
@@ -98,12 +92,13 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       if (username && photoByUsername) { try { photoUrl = await photoByUsername(username) } catch { /* нет сети или Telegram не ответил — просто без фото */ } }
       const week = new Date(); week.setDate(week.getDate() + 7)
       const data: StudentDoc = {
-        name, level, color: COLORS[(await alive()).size % COLORS.length], status: 'invited', archived: false, tgId: null, username, photoUrl, price, priceHistory: [{ from: '', price }],
+        name, level, color: COLORS[(await view.read()).alive.length % COLORS.length], status: 'invited', archived: false, tgId: null, username, photoUrl, price, priceHistory: [{ from: '', price }],
         streak: 0, coins: 0, createdBy: by, createdAt: FieldValue.serverTimestamp(),
         payment: { status: 'due', until: ymd(week), lessonsLeft: 0, packageSize: pack },
       }
-      const ref = await col().add(data)
-      return pub(ref.id, data)
+      const ref = await col().add(data), out = pub(ref.id, data)
+      await view.put(out)
+      return out
     },
 
     // Имя и уровень (любое из полей). Имя 1–40 символов, уровень — из LEVELS. Архивного не правим.
@@ -116,7 +111,9 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       const ref = col().doc(id), st = await ref.get()
       if (!st.exists || st.get('archived')) throw fail(404, 'student not found')
       await ref.update(patch)
-      return pub(id, { ...(st.data() as StudentDoc), ...patch })
+      const out = pub(id, { ...(st.data() as StudentDoc), ...patch })
+      await view.put(out)
+      return out
     },
 
     // Ник Telegram у уже созданного ученика: ставим ник и заново ищем фото по нему.
@@ -131,7 +128,9 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       let photoUrl = ''
       if (photoByUsername) { try { photoUrl = await photoByUsername(username) } catch { photoUrl = st.get('photoUrl') || '' } }   // сбой поиска — оставляем, что было
       await ref.update({ username, photoUrl })
-      return pub(id, { ...(st.data() as StudentDoc), username, photoUrl })
+      const out = pub(id, { ...(st.data() as StudentDoc), username, photoUrl })
+      await view.put(out)
+      return out
     },
 
     // Новая цена урока. Действует для уроков, что начнутся со следующего часа; прошедшие уроки остаются по старой цене (см. PriceChange).
@@ -151,7 +150,9 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
         }
         await ref.update({ price, priceHistory: history.slice(-200) })
       }
-      return pub(id, { ...doc, price, priceHistory: history.slice(-200) })
+      const out = pub(id, { ...doc, price, priceHistory: history.slice(-200) })
+      await view.put(out)
+      return out
     },
 
     // Одноразовое приглашение для записи ученика
@@ -166,8 +167,7 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
 
     // Архив (для раздела «Архив» у преподавателя): сначала недавно архивированные
     async listArchived(): Promise<ArchivedStudent[]> {
-      const docs = (await col().where('archived', '==', true).get()).docs
-      return docs.map((d) => ({ ...pub(d.id, d.data() as StudentDoc), archivedAt: iso(d.get('archivedAt')) }))
+      return [...(await view.read()).archived]
         .sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '') || a.name.localeCompare(b.name))
     },
 
@@ -180,7 +180,9 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       if (!st.get('archived')) throw fail(409, 'student is not archived')
       const patch = { archived: false, archivedAt: null, status: 'invited' as const, tgId: null }
       await ref.update(patch)
-      return pub(id, { ...(st.data() as StudentDoc), ...patch })
+      const out = pub(id, { ...(st.data() as StudentDoc), ...patch })
+      await view.restore(out)
+      return out
     },
 
     // Удалить навсегда — только из архива. Расписание чистит schedule.purgeStudent (вызывается раньше, ему нужно имя);
@@ -201,6 +203,7 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       for (const d of (await db.collection('decks').where('assigned', 'array-contains', id).get()).docs)
         batch.update(d.ref, { assigned: (d.get('assigned') as string[]).filter((x) => x !== id) })
       await batch.commit()
+      await view.remove(id)
       return { name: String(st.get('name') || '') }
     },
 
@@ -222,6 +225,7 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       if (st.get('tgId')) batch.delete(db.collection('users').doc(`tg:${st.get('tgId')}`))
       for (const d of (await db.collection('invites').where('studentId', '==', id).get()).docs) if (!d.get('usedBy')) batch.delete(d.ref)
       await batch.commit()
+      await view.archive(id, st.data() as StudentDoc, now().toISOString())
     },
   }
   // кэш (cache.ts): после любой правки — сбросить прочитанное (students:, c:, g:)

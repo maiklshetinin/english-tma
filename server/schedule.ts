@@ -57,7 +57,8 @@ const emb = (x: Partial<LessonDoc>) => Object.fromEntries(EMB.filter((k) => x[k]
 const sameIds = (lm: Record<string, unknown>, slots: Record<string, string>) => { const a = Object.keys(lm).sort(), b = Object.values(slots).sort(); return a.length === b.length && a.every((x, i) => x === b[i]) }
 
 import { cached, dropCache } from './cache.js'
-export interface ScheduleDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'>; tz?: string; now?: () => Date }
+import { makeStudentsView } from './studentsView.js'
+export interface ScheduleDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'delete'>; tz?: string; now?: () => Date }
 
 export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () => new Date() }: ScheduleDeps) {
   const lessons = () => db.collection('lessons'), weeks = () => db.collection('schedule'), students = () => db.collection('students')
@@ -84,7 +85,8 @@ export function makeSchedule({ db, FieldValue, tz = 'Europe/Moscow', now = () =>
     })
     return { size: 1 + n, rows }
   })).rows
-  const aliveIds = async () => new Set((await cached(db, 'students:alive', () => students().where('archived', '==', false).get())).docs.map((d) => d.id))
+  const studentsList = makeStudentsView(db, FieldValue)          // активные ученики одним документом (studentsView.ts)
+  const aliveIds = async () => new Set((await studentsList.read()).alive.map((x) => x.id))
   // Снимки закрытых месяцев (07.12.2026): lessonMonths/<ГГГГ-ММ> — все уроки месяца как их отдаёт range. Прошлый месяц почти не меняется,
   // поэтому «Информация» и доход читают один документ на месяц, а не все уроки (~70 в месяц). Снимок строится сам при первом чтении;
   // любая правка урока в закрытом месяце удаляет снимок этого месяца (touch) — он построится заново. Текущий и будущие месяцы — как раньше, из недель.

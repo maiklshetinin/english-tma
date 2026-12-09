@@ -157,11 +157,12 @@ ok('группа после правки: при отметке цена фик�
 ok('проведённый урок: состав не меняется → 409', (await code(S.setStudents(sl.id, { studentIds: [zoe.id] }))) === 409 && store.get(`lessons/${sl.id}`).studentIds.length === 2)
 
 // --- самоочистка: ученика удалили из базы вручную / архивировали флагом — его непроведённые уроки чистятся при чтении расписания ---
+const extStudents = () => { store.delete('studentsView/all'); dropCache(db, 'students:') }          // правка учеников мимо сервера (консоль Firebase): копию списка сбрасываем руками
 const h1 = await ST.create({ name: 'Гоша' }, 'tg:1'), h2 = await ST.create({ name: 'Даня' }, 'tg:1')
 const solo = await S.create({ studentId: h1.id, date: D1, hour: 16 }, 'tg:1')
 const pair = await S.create({ studentIds: [h1.id, h2.id], date: D1, hour: 17 }, 'tg:1')
 const kept = await S.create({ studentId: h1.id, date: D1, hour: 18 }, 'tg:1'); await S.setDone(kept.id, { done: true })
-store.delete(`students/${h1.id}`)                                                    // как удаление в консоли Firebase
+store.delete(`students/${h1.id}`); extStudents()                                    // как удаление в консоли Firebase
 v = await S.list(teacher)
 const all = [...v.current.lessons, ...v.next.lessons]
 ok('самоочистка: одиночный урок «сироты» удалён, слот свободен', !store.has(`lessons/${solo.id}`) && !('2026-10-30_16' in store.get('schedule/2026-10-26').slots) && !all.some(l => l.id === solo.id))

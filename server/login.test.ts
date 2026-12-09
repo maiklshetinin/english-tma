@@ -51,4 +51,17 @@ r = await tryLogin(20, 'invite_inviteCodeEEEE');            ok('та же (уж�
 const login2 = makeLogin({ db, auth, FieldValue, teacherIds: [], devIds: ['7'] })
 const st2 = await login2({ user: { id: 1, first_name: 'N1', username: 'u1', photo_url: 'p1' }, startParam: '' }).then(() => 200, (e: any) => e.status)
 ok('убран из TEACHER_IDS — вход закрыт (403), хотя в базе роль teacher', st2 === 403 && store.get('users/tg:1').role === 'teacher')
+// --- список учеников одним документом: вход ученика сбрасывает копию, если что-то в записи изменилось ---
+{
+  const view = () => ({ v: 1, at: Date.now(), alive: { s9: { name: 'Зина' } }, archived: {} })
+  store.set('students/s9', { name: 'Зина', archived: false, status: 'invited', tgId: null }); store.set('invites/inviteCodeFFFF', { studentId: 's9' })
+  store.set('studentsView/all', view())
+  let r2 = await tryLogin(30, 'invite_inviteCodeFFFF')
+  ok('копия списка: ученик привязал аккаунт по ссылке — копия сброшена', r2.role === 'student' && !store.has('studentsView/all'))
+  store.set('studentsView/all', view())
+  r2 = await tryLogin(30)
+  ok('копия списка: ученик вошёл, ничего не изменилось — копия на месте', r2.role === 'student' && store.has('studentsView/all'))
+  r2 = await tryLogin(30, '', { photo_url: 'ДРУГОЕ' })
+  ok('копия списка: у ученика сменилось фото — копия сброшена', store.get('students/s9').photoUrl === 'ДРУГОЕ' && !store.has('studentsView/all'))
+}
 process.exit(bad ? 1 : 0)

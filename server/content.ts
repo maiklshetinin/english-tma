@@ -7,7 +7,8 @@
 import type { Firestore, FieldValue as FV, QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { fail } from './login.js'
 import { makeAccess } from './access.js'
-import { cached, dropAfterWrites } from './cache.js'
+import { cached, dropAfterWrites, dropCache } from './cache.js'
+import { viewRef, VIEW_KEY } from './studentsView.js'
 import { cleanDeck, cleanPreset, cleanUnits, id } from './clean.js'
 import type { Card, CompleteResponse, ContentResponse, Deck, DeckDoc, PathUnit, Preset, PresetDoc, TokenUser } from './types.js'
 
@@ -77,7 +78,9 @@ export function makeContent({ db, FieldValue, now = Date.now }: ContentDeps) {
         node.done = true; coins += node.xp
         tx.set(pRef, { units, updatedAt: FieldValue.serverTimestamp() })
         tx.update(sRef, { coins })
+        tx.set(viewRef(db), { alive: { [sid]: { coins } } }, { merge: true })          // монеты — и в списке учеников (studentsView.ts)
       })
+      dropCache(db, VIEW_KEY)
       return { coins }
     },
 

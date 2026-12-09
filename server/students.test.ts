@@ -1,6 +1,8 @@
 // Запуск: npx tsx students.test.ts  (без Firebase — база в памяти)
 import { store, db, FieldValue } from './fake-db.js'
 import { makeStudents } from './students.js'
+import { cacheStats, dropCache } from './cache.js'
+import { pub } from './studentsView.js'
 import type { TokenUser } from './types.js'
 
 const asked: string[] = []
@@ -148,5 +150,57 @@ ok('удалённого нет ни в списке, ни в архиве', (aw
   const before = store.get(`students/${st.id}`).lastSeenAt; nowMs += 60_000
   await S.seen({ uid: 'tg:99', role: 'student', studentId: st.id }); ok('seen: чужой аккаунт не пишет', store.get(`students/${st.id}`).lastSeenAt === before)
   await S.seen(teacher); ok('seen: преподаватель — ничего', store.get(`students/${st.id}`).lastSeenAt === before)
+}
+// --- список учеников одним документом studentsView/all (07.12.2026) ---
+{
+  const J = JSON.stringify, clean = (x: unknown) => JSON.parse(J(x))
+  // копия должна совпадать с записями: активные и архивные, поля как у pub(); возвращает расхождения
+  const drift = () => {
+    const v = store.get('studentsView/all'), out: string[] = []
+    if (!v || v.v !== 1) return ['нет копии']
+    for (const [k, x] of store.entries()) {
+      if (!k.startsWith('students/')) continue
+      const id = k.slice(9), side = x.archived ? v.archived : v.alive, other = x.archived ? v.alive : v.archived
+      const want = clean(pub(id, x)); if (x.archived) delete want.archivedAt
+      const got = side[id] ? clean(side[id]) : undefined; if (got && x.archived) delete got.archivedAt
+      if (!got || J(Object.entries(got).sort()) !== J(Object.entries(want).sort())) out.push(id)
+      if (other[id]) out.push(id + ':в обоих')
+    }
+    for (const id of [...Object.keys(v.alive), ...Object.keys(v.archived)]) if (!store.has('students/' + id)) out.push(id + ':лишний')
+    return out
+  }
+  dropCache(db, 'students:'); store.delete('studentsView/all')
+  const total = [...store.keys()].filter((k) => k.startsWith('students/')).length
+  { const r0 = cacheStats.reads; await S.list(teacher)
+    ok('список: нет копии — собирается из записей одним запросом и сохраняется (' + (cacheStats.reads - r0) + ' чтений)', cacheStats.reads - r0 === 1 + total && drift().length === 0) }
+  dropCache(db, 'students:')
+  { const r0 = cacheStats.reads; const a = await S.list(teacher), r1 = cacheStats.reads, ar = await S.listArchived()
+    ok('список: дальше активные и архив — один документ (1 чтение на оба)', r1 - r0 === 1 && cacheStats.reads === r1 && a.length > 0 && ar.length > 0) }
+  const t1 = await S.create({ name: 'Витя', username: 'vitya_en' }, 'tg:1'); await S.list(teacher)
+  ok('список: новый ученик сразу в копии', drift().length === 0 && (await S.list(teacher)).some((x) => x.id === t1.id))
+  await S.update(t1.id, { name: 'Виктор', level: 'B1' }); await S.setPrice(t1.id, 900); await S.setUsername(t1.id, 'vik_en')
+  ok('список: имя, уровень, цена, ник — в копии', drift().length === 0 && (await S.list(teacher)).find((x) => x.id === t1.id)?.price === 900)
+  await S.archive(t1.id)
+  ok('список: в архиве — ушёл из активных, появился в архиве', drift().length === 0 && !(await S.list(teacher)).some((x) => x.id === t1.id) && (await S.listArchived()).some((x) => x.id === t1.id && !!x.archivedAt))
+  await S.restore(t1.id)
+  ok('список: вернули из архива — снова активный', drift().length === 0 && (await S.list(teacher)).some((x) => x.id === t1.id) && !(await S.listArchived()).some((x) => x.id === t1.id))
+  await S.archive(t1.id); await S.purge(t1.id)
+  ok('список: удалён навсегда — нигде нет', drift().length === 0 && !(await S.list(teacher)).some((x) => x.id === t1.id) && !(await S.listArchived()).some((x) => x.id === t1.id))
+  { const t2 = await S.create({ name: 'Гена' }, 'tg:1'); store.set(`students/${t2.id}`, { ...store.get(`students/${t2.id}`), tgId: 77, status: 'active' }); store.delete('studentsView/all'); dropCache(db, 'students:'); await S.list(teacher)          // привязка мимо сервера — копию пересобираем
+    const me: TokenUser = { uid: 'tg:77', role: 'student', studentId: t2.id }; nowMs += 3_600_000; await S.seen(me)
+    ok('список: «в сети» записано в копию вместе с базой', clean(store.get('studentsView/all').alive[t2.id]).lastSeenAt === store.get(`students/${t2.id}`).lastSeenAt) }
+  ok('список: после всех правок копия сходится с записями', drift().length === 0)
+  // правка мимо сервера: копия живёт 6 часов, потом пересобирается
+  { const id = [...store.keys()].find((k) => k.startsWith('students/') && !store.get(k).archived)!.slice(9)
+    store.set(`students/${id}`, { ...store.get(`students/${id}`), name: 'Руками в консоли' })
+    store.set('studentsView/all', { ...store.get('studentsView/all'), at: Date.now() - 7 * 3_600_000 }); dropCache(db, 'students:')
+    ok('список: копия старше 6 часов — пересобрана из записей (правка мимо сервера подхвачена)', (await S.list(teacher)).find((x) => x.id === id)?.name === 'Руками в консоли' && drift().length === 0) }
+  // частичная копия (правка без собранной копии) и запись без имени — не верим, собираем заново
+  { store.delete('studentsView/all'); dropCache(db, 'students:')
+    const some = [...store.keys()].find((k) => k.startsWith('students/') && !store.get(k).archived)!.slice(9)
+    store.set('studentsView/all', { alive: { [some]: { coins: 3 } } })
+    ok('список: частичный документ (без метки) — собирается заново', (await S.list(teacher)).length === [...store.values()].filter((x: any) => x.name && x.archived === false).length && drift().length === 0)
+    store.set('studentsView/all', { ...store.get('studentsView/all'), alive: { ...store.get('studentsView/all').alive, [some]: { coins: 3 } } }); dropCache(db, 'students:')
+    ok('список: запись без имени — копия не используется, собирается заново', (await S.list(teacher)).find((x) => x.id === some)?.name !== undefined && drift().length === 0) }
 }
 process.exit(bad ? 1 : 0)

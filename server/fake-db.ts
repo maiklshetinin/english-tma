@@ -28,7 +28,10 @@ const apply = (op: Op, ref: { path: string }, d?: Doc, o?: { merge?: boolean }) 
   if (d && op !== 'delete') d = resolve(store.get(ref.path), d)
   if (op !== 'delete') checkDoc(d)
   const gone = (m: Doc) => { for (const k of Object.keys(m)) if (m[k] && typeof m[k] === 'object' && '__del' in m[k]) delete m[k]; return m }          // FieldValue.delete()
-  if (op === 'set') store.set(ref.path, gone(o?.merge ? { ...store.get(ref.path), ...d } : { ...d }))
+  // set с merge, как в Firestore, сливает вложенные словари по полям (и убирает поля с FieldValue.delete())
+  const isPlain = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
+  const merge = (prev: Doc, m: Doc): Doc => { const out = { ...prev }; for (const [k, v] of Object.entries(m)) { if (v && typeof v === 'object' && '__del' in v) delete out[k]; else if (isPlain(v) && isPlain(out[k]) && !('__ts' in v)) out[k] = merge(out[k], v); else out[k] = v } return out }
+  if (op === 'set') store.set(ref.path, o?.merge ? merge(store.get(ref.path) ?? {}, d!) : gone({ ...d }))
   if (op === 'update') { if (!store.has(ref.path)) throw new Error('update of missing doc ' + ref.path); store.set(ref.path, { ...store.get(ref.path), ...d }) }
   if (op === 'delete') store.delete(ref.path)
 }

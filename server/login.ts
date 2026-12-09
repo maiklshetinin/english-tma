@@ -10,6 +10,7 @@ import type { AuthResponse, SessionClaims, UserDoc } from './types.js'
 export { fail } from './errors.js'
 export type { HttpError } from './errors.js'
 import { fail } from './errors.js'
+import { viewDrop } from './studentsView.js'
 
 export interface LoginDeps { db: Firestore; auth: Pick<Auth, 'createCustomToken'>; FieldValue: Pick<typeof FV, 'serverTimestamp'>; teacherIds: string[]; devIds?: string[] }
 
@@ -20,9 +21,9 @@ export function makeLogin({ db, auth, FieldValue, teacherIds, devIds = [] }: Log
     const code = /^invite_([\w-]{8,64})$/.exec(startParam)?.[1]
     const ts = FieldValue.serverTimestamp()
     const profile = { tgId: u.id, name: u.first_name || '', username: u.username || '', photoUrl: u.photo_url || '', lastLoginAt: ts }
-    let role: UserDoc['role'] | null = null, studentId: string | null = null
+    let role: UserDoc['role'] | null = null, studentId: string | null = null, listStale = false
     await db.runTransaction(async (tx) => {
-      role = null; studentId = null                       // транзакция может выполниться повторно
+      role = null; studentId = null; listStale = false    // транзакция может выполниться повторно
       // Сначала все чтения, потом записи (требование Firestore)
       const snap = await tx.get(ref)
       const inv = code ? await tx.get(db.collection('invites').doc(code)) : null
@@ -44,8 +45,10 @@ export function makeLogin({ db, auth, FieldValue, teacherIds, devIds = [] }: Log
         const old = invSt!.get('tgId')                     // запись уже была привязана к другому аккаунту → старый теряет доступ
         if (old && old !== u.id) tx.delete(db.collection('users').doc(`tg:${old}`))
         if (oldSid && oldSid !== invSid && isAlive(oldSt) && oldSt!.get('tgId') === u.id) tx.update(oldRef!, { tgId: null, status: 'invited' })   // прежняя запись этого аккаунта снова «ждёт приглашения»
+        listStale = true
         tx.update(inv!.ref, { usedBy: uid, usedAt: ts })
         tx.update(invRef!, { tgId: u.id, status: 'active', photoUrl: profile.photoUrl || invSt!.get('photoUrl') || '', username: profile.username, joinedAt: ts })
+        listStale = true
         tx.set(ref, { ...profile, role, studentId, createdAt: snap.exists ? snap.get('createdAt') ?? ts : ts })
       } else if (snap.exists) {
         const r = snap.get('role')
@@ -53,9 +56,14 @@ export function makeLogin({ db, auth, FieldValue, teacherIds, devIds = [] }: Log
         if (r === 'student' && !isAlive(oldSt)) return      // запись ученика удалена или в архиве — вход закрыт (поможет новая ссылка-приглашение)
         role = r; studentId = snap.get('studentId') ?? null
         tx.update(ref, profile)
-        if (r === 'student') tx.update(oldRef!, { photoUrl: profile.photoUrl || oldSt!.get('photoUrl') || '', username: profile.username, lastLoginAt: ts })
+        if (r === 'student') {
+          const photoUrl = profile.photoUrl || oldSt!.get('photoUrl') || ''
+          tx.update(oldRef!, { photoUrl, username: profile.username, lastLoginAt: ts })
+          if (photoUrl !== (oldSt!.get('photoUrl') || '') || profile.username !== (oldSt!.get('username') || '')) listStale = true          // фото или ник изменились — в списке учеников они устарели
+        }
       }
     })
+    if (listStale) await viewDrop(db)          // список учеников одним документом (studentsView.ts) пересоберётся
     if (!role) throw fail(403, 'no access')
     const dev = role === 'teacher' && isDev(u.id)
     console.log(`  → вход: tg:${u.id} @${u.username || '-'} как ${dev ? 'разработчик' : role}`)

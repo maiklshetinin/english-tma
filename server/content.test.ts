@@ -88,4 +88,14 @@ await C.removeDeck('d2'); await C.removePreset('p2')
 ok('колода и пресет удалены', !store.has('decks/d2') && !store.has('presets/p2'))
 ok('удаление несуществующего не падает', (await code(C.removeDeck('nope'))) === 200)
 
+// --- список учеников одним документом: монеты за кружок попадают и в копию ---
+{
+  store.set('studentsView/all', { v: 1, at: Date.now(), alive: { s2: { name: 'Петя', coins: 0, level: 'A1' } }, archived: {} })
+  await C.putPath('s2', { units: [unit([node({ id: 'z1', xp: 15 })])] })
+  const r = await C.completeNode(teacher, 's2', 'z1')
+  const v = store.get('studentsView/all').alive.s2
+  ok('копия списка: монеты начислены — в копии те же, остальные поля целы', r.coins === 15 && v.coins === 15 && v.name === 'Петя' && v.level === 'A1')
+  const again = await C.completeNode(teacher, 's2', 'z1')
+  ok('копия списка: повторная отметка монет не добавляет', again.coins === 15 && store.get('studentsView/all').alive.s2.coins === 15)
+}
 process.exit(bad ? 1 : 0)
