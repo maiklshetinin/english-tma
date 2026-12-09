@@ -506,7 +506,7 @@ providePlay(reactive({
   .lp:not(.embedded):not(.single) .top > :first-child:not(.pb):not(.dots) { position: absolute; left: 24px; top: 50%; margin-top: 11px; translate: 0 -50% }
   .lp:not(.embedded):not(.single) .dots { flex: none; width: 500px; max-width: max(180px, calc(100% - 140px)) }
   .lp.dm:not(.embedded):not(.single) .top { padding-top: 2px; padding-bottom: 0 }
-  .lp.dm:not(.embedded):not(.single) .body { padding-top: 7px }          /* хедер прижат кверху — и экран упражнения подтянут ближе */
+  .lp.dm:not(.embedded):not(.single) .body { padding-top: 12px }          /* хедер прижат кверху — и экран упражнения подтянут ближе */
   .lp.dm:not(.embedded):not(.single) .top > :first-child:not(.dots) { margin-top: 11px }          /* «назад» — на уровне кружков, а не подписей времени */
   .lp:not(.embedded):not(.single) .pb { flex: none; width: 500px; max-width: calc(100% - 140px); height: 12px }
   .lp:not(.embedded):not(.single) .body { max-width: 760px; gap: 18px; padding-top: 22px }

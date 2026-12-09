@@ -27,6 +27,19 @@ ok('коллега правит общий курс: автор тот же, upd
 const g = await C.get('k1')
 ok('прочитать', g.title === 'Правка коллеги' && g.items.length === 4 && g.loose.length === 1)
 ok('список общий', (await C.list()).length === 1 && (await C.list())[0].count === 4)
+// 10.12.2026: список читает только нужные поля; число заданий — из count; «мои» — по teacherId
+ok('put пишет count; список берёт его из документа', store.get('courses/k1').count === 4)
+{ store.set('courses/old1', { title: 'Старый', teacherId: other, items: [{ id: 'a' }, { id: 'b' }] })          // курс без count (до 10.12.2026)
+  const all = await C.list(me), o = all.find((x: any) => x.id === 'old1')
+  ok('старый курс без count: число заданий посчитано и запомнено', o?.count === 2 && store.get('courses/old1').count === 2)
+  ok('без mine — все курсы', all.length === 2)
+  const mine = await C.list(me, { mine: true }), theirs = await C.list(other, { mine: true })
+  ok('mine — только свои (teacherId)', mine.length === 1 && mine[0].id === 'k1' && theirs.length === 1 && theirs[0].id === 'old1')
+  store.set('users/' + me, { courseArch: ['old1'] })          // архив преподавателя: у него в архиве old1
+  const sk = await C.list(me, { arch: 'skip' }), on = await C.list(me, { arch: 'only' })
+  ok('arch=skip — без архивных, arch=only — только архивные', sk.length === 1 && sk[0].id === 'k1' && on.length === 1 && on[0].id === 'old1' && (await C.list(me)).length === 2)
+  ok('arch=only при пустом архиве — пусто', (await C.list(other, { arch: 'only' })).length === 0)
+  store.delete('courses/old1'); store.delete('users/' + me) }
 ok('неизвестный тип / кривой id / повтор id — 400', await code(C.put(me, 'k1', { items: [{ id: 'a', type: 'boom', title: '' }] })) === 400
   && await code(C.put(me, 'a/b', course)) === 400 && await code(C.put(me, 'k1', { items: [{ id: 'a', type: 'lesson' }, { id: 'a', type: 'test' }] })) === 400)
 ok('без items — 400', await code(C.put(me, 'k1', { title: 'x' })) === 400)

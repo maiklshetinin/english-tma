@@ -41,7 +41,7 @@ const mkRef = (c: string, id: string): Ref => ({
   async set(d, o) { apply('set', this, d, o) }, async update(d) { apply('update', this, d) }, async delete() { apply('delete', this) },
 })
 const query = (c: string, filters: [string, string, unknown][] = [], order?: string, lim?: number): any => ({
-  orderBy: (f: string) => query(c, filters, f, lim), limit: (n: number) => query(c, filters, order, n),
+  select: (..._f: string[]) => query(c, filters, order, lim), orderBy: (f: string) => query(c, filters, f, lim), limit: (n: number) => query(c, filters, order, n),
   where: (f: string, op: string, v: unknown) => { if (!['==', 'array-contains', '>=', '<='].includes(op)) throw new Error('fake: only ==, array-contains, >=, <='); return query(c, [...filters, [f, op, v]]) },
   async get() {
     const docs = [...store.keys()].filter(k => k.startsWith(c + '/') && !k.slice(c.length + 1).includes('/'))
@@ -59,6 +59,7 @@ export const db: any = {
     async add(d: Doc) { const ref = mkRef(c, `auto${++autoId}`); apply('set', ref, d); return ref },
     where: (f: string, op: string, v: unknown) => query(c).where(f, op, v),
     orderBy: (x: string) => query(c).orderBy(x),
+    select: (..._f: string[]) => query(c),
     get: () => query(c).get(),
   }),
   batch() {

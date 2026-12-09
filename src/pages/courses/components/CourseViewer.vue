@@ -71,8 +71,10 @@ async function loadCourse(id) {
     if (props.student) { const r = await apiRequest(`/my/courses/${id}`); if (!r.ok) throw new Error(`(${r.status})`); const d = await r.json(); course.value = d; run.value = d.run }
     else if (!online) { course.value = JSON.parse(localStorage.getItem(LOCAL)); if (self) run.value = readRun(id) }
     else {
-      const r = await apiRequest(`/courses/${id}`); if (!r.ok) throw new Error(`(${r.status})`); course.value = await r.json()
-      if (self) { const q = await apiRequest(`/courses/${id}/run`).catch(() => null); run.value = q?.ok ? await q.json() : { done: 0, lessons: {} } }
+      // курс и своё прохождение просим одновременно (раньше «run» ждал, пока придёт весь курс)
+      const [r, q] = await Promise.all([apiRequest(`/courses/${id}`), self ? apiRequest(`/courses/${id}/run`).catch(() => null) : null])
+      if (!r.ok) throw new Error(`(${r.status})`); course.value = await r.json()
+      if (self) run.value = q?.ok ? await q.json() : { done: 0, lessons: {} }
     }
   } catch (e) { err.value = e.message } finally { loading.value = false }
   nextTick(() => { restore(); scrollToLast() })

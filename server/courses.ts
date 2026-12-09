@@ -167,11 +167,26 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
   }
 
   return {
-    /** Список своих курсов (без заданий): [{ id, title, count, updatedAt }] */
-    async list() {
-      const docs = (await col().get()).docs
-      return docs.map((d) => { const c = pub(d.id, d.data()); return { id: c.id, title: c.title, count: c.items.length, ...(c.cover ? { cover: c.cover } : {}), updatedAt: c.updatedAt, assigned: c.assigned?.length ?? 0 } })
-        .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    /** Список курсов (без заданий): [{ id, title, count, updatedAt }]. mine — только созданные этим преподавателем (teacherId).
+     *  10.12.2026: раньше читали курсы ЦЕЛИКОМ (все экраны, заметки, рисунки) ради названия и числа заданий — теперь select() только этих полей;
+     *  число заданий хранится в count (пишет put). У старых курсов count нет — один раз считаем по items и запоминаем.
+     *  arch — архив курсов этого преподавателя (users/{uid}.courseArch): 'skip' — архивные не отдаём (ряд «Курсы»), 'only' — только архивные (когда открыли архив). */
+    async list(uid?: string, { mine = false, arch }: { mine?: boolean; arch?: 'skip' | 'only' } = {}) {
+      const archIds = new Set<string>(arch && uid ? (((await db.collection('users').doc(uid).get()).get('courseArch') as string[] | undefined) ?? []) : [])
+      if (arch === 'only' && !archIds.size) return []
+      const q: any = mine && uid ? col().where('teacherId', '==', uid) : col()
+      const docs = ((await q.select('title', 'cover', 'updatedAt', 'assigned', 'count').get()).docs as { id: string; data(): Record<string, any> }[])
+        .filter((d) => !arch || archIds.has(d.id) === (arch === 'only'))          // у архивных читаем только эти поля — без содержимого, пересчёта count и обложек
+      const rows = await Promise.all(docs.map(async (d) => {
+        const x = d.data()
+        let count: number = x.count
+        if (!Number.isInteger(count)) {
+          count = (((await col().doc(d.id).get()).data() ?? {}).items ?? []).length
+          await col().doc(d.id).update({ count }).catch(() => {})          // updatedAt не трогаем — порядок списка не меняется
+        }
+        return { id: d.id, title: x.title ?? '', count, ...(x.cover ? { cover: x.cover as string } : {}), updatedAt: x.updatedAt?.toMillis?.() as number | undefined, assigned: x.assigned?.length ?? 0 }
+      }))
+      return rows.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     },
     async get(rawId: unknown) { const id = checkId(rawId), s = await found(id); return pub(id, s.data()!) },
     /** Сохранить курс целиком (создать, если ещё нет). */
@@ -227,10 +242,10 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
         if (/^[A-Za-z0-9_-]{1,60}$/.test(k) && typeof v === 'string' && v.length <= 600 && (isOurKey(v) || isMediaUrl(v))) thumbs[k] = v
       }
       const ref = col().doc(id), s = await ref.get()
-      if (!s.exists && (await col().get()).size >= COURSES_MAX) throw fail(413, 'too many courses')
+      if (!s.exists && (await col().select().get()).size >= COURSES_MAX) throw fail(413, 'too many courses')
       const tasks = items.filter((x) => x.type !== 'unit').length
       const doc = { updatedBy: uid, title: str(b.title, 120) || 'Без названия', mode: b.mode === 'line' ? 'line' : 'wave',
-        progress: Math.max(0, Math.min(tasks, num(b.progress))), items, loose, notes, ink, templates, presets, thumbs, updatedAt: FieldValue.serverTimestamp() }
+        progress: Math.max(0, Math.min(tasks, num(b.progress))), count: items.length, items, loose, notes, ink, templates, presets, thumbs, updatedAt: FieldValue.serverTimestamp() }
       // 24.11.2026: курс уже есть — update, а не set({ merge: true }): merge сливает вложенные поля (presets), и удалённый пресет
       // или сброшенная настройка возвращались из базы. update меняет поле целиком; teacherId, createdAt, assigned не трогает
       if (s.exists) await ref.update(doc)

@@ -19,15 +19,27 @@ async function load() {
     try { const d = JSON.parse(localStorage.getItem(LOCAL)); list.value = d?.items ? [{ id: d.id || 'local', title: d.title, count: d.items.length }] : [] } catch { list.value = [] }
     return
   }
-  try { const r = await apiRequest('/courses'); if (!r.ok) throw new Error(`(${r.status})`); list.value = (await r.json()).courses; err.value = '' }
+  try { const r = await apiRequest(query('skip')); if (!r.ok) throw new Error(`(${r.status})`); list.value = (await r.json()).courses; err.value = '' }
   catch (e) { err.value = e.message; list.value ??= [] }
 }
 // Архив (26.11.2026, макет «Курсы: убрать в архив»): у каждого преподавателя свой — сервер, users/{uid}.courseArch; без сети — этот браузер.
 // Курс в архиве не показывается в ряду; в конце ряда — плитка «Архив» (если там что-то есть), нажали — ряд показывает архивные, «← Все курсы» — назад
-const ARCH = 'tma.courseArch.v1', arch = ref([]), archView = ref(false)
+// 10.12.2026: MINE_ONLY = true — сервер отдаёт только курсы, созданные этим преподавателем; false — общий список всех преподавателей (как раньше).
+// Архивные курсы в ряд «Курсы» не запрашиваем вообще (?arch=skip): их список и обложки грузятся один раз, когда открыли «Архив» (?arch=only)
+const MINE_ONLY = false
+const ARCH = 'tma.courseArch.v1', arch = ref([]), archView = ref(false), archLoaded = ref(!online)          // archLoaded — архивные курсы уже в списке (без сети в списке и так всё)
 async function loadArch() {
   if (!online) { try { arch.value = JSON.parse(localStorage.getItem(ARCH)) || [] } catch { arch.value = [] } return }
   try { const r = await apiRequest('/me/course-archive'); if (r.ok) arch.value = (await r.json()).ids ?? [] } catch { /* без сети — пусто */ }
+}
+const query = (arch) => `/courses?${MINE_ONLY ? 'mine=1&' : ''}arch=${arch}`
+async function loadArchived() {          // архивные курсы — только когда открыли архив
+  if (archLoaded.value) return
+  try {
+    const r = await apiRequest(query('only')); if (!r.ok) throw new Error(`(${r.status})`)
+    const have = new Set((list.value ?? []).map((c) => c.id)), add = (await r.json()).courses.filter((c) => !have.has(c.id))
+    list.value = [...(list.value ?? []), ...add].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)); archLoaded.value = true
+  } catch (e) { showToast('Не удалось открыть архив курсов', null, 'bad') }
 }
 // 27.11.2026: открыт урок (#/path?c=…&l=…) — ряд курсов закрыт уроком и не нужен: обновление страницы внутри урока не читает ни список, ни архив.
 // Закрыли урок (или урока и не было) — читаем один раз.
@@ -43,13 +55,15 @@ async function setArch(id, on) {
 }
 const archived = computed(() => (list.value ?? []).filter((c) => arch.value.includes(c.id)))
 const shown = computed(() => (list.value ?? []).filter((c) => arch.value.includes(c.id) === archView.value))
-watch(() => archived.value.length, (n) => { if (!n) archView.value = false })
+// сколько курсов в архиве: пока архив не открывали — по списку id (/me/course-archive), потом — по самим курсам
+const archN = computed(() => (archLoaded.value ? archived.value.length : arch.value.length))
+watch(archN, (n) => { if (!n) archView.value = false })
 async function archiveSel(on = true) {
   const c = list.value?.find((x) => x.id === props.selected); if (!c) return
   if (!(await setArch(c.id, on))) return
   showToast(on ? `Курс в архиве: ${c.title}` : `Курс вернулся: ${c.title}`, async () => { await setArch(c.id, !on); emit('update:selected', c.id) })
 }
-function toArch(on) { archView.value = on; const l = shown.value; emit('update:selected', l[0]?.id ?? null) }
+async function toArch(on) { archView.value = on; if (on) await loadArchived(); const l = shown.value; emit('update:selected', l[0]?.id ?? null) }
 // выбран первый курс, пока не выбрали другой (из показанных: обычные или архивные)
 watch([list, shown], () => { const l = shown.value; if (list.value && !l.some(c => c.id === props.selected)) { const n = l[0]?.id ?? null; if (n !== props.selected) emit('update:selected', n) } })
 const open = (id) => router.push({ name: 'courses', query: { id } })
@@ -67,11 +81,11 @@ defineExpose({ open, archiveSel, isArch: () => archView.value, removeSel: () => 
 // или Ctrl+V. Режется по центру в квадрат 240×240 и уходит в хранилище курса (сервер: POST /courses/:id/cover). Убрать — «Сбросить»
 const coverIn = ref(null), coverBusy = ref(''), coverUrl = ref({})
 async function coverUrls() {
-  const keys = (list.value ?? []).map((c) => c.cover).filter((k) => k && !(k in coverUrl.value))
+  const keys = shown.value.map((c) => c.cover).filter((k) => k && !(k in coverUrl.value))
   if (!keys.length || !online) return
   try { const r = await apiRequest('/media/view', { method: 'POST', body: JSON.stringify({ keys }) }); if (r.ok) coverUrl.value = { ...coverUrl.value, ...(await r.json()).urls } } catch { /* без сети — позже */ }
 }
-watch(list, coverUrls)
+watch(shown, coverUrls)          // архивные курсы в списке только после открытия архива — их картинки тоже
 async function coverCut(file) {
   const bmp = await createImageBitmap(file), s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas'); c.width = c.height = 240
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 240, 240)
@@ -121,7 +135,7 @@ async function remove(c) {
     <div class="ch">
       <div v-if="list === null" class="sk" />
       <div v-else-if="list.length" ref="row" class="grid" :class="{ fr: moreR, fl: moreL, arv: archView }" role="tablist" aria-label="Курсы" @scroll="edges">
-        <div v-if="archView" class="clah"><button type="button" class="clab" @click="toArch(false)">← Все курсы</button><span>Архив · {{ archived.length }}</span></div>
+        <div v-if="archView" class="clah"><button type="button" class="clab" @click="toArch(false)">← Все курсы</button><span>Архив · {{ archN }}</span></div>
         <div v-for="(c, i) in shown" :key="c.id" class="cc" :class="{ on: c.id === selected }" role="tab" :aria-selected="c.id === selected" tabindex="0"
           :title="`${c.title} · ${c.count} ${word(c.count)}${c.updatedAt ? ' · изменён ' + ago(c.updatedAt) : ''}\nНажмите — посмотреть ниже, дважды — открыть в редакторе`"
           @click="emit('update:selected', c.id)" @dblclick="open(c.id)" @keydown.enter="open(c.id)" @dragover.prevent @drop.prevent="emit('update:selected', c.id); setCover(c.id, $event.dataTransfer?.files?.[0])">
@@ -129,7 +143,7 @@ async function remove(c) {
           <b>{{ c.title }}</b>
         </div>
         <button v-if="!archView" class="new" type="button" title="Новый курс" aria-label="Новый курс" @click="open('new')"><span class="ic"><AppIcon name="plus" :size="22" /></span><small>Новый курс</small></button>
-        <button v-if="!archView && archived.length" class="cla" type="button" :title="`Архив курсов: ${archived.length} — убраны из ряда (видите только вы)`" @click="toArch(true)"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" /></svg><i>{{ archived.length }}</i></span><b>Архив</b></button>
+        <button v-if="!archView && archN" class="cla" type="button" :title="`Архив курсов: ${archN} — убраны из ряда (видите только вы)`" @click="toArch(true)"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" /></svg><i>{{ archN }}</i></span><b>Архив</b></button>
       </div>
       <button v-else class="new" type="button" title="Новый курс" aria-label="Новый курс" @click="open('new')"><span class="ic"><AppIcon name="plus" :size="22" /></span><small>Новый курс</small></button>
     </div>

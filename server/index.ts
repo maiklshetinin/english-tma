@@ -315,7 +315,7 @@ app.get('/progress/log', requireUser, wrap(async (req, res) => {
 }))
 app.get('/progress/log/days', requireUser, wrap(async (req, res) => res.json(await learn.runDays(req.user, req.query.studentId, { tz: tzOf(req.query.tz) }))))      // сводка по дням для графиков и шапок
 app.post('/progress/log/remove', requireUser, requireTeacher, wrap(async (req, res) => res.json(await learn.removeLogs(req.user, req.body))))      // { studentId?, runs? } — весь журнал или выбранные заходы
-app.get('/courses', requireUser, requireTeacher, wrap(async (req, res) => res.json({ courses: await courses.list(), storage: storage.ready })))
+app.get('/courses', requireUser, requireTeacher, wrap(async (req, res) => res.json({ courses: await courses.list(req.user.uid, { mine: req.query.mine === '1', arch: req.query.arch === 'skip' || req.query.arch === 'only' ? req.query.arch : undefined }), storage: storage.ready })))
 // Архив курсов (26.11.2026): у каждого преподавателя свой — id курсов в users/{uid}.courseArch. Курс только прячется из ряда «Курсы»; ученикам он остаётся
 app.get('/me/course-archive', requireUser, requireTeacher, wrap(async (req, res) => { const d = await db.collection('users').doc(req.user.uid).get(); res.json({ ids: (d.get('courseArch') as string[] | undefined) ?? [] }) }))
 app.post('/me/course-archive', requireUser, requireTeacher, wrap(async (req, res) => {          // { id, on } → { ids }
