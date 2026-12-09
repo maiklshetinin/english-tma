@@ -5,7 +5,7 @@ import type { Part } from './assemble'
 import type { Req } from './_core/api'
 
 export interface EditorTools {
-  assemble?(raw: any): { parts: Part[]; warn: string[] }          // «Как собирается»: что уйдёт в чат и в модели из JSON экрана
+  assemble?(raw: any): { parts: Part[]; warn: string[] }          // «Как собирается»: что уйдёт в модели из JSON экрана
   requests?(raw: any): Req[]                                      // «Запрос в API»: какие объекты уйдут по сети
 }
 const FILES = import.meta.glob('./*/editor.ts', { eager: true }) as Record<string, { default?: EditorTools }>

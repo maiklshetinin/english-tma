@@ -82,7 +82,6 @@ pages/
 ├── dev/
 │   ├── components/
 │   │   ├── DevActivity.vue
-│   │   ├── DevAi.vue
 │   │   ├── DevConsole.vue
 │   │   ├── DevDeploy.vue
 │   │   ├── DevServer.vue

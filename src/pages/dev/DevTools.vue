@@ -10,7 +10,6 @@ import DevUsage from './components/DevUsage.vue'
 import DevServer from './components/DevServer.vue'
 import DevActivity from './components/DevActivity.vue'
 import DevVisits from './components/DevVisits.vue'
-import DevAi from './components/DevAi.vue'
 import { theme } from '../../composables/useTelegram'
 // Вид — как панель «Графики» в уроке (CourseViewer.vue): перегородка с «ручкой», размер «ширина × высота» пока тянешь,
 // вкладки как в DevTools и свой выключатель «Тёмная» (общий с «Графиками»: tma.graphsTheme; не трогали — как у приложения)
@@ -57,7 +56,7 @@ const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'Backquote') {
 onMounted(() => { clamp(); dock(); addEventListener('resize', onResize); addEventListener('keydown', onKey); addEventListener('pointerdown', onDownCapture, true) })
 onBeforeUnmount(() => { st.open && document.getElementById('app')?.classList.remove('dt-docked', 'dt-docked-b'); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); removeEventListener('pointerdown', onDownCapture, true) })
 
-const TABS = [['console', 'Консоль'], ['usage', 'Нагрузка'], ['server', 'Сервер'], ['visits', 'Логи'], ['activity', 'Активность'], ['ai', 'ИИ']]
+const TABS = [['console', 'Консоль'], ['usage', 'Нагрузка'], ['server', 'Сервер'], ['visits', 'Логи'], ['activity', 'Активность']]
 
 </script>
 
@@ -81,7 +80,6 @@ const TABS = [['console', 'Консоль'], ['usage', 'Нагрузка'], ['se
       <section v-else-if="st.tab === 'usage'" class="pane"><DevUsage /></section>
       <section v-else-if="st.tab === 'visits'" class="pane"><DevVisits /></section>
       <section v-else-if="st.tab === 'activity'" class="pane"><DevActivity /></section>
-      <section v-else-if="st.tab === 'ai'" class="pane"><DevAi /></section>
       <section v-else class="pane"><DevServer /></section>
     </aside>
   </Teleport>

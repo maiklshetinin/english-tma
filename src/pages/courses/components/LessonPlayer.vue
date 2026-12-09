@@ -61,7 +61,7 @@ const src = (v, k) => (!v || (props.idle && (k === 'audio' || k === 'video')) ? 
 let au = null
 const mine = reactive({ ok: 0, all: 0 })           // счёт этого экрана (для ветки в редакторе)
 const { hapticResult, hapticTick } = useTelegram()      // виброотклик на ответы (в Профиле можно выключить)
-const st = reactive({ wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], order: [], L: [], R: [], pool: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, ai: null, busy: false, took: null, spoke: 0, mf: {}, mfr: null })          // mf, mfr — «Красный Мерфи»: вписанное по полям и итог проверки (25.11.2026); took — время выполнения, с; spoke — сколько говорил (Kp), 24.11.2026; ai, busy — «Ответ по смыслу» (проверка через мост с чатом)
+const st = reactive({ wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], order: [], L: [], R: [], pool: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, kp: null, took: null, spoke: 0, mf: {}, mfr: null })          // mf, mfr — «Красный Мерфи»: вписанное по полям и итог проверки (25.11.2026); took — время выполнения, с; spoke — сколько говорил (Kp), 24.11.2026; ai, busy — «Ответ по смыслу» (проверка через мост с чатом)
 // Время выполнения упражнения (24.11.2026): от открытия экрана до результата (проверки); пока вкладка скрыта — не считается.
 // Его видно в подвале у результата, оно же уходит в журнал заходов (answer → took), урок = сумма этих времён (spent).
 // Экраны без оценки (вступление, подсказка, разговор) — до «Продолжить»
@@ -86,7 +86,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', exVis); cle
 const tookT = computed(() => { const s = st.took ?? 0; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })
 function setup() {
   exClose()
-  Object.assign(st, { wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, ai: null, busy: false, took: null, spoke: 0, mf: {}, mfr: null }); Object.assign(mine, { ok: 0, all: 0 })
+  Object.assign(st, { wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, kp: null, took: null, spoke: 0, mf: {}, mfr: null }); Object.assign(mine, { ok: 0, all: 0 })
   armed.value = false
   if (!props.edit && !props.mini && !props.idle && step.value) {
     exIdx = i.value; exHid = 0; exHidAt = document.hidden ? Date.now() : 0
@@ -232,7 +232,7 @@ function sendText() { if (st.text.trim()) st.done = true }
 function report(text) { const s = step.value, t = String(text ?? '').trim(); if (!props.track || !s || !t) return; emit('answer', { step: s, ok: null, text: t, took: exT0 ? Math.round(exMs() / 1000) : undefined, pos: i.value }) }
 
 // ---- дальше ----
-const later = computed(() => (retry || props.again) && st.done && (scored(step.value) || (step.value?.kind === 'mf' && step.value.mode !== 'info')) && !right.value && !st.ai?.error)          // ошибка → «вернёмся в конце» (без проверки ИИ — не ошибка)
+const later = computed(() => (retry || props.again) && st.done && (scored(step.value) || (step.value?.kind === 'mf' && step.value.mode !== 'info')) && !right.value)
 // «Ответ по смыслу» меньше 60 % возвращается в конце урока только один раз: вторая попытка снова мимо — урок идёт дальше
 const kpBack = new Set()
 // на ветке в редакторе повтор встаёт в конец сразу, как только ответили неверно (не ждём «Продолжить»)
@@ -279,7 +279,7 @@ watch(() => st.done, (d) => {
   // «Ответь на вопрос» — без оценки, но ответ пишем в журнал заходов и в «с места» (05.12.2026): раньше возвращались тут же — упражнение в историю не попадало,
   // а после «К курсу» не было «Продолжить со 2-го». ok: null — как у «Разговора» (report), в память слов не идёт как ошибка
   if (s.kind === 'answer') { if (st.text?.trim()) emit('answer', { took: st.took ?? undefined, pos: i.value, step: s, ok: null, text: answerText(s) }); return }
-  emit('answer', { took: st.took ?? undefined, pos: i.value, step: s, ok: s.kind === 'kp' && st.ai?.error ? null : s.kind === 'pairs' ? !st.wrong.length : s.kind === 'choice' ? st.picked === (s.ans ?? 0) : st.res === true, wrong: [...st.wrong], text: answerText(s), score: st.ai?.score })          // ИИ не ответил — без оценки
+  emit('answer', { took: st.took ?? undefined, pos: i.value, step: s, ok: s.kind === 'pairs' ? !st.wrong.length : s.kind === 'choice' ? st.picked === (s.ans ?? 0) : st.res === true, wrong: [...st.wrong], text: answerText(s), score: st.kp?.score })
 })
 // всё объявлено — теперь можно запускать (immediate вызывает setup сразу)
 watch([i, () => (props.single || props.embedded ? JSON.stringify(step.value) : props.steps)], setup, { immediate: true })     // в конструкторе — заново при каждой правке
@@ -295,7 +295,7 @@ const needCheck = computed(() => !st.done && ((step.value?.kind === 'gap' && !st
 const sortLeft = computed(() => (step.value?.kind !== 'sort' ? 0 : step.value.tw ? st.tw.flat().filter(v => !v.trim()).length : st.order.filter(k => st.place[k] == null).length))
 // «Заполни таблицу» (Настя, 18.11.2026): банк слов, образцы зачёркнуты; ученик вписывает форму в колонку — порядок в колонке не важен
 const chatKp = computed(() => step.value?.kind === 'kp')          // строка ввода как в чате — в подвале экрана
-const canCheck = computed(() => { const k = step.value?.kind, pc = defOf(k)?.play?.canCheck; return k === 'mf' ? mfFields(step.value).length > 0 && mfFields(step.value).every(f => (st.mf[f.k] ?? '').trim()) : k === 'kp' ? !!st.text.trim() && !st.busy : pc ? pc(step.value, st) : k === 'sort' ? (step.value.tw ? st.tw.flat().length > 0 : (step.value.items?.length ?? 0) > 0) && sortLeft.value === 0 : typedAll.value })
+const canCheck = computed(() => { const k = step.value?.kind, pc = defOf(k)?.play?.canCheck; return k === 'mf' ? mfFields(step.value).length > 0 && mfFields(step.value).every(f => (st.mf[f.k] ?? '').trim()) : k === 'kp' ? !!st.text.trim() : pc ? pc(step.value, st) : k === 'sort' ? (step.value.tw ? st.tw.flat().length > 0 : (step.value.items?.length ?? 0) > 0) && sortLeft.value === 0 : typedAll.value })
 function sortPick(k) { if (!st.done) st.sel = st.sel === k ? null : k }
 function sortPut(c) { if (st.done || st.sel == null) return; st.place = { ...st.place, [st.sel]: c }; st.sel = null; hapticTick?.() }
 function sortBack(k) { if (st.done) return; const p = { ...st.place }; delete p[k]; st.place = p }
@@ -303,19 +303,15 @@ const sortOkAt = (k) => st.place[k] === step.value.items[k].c
 function checkAny() {
   const s = step.value; if (st.done || !canCheck.value) return
   freeze()          // «Готово» нажали — время остановилось (проверка ИИ идёт дольше, но в урок это не пишем)
-  if (s.kind === 'kp') return aiCheck()
+  if (s.kind === 'kp') return kpDone()
   if (s.kind === 'mf') { st.mfr = mfCheck(s, st.mf); return verdict(st.mfr.all) }
   const pv = defOf(s.kind)?.play?.verdict; if (pv) return verdict(pv(s, st))          // «Найди лишнее»: verdict из def.ts
   if (s.kind === 'sort' && s.tw) { st.twr = twCheck(s, st.tw); return verdict(st.twr.all) }
   if (s.kind === 'sort') return verdict((s.items ?? []).every((_, k) => sortOkAt(k)))
   check()
 }
-// «Ответ по смыслу» (exercises/kp): итог уже посчитан по ходу речи — «Готово» подводит его сразу, без ожидания (kpResult — exercises/kp/check.js).
-// Не вышло (нет сессии, ошибка) — экран закрывается без оценки: эталон открыт, в ошибки урока ничего не идёт
-function aiCheck() {
-  try { st.ai = kpResult(step.value); verdict(st.ai.ok) }
-  catch (e) { st.ai = { error: `Проверка недоступна (${e?.message || 'ошибка'}). Сравните ответ с эталоном.` }; st.done = true }
-}
+// «Ответ по смыслу» (exercises/kp): итог уже посчитан по ходу речи — «Готово» подводит его сразу (kpResult — exercises/kp/check.js)
+function kpDone() { st.kp = kpResult(step.value); verdict(st.kp.ok) }
 onMounted(() => { if (!props.mini) addEventListener('keydown', onKey) }); onUnmounted(() => removeEventListener('keydown', onKey))
 
 // ---- Кружки сверху вместо прогрессбара (08.12.2026): как мини-путь урока на карточке Chapter (CourseViewer .lt) ----
@@ -359,7 +355,7 @@ const win = computed(() => {
 // ---- Упражнения-шаблоны (src/exercises): экран рисует шаблон своего типа, плеер даёт ему состояние и действия ----
 const edApi = useEdit()
 // ответ — зелёный или красный подвал и звук (один раз на ответ)
-const fbState = computed(() => (isFinal.value || props.edit || st.ai?.error ? '' : (checks.value && st.done && right.value) || (step.value?.kind === 'speak' && st.done) ? 'good' : checks.value && st.done && !right.value ? 'bad' : ''))
+const fbState = computed(() => (isFinal.value || props.edit ? '' : (checks.value && st.done && right.value) || (step.value?.kind === 'speak' && st.done) ? 'good' : checks.value && st.done && !right.value ? 'bad' : ''))
 watch(fbState, (v) => { if (v) sfxResult(v === 'good') })          // в правке на ветке — «изменено» и файлы (от LessonRail)
 const ex = computed(() => (isFinal.value ? null : exOf(step.value)))
 providePlay(reactive({

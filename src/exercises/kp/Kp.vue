@@ -73,9 +73,9 @@ function dictate() {
     level: (v) => { dicLvl.value = dicLvl.value * 0.6 + v * 0.4 },
   } })
 }
-const pttTap = () => { if (dic.value === 'live' || dic.value === 'connecting') dicS?.stop(); else if (dic.value === 'idle' && !p.st.busy && !idle.value) dictate() }
-watch(() => p.st.busy || p.st.done, (v) => { if (v) dicS?.stop() })
-onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); clearInterval(thinkTm); clearInterval(lvTm); cancelAnimationFrame(waveRaf); clearInterval(waveTm); try { document.body.classList.remove('kjl-on') } catch { /* */ } })
+const pttTap = () => { if (dic.value === 'live' || dic.value === 'connecting') dicS?.stop(); else if (dic.value === 'idle' && !idle.value) dictate() }
+watch(() => p.st.done, (v) => { if (v) dicS?.stop() })
+onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); clearInterval(lvTm); cancelAnimationFrame(waveRaf); clearInterval(waveTm); try { document.body.classList.remove('kjl-on') } catch { /* */ } })
 
 // ---------- Вторая расшифровка (Transcribe Live): что она слышит, пока микрофон включён ----------
 const trSt = computed(() => net.value?.tr ?? null)
@@ -133,12 +133,8 @@ const txArc = computed(() => { const [x, y] = pt(txPct.value / 100, 48); return 
 const txNeedle = computed(() => pt(txPct.value / 100, 38))
 const tick = computed(() => [pt(pass.value / 100, 40), pt(pass.value / 100, 56)])
 
-// ---------- «Готово»: ожидание итога и результат ----------
-const thinking = computed(() => p.st.busy && !p.st.done && !p.edit)
-const thinkSec = ref(0)
-let thinkTm = 0
-watch(thinking, (on) => { clearInterval(thinkTm); thinkTm = 0; thinkSec.value = 0; if (on && props.part === 'body') { const t0 = Date.now(); thinkTm = setInterval(() => { thinkSec.value = Math.floor((Date.now() - t0) / 1000) }, 1000) } })
-const r = computed(() => p.st.ai)                          // { score, missed, feedback } или { error }
+// ---------- «Готово»: результат ----------
+const r = computed(() => p.st.kp)                          // { score, ok, missed, feedback } — плеер кладёт при «Готово» (kp/check.js)
 const tier = computed(() => { const s = r.value?.score ?? 0; return s >= pass.value ? 'ok' : s >= 40 ? 'mid' : 'low' })
 const tierT = { ok: 'Зачтено', mid: 'Почти', low: 'Не зачтено' }
 
@@ -204,7 +200,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
     </div>
   </template>
   <template v-else-if="part === 'fb' && p.st.done && r">
-    <small>{{ r.error ? 'Без проверки' : tierT[tier] }}</small><span class="fs">{{ r.error ? 'Сравните свой ответ с эталоном' : r.feedback }}</span>
+    <small>{{ tierT[tier] }}</small><span class="fs">{{ r.feedback }}</span>
   </template>
   <!-- строка ввода в подвале: «рация» (нажал — говоришь, нажал ещё раз — выключил) и «Готово»; под ней — тихо: состояние Live и расшифровки -->
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
@@ -212,14 +208,14 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
       <div v-if="trShow" class="kcd kct" aria-live="polite"><small class="kcl">{{ trName }} слышит</small>{{ trShow }}</div>
       <div v-if="liveDraft || dicErr" class="kcd" :class="{ er: dicErr && !liveDraft }" aria-live="polite"><small v-if="liveDraft" class="kcl">{{ lvName }} слышит</small>{{ liveDraft || dicErr }}</div>
       <div class="kpr">
-        <button type="button" class="kptt" :class="dic" :disabled="idle || p.st.busy" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, Live сразу засчитает слова' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
+        <button type="button" class="kptt" :class="dic" :disabled="idle" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, Live сразу засчитает слова' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
           <svg v-if="dic === 'live'" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
           <svg v-else viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
           <span v-if="dic === 'live'" class="kcwv" aria-hidden="true"><span class="kcwvs" :style="{ transform: `translateX(${-waveOff}px)` }"><i v-for="(v, i) in wave" :key="i" :style="{ height: waveH(v) + 'px' }" /></span></span>
           <b v-if="dic === 'live'">Слушаю<span class="kptlong"> · нажмите, чтобы сверить</span> · {{ dicSec }}</b>
           <b v-else>{{ dic === 'connecting' ? 'Подключаюсь…' : 'Нажмите и говорите' }}</b>
         </button>
-        <button type="button" class="kpdone" :class="{ busy: p.st.busy }" :disabled="!p.canCheck || idle || dic !== 'idle'" title="Закончить ответ — подвести итог" @click="p.checkAny()"><span v-if="!p.st.busy">Готово</span><i v-else class="kspin" /></button>
+        <button type="button" class="kpdone" :disabled="!p.canCheck || idle || dic !== 'idle'" title="Закончить ответ — подвести итог" @click="p.checkAny()">Готово</button>
       </div>
     </div>
     <div class="kcst">
@@ -335,8 +331,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px } .kntbtn { text-align: left; white-space: normal }
   .krb.kx { width: 40px; height: 40px; padding: 0; justify-content: center } .krb.kx .kxl { display: none }
 }
-.kpdone { flex: none; min-height: 46px; padding: 0 18px; border: 0; border-radius: 14px; background: #58cc02; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer } .kpdone:hover:not(:disabled) { background: #4fb802 } .kpdone:disabled { background: #e8e8e8; color: #b0b0b0; cursor: default } .kpdone.busy:disabled { background: #58cc02; color: #fff }
-.kspin { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; animation: kspin .8s linear infinite } @keyframes kspin { to { transform: rotate(360deg) } }
+.kpdone { flex: none; min-height: 46px; padding: 0 18px; border: 0; border-radius: 14px; background: #58cc02; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer } .kpdone:hover:not(:disabled) { background: #4fb802 } .kpdone:disabled { background: #e8e8e8; color: #b0b0b0; cursor: default }
 .kcwv { flex: none; width: 157px; height: 34px; margin-right: 6px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px); mask-image: linear-gradient(90deg, transparent, #000 28px) }          /* слева лента тает */
 .kcwvs { display: flex; align-items: center; gap: 4px; height: 100%; will-change: transform } .kcwv i { flex: none; width: 3px; min-height: 3px; border-radius: 2px; background: #6f6f6f }
 .kcwv i:nth-last-child(-n + 3) { background: #3a3a3a }          /* свежие полоски — темнее */

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { assemble } from './assemble'
 import { BALL } from './kp/defaults'
 
-describe('«Как собирается»: что уйдёт в чат и в модели', () => {
+describe('«Как собирается»: что уйдёт в модели', () => {
   it('«Ответ по смыслу»: роль стенографа с подставленными вопросом и эталоном, функция heard, порог', () => {
     const { parts, warn } = assemble({ kind: 'kp', text: 'Kiedy?', ideal: '==6 grudnia==' })
     expect(parts.map((p) => p.to.split(':')[0].split(' ·')[0])).toEqual(['Live', 'Live', 'Язык и порог зачёта (не текст)'])

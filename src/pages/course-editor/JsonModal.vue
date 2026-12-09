@@ -1,7 +1,7 @@
 <script setup>
 // Окно правки JSON — большое, «как в VS Code» (21.11.2026): вместо маленького поля в карточке.
 // Номера строк, подсветка, проверка на лету (строка с ошибкой — красным, клик по ошибке — к строке), «Форматировать» (Shift+Alt+F),
-// перенос строк вкл/выкл (Alt+Z), справа — «Как собирается» (что уйдёт в чат и в модели) — обновляется, пока печатаете.
+// перенос строк вкл/выкл (Alt+Z), справа — «Как собирается» (что уйдёт в модели) — обновляется, пока печатаете.
 // Ctrl+Enter / Ctrl+S — применить, Esc — закрыть (если меняли — спросит). В <body> через Teleport: холст с масштабом не мешает.
 // 23.11.2026: schema — «Что принимает» (src/exercises/schema.ts): справа список ключей упражнения с видом и подписью, есть в JSON —
 // подсвечен, нет — серым (нажать — вставить с действующим значением); «Применить» не пройдёт с неизвестным ключом, без обязательного
@@ -167,7 +167,7 @@ onMounted(() => nextTick(() => ed.value?.focus()))
           <button class="jb" :class="{ on: wrap }" title="Переносить длинные строки (Alt+Z)" @click="flipWrap">Перенос строк</button>
           <button v-if="srcTab" class="jb" :class="{ on: sideOf === 'src' }" title="Из чего собран этот экран — как он приходит из tools/json: тип и данные вопроса, с комментариями к полям" @click="sideOf === 'src' ? setSide('none') : setSide('src')">Исходник</button>
           <button v-if="schema" class="jb" :class="{ on: sideOf === 'keys' }" title="Какие ключи принимает это упражнение — справа; нажмите на ключ: есть — перейти, нет — вставить" @click="sideOf === 'keys' ? setSide('none') : setSide('keys')">Что принимает</button>
-          <button v-if="how" class="jb" :class="{ on: sideOf === 'how' }" title="Что из этого JSON уйдёт в чат и в модели — обновляется, пока печатаете" @click="sideOf === 'how' ? setSide('none') : setSide('how')">Как собирается</button>
+          <button v-if="how" class="jb" :class="{ on: sideOf === 'how' }" title="Что из этого JSON уйдёт в модели — обновляется, пока печатаете" @click="sideOf === 'how' ? setSide('none') : setSide('how')">Как собирается</button>
           <button v-if="reqs" class="jb" :class="{ on: sideOf === 'req' }" title="Объекты, которые уходят в API, — как их видит программист; пока печатаете — обновляются" @click="sideOf === 'req' ? setSide('none') : setSide('req')">Запрос в API</button>
           <slot name="actions" />
         </div>
