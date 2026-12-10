@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, type RItem } from './utils'
+import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, rate, previewOf, type RItem } from './utils'
 import type { Step } from '../../utils/lesson'
 
 const DAY = 86_400_000
@@ -47,5 +47,71 @@ describe('review', () => {
     const t = 1e12, old = { hist: [{ t: t + 3 * DAY, ok: true, ex: 'x' }, { t: t + 1000, ok: null, ex: 'x' }, { t, ok: true, ex: 'x' }] }
     const m = replay(old)!; expect(m.n).toBe(2); expect(levelOf(m.s)).toBe('medium')
     expect(stateOf(old as any, t + 3 * DAY).recall).toBe(100)
+  })
+})
+
+describe('review: оценка ученика 1–4', () => {
+  const t = 1e12
+  it('true / false — как раньше: «Хорошо» / «Снова»', () => {
+    expect(rate(undefined, true, t)).toEqual(rate(undefined, 3, t)); expect(rate(undefined, false, t)).toEqual(rate(undefined, 1, t))
+  })
+  it('«Легко» растит стабильность сильнее «Хорошо», «Трудно» слабее', () => {
+    const base = rate(undefined, 3, t), at = t + 3 * DAY
+    const s = (g: 1 | 2 | 3 | 4) => rate(base, g, at).s
+    expect(s(4)).toBeGreaterThan(s(3)); expect(s(3)).toBeGreaterThan(s(2)); expect(s(2)).toBeGreaterThan(s(1))
+  })
+  it('applyHits: g идёт в FSRS и в историю; replay по истории даёт ту же память', () => {
+    const items: Record<string, RItem> = {}
+    applyHits(items, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: true, g: 4 }], ctx, t)
+    expect(items['screen:c:l:s'].f).toEqual(rate(undefined, 4, t, undefined, true)); expect(items['screen:c:l:s'].hist[0].g).toBe(4)
+    expect(replay({ kind: 'screen', hist: items['screen:c:l:s'].hist })).toEqual(items['screen:c:l:s'].f)
+  })
+  it('без g история не получает поле g', () => {
+    const items: Record<string, RItem> = {}
+    applyHits(items, [{ text: 'merci', ok: true }], ctx, t)
+    expect('g' in items.merci.hist[0]).toBe(false)
+  })
+  it('previewOf: по четырём кнопкам срок не убывает; у освоенного экрана «Снова» — шаг, остальные — дни', () => {
+    const m = rate(undefined, 4, t, undefined, true), p = previewOf(m, m.due!)
+    expect(p).toHaveLength(4); expect(p[0].minutes).toBeGreaterThan(0)                 // Снова → переизучение, 10 мин
+    const d = p.slice(1).map(o => o.days)
+    expect(Math.min(...d)).toBeGreaterThanOrEqual(1); expect(d[0]).toBeLessThanOrEqual(d[1]); expect(d[1]).toBeLessThanOrEqual(d[2])
+    expect(previewOf(undefined, t)).toHaveLength(4)
+  })
+})
+
+describe('review: шаги изучения у экранов (как в карточках)', () => {
+  const t = 1e12, MIN = 60_000
+  const scr = (): RItem => ({ key: 'screen:c:l:s', kind: 'screen', text: 'x', hist: [] } as any)
+  it('новый экран: «Хорошо» — шаг 10 мин, «Легко» — сразу дни', () => {
+    const p = previewOf(undefined, t)
+    expect(p[0].minutes).toBeCloseTo(1, 5)          // Снова — 1 мин
+    expect(p[2].minutes).toBeCloseTo(10, 5)         // Хорошо — 10 мин
+    expect(p[3].minutes).toBe(0); expect(p[3].days).toBeGreaterThanOrEqual(1)
+  })
+  it('у экрана в памяти есть step и due; у слова — нет (слова считаются, как раньше)', () => {
+    const a: Record<string, RItem> = {}
+    applyHits(a, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: true, g: 3 }], ctx, t)
+    expect(a['screen:c:l:s'].f!.due).toBe(t + 10 * MIN); expect(a['screen:c:l:s'].due).toBe(t + 10 * MIN)
+    const w: Record<string, RItem> = {}
+    applyHits(w, [{ text: 'merci', ok: true }], ctx, t)
+    expect(w.merci.f!.due).toBeUndefined()
+  })
+  it('stateOf: экран на шаге — due по шагу и learn; «Снова» не считается «подойдёт сразу»', () => {
+    const a: Record<string, RItem> = {}
+    applyHits(a, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: false, g: 1 }], ctx, t)
+    const st = stateOf(a['screen:c:l:s'], t + MIN)
+    expect(st.learn).toBe(true); expect(st.due).toBe(t + MIN)          // Снова на новом — 1 мин
+  })
+  it('после выпуска из шагов экран ведётся в днях; due совпадает с подписью кнопки', () => {
+    let m = rate(undefined, 4, t, undefined, true)                      // Легко — сразу в дни
+    expect(m.st).toBe(2)
+    const at = m.due!, d = previewOf(m, at)[2]
+    expect(rate(m, 3, at, undefined, true).due).toBe(at + d.days * 86_400_000)
+  })
+  it('replay по истории экрана восстанавливает ту же память со step и due', () => {
+    const a: Record<string, RItem> = {}
+    for (const [k, g] of [[0, 3], [1, 3], [2, 4]] as const) applyHits(a, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: true, g: g as 3 | 4 }], ctx, t + k * 10 * MIN)
+    expect(replay(a['screen:c:l:s'])).toEqual(a['screen:c:l:s'].f)
   })
 })

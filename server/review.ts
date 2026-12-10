@@ -10,7 +10,7 @@ import { makeAccess } from './access.js'
 import { str, id } from './clean.js'
 import type { TokenUser } from './types.js'
 
-export interface ReviewHist { t: number; ok: boolean | null; ex: string; lesson?: string }
+export interface ReviewHist { t: number; ok: boolean | null; ex: string; lesson?: string; g?: 1 | 2 | 3 | 4 }      // g — оценка ученика на 4 кнопках (1 Снова … 4 Легко); нет — «Хорошо» / «Снова» по ok
 export interface ReviewItem {
   key: string; kind: 'word' | 'phrase' | 'skill' | 'topic' | 'screen'; text: string; tr: string; image?: string; audio?: string
   s: number; due: number; seen: number; ok: number; bad: number; hist: ReviewHist[]; course?: string; lesson?: string
@@ -18,7 +18,7 @@ export interface ReviewItem {
   fav?: true                        // «Избранное» — закладка в уроке / звёздочка в словаре (18.11.2026)
 }
 /** FSRS: стабильность (дни), сложность 1–10, время последнего ответа, ответов, провалов, состояние 0–3 */
-export interface ReviewMem { s: number; d: number; last: number; n: number; l: number; st: number }
+export interface ReviewMem { s: number; d: number; last: number; n: number; l: number; st: number; step?: number; due?: number }      // step, due — у экранов: шаг изучения и когда подойдёт (мс)
 /** Настройки алгоритма повторений (общие для всех учеников; меняет преподаватель) */
 export interface ReviewAlgo { retention: number; maxDays: number; deckRetention: number; deckMaxDays: number }      // deck… — для колод
 export const ALGO_DEFAULT: ReviewAlgo = { retention: 0.9, maxDays: 36500, deckRetention: 0.9, deckMaxDays: 36500 }
@@ -61,7 +61,8 @@ export function cleanReviewItem(v: unknown): ReviewItem {
   const hist = v.hist.slice(0, REVIEW_LIMITS.hist).map((h): ReviewHist => {
     if (!isObj(h) || (h.ok !== null && typeof h.ok !== 'boolean')) throw fail(400, 'bad hist')
     const lesson = str(h.lesson, 'lesson', 120)
-    return { t: ms(h.t, 'time'), ok: h.ok as boolean | null, ex: str(h.ex, 'exercise', 60), ...(lesson ? { lesson } : {}) }
+    if (h.g != null && ![1, 2, 3, 4].includes(h.g as number)) throw fail(400, 'bad hist')
+    return { t: ms(h.t, 'time'), ok: h.ok as boolean | null, ex: str(h.ex, 'exercise', 60), ...(lesson ? { lesson } : {}), ...(h.g ? { g: h.g as 1 | 2 | 3 | 4 } : {}) }
   })
   const out: ReviewItem = { key, kind: v.kind as ReviewItem['kind'], text: str(v.text, 'text', 200, true), tr: str(v.tr, 'translation', 200),
     s: Math.round(s * 10) / 10, due: ms(v.due, 'due'), seen: ms(v.seen, 'seen'), ok: cnt(v.ok, 'ok'), bad: cnt(v.bad, 'bad'), hist }
@@ -75,7 +76,8 @@ export function cleanReviewItem(v: unknown): ReviewItem {
 function cleanMem(v: unknown): ReviewMem {
   if (!isObj(v)) throw fail(400, 'bad memory')
   const n = (x: unknown, what: string, a: number, b: number) => { const k = Number(x); if (!Number.isFinite(k) || k < a || k > b) throw fail(400, `bad ${what}`); return k }
-  return { s: n(v.s, 'stability', 0, 1e6), d: n(v.d, 'difficulty', 1, 10), last: ms(v.last, 'time'), n: cnt(v.n, 'reps'), l: cnt(v.l, 'lapses'), st: Math.round(n(v.st, 'state', 0, 3)) }
+  return { s: n(v.s, 'stability', 0, 1e6), d: n(v.d, 'difficulty', 1, 10), last: ms(v.last, 'time'), n: cnt(v.n, 'reps'), l: cnt(v.l, 'lapses'), st: Math.round(n(v.st, 'state', 0, 3)),
+    ...(v.step != null ? { step: Math.round(n(v.step, 'step', 0, 9)) } : {}), ...(v.due != null ? { due: ms(v.due, 'due') } : {}) }
 }
 /** Настройки: желаемое запоминание 0.70–0.97, максимальный интервал 7–36500 дней — для Review и отдельно для колод */
 export function cleanAlgo(v: unknown): ReviewAlgo {

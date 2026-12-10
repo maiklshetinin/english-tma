@@ -6,12 +6,13 @@
 // В конструкторе (single) показывает один экран без перемешивания — чтобы правки было видно на месте.
 // На ветке урока в редакторе (embedded) — один живой экран: отвечаешь, «Продолжить» → emit('next', счёт экрана);
 // прогресс (pct) и итог (stats) приходят от ветки; на итоге — «Заново» и «Во весь экран».
-import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
 import { useTelegram } from '../../../composables/useTelegram'
 import { sfxResult, sfxTick } from '../../../composables/useSfx'
 import BackButton from '../../../components/BackButton.vue'
-import { review as rvStore, toggleFav } from '../../review/store'
-import { keyOf } from '../../review/utils'
+import { review as rvStore, toggleFav, algo } from '../../review/store'
+import { keyOf, previewOf, gradeName } from '../../review/utils'
+import { fmtSpan } from '../../../utils/fsrs'
 import { exOf } from '../../../exercises'
 import { defOf } from '../../../exercises/defs'          // перенесённые упражнения: как открыть, проверить, что ответил (exercises/<тип>/def.ts → play)
 import { providePlay, useEdit } from '../../../exercises/ctx'
@@ -36,6 +37,7 @@ const props = defineProps({
   hist: { type: Object, default: null },                  // история за сегодня (прошлые заходы): { <экран>: { sec, done, n } } — время пройденных кружков, если в этом заходе его нет (зашли «с места»)
   idle: Boolean,                                          // экран на холсте редактора не выбран (23.11.2026): фоновые таймеры и анимации шаблона стоят (ctx idle)
   mini: Boolean,                                          // миниатюра экрана (ExerciseMini): всё по порядку, без случайностей и клавиш — тот же экран, только уменьшенный
+  mem: { type: Function, default: null },                 // память экрана в Review: step → { s, d, last, … } | undefined — по ней подписаны 4 кнопки оценки у «Ответа по смыслу»
   edit: Boolean,                                          // правка на ветке (LessonRail): тот же экран, поля правятся на месте; подвал — от ветки (slot foot)
 })
 const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step', 'passed'])
@@ -61,7 +63,7 @@ const src = (v, k) => (!v || (props.idle && (k === 'audio' || k === 'video')) ? 
 let au = null
 const mine = reactive({ ok: 0, all: 0 })           // счёт этого экрана (для ветки в редакторе)
 const { hapticResult, hapticTick } = useTelegram()      // виброотклик на ответы (в Профиле можно выключить)
-const st = reactive({ wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], order: [], L: [], R: [], pool: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, kp: null, took: null, spoke: 0, mf: {}, mfr: null })          // mf, mfr — «Красный Мерфи»: вписанное по полям и итог проверки (25.11.2026); took — время выполнения, с; spoke — сколько говорил (Kp), 24.11.2026; ai, busy — «Ответ по смыслу» (проверка через мост с чатом)
+const st = reactive({ wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], order: [], L: [], R: [], pool: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, kp: null, grade: null, took: null, spoke: 0, mf: {}, mfr: null })          // grade — оценка 1–4, нажатая учеником (нет — уходит подсвеченная); mf, mfr — «Красный Мерфи»: вписанное по полям и итог проверки (25.11.2026); took — время выполнения, с; spoke — сколько говорил (Kp), 24.11.2026; ai, busy — «Ответ по смыслу» (проверка через мост с чатом)
 // Время выполнения упражнения (24.11.2026): от открытия экрана до результата (проверки); пока вкладка скрыта — не считается.
 // Его видно в подвале у результата, оно же уходит в журнал заходов (answer → took), урок = сумма этих времён (spent).
 // Экраны без оценки (вступление, подсказка, разговор) — до «Продолжить»
@@ -85,8 +87,9 @@ onMounted(() => { document.addEventListener('visibilitychange', exVis); if (!pro
 onUnmounted(() => { document.removeEventListener('visibilitychange', exVis); clearInterval(nowTm) })
 const tookT = computed(() => { const s = st.took ?? 0; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })
 function setup() {
+  flushKp()          // ответ «по смыслу», ждавший оценки, уходит до того, как состояние экрана сбросится
   exClose()
-  Object.assign(st, { wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, kp: null, took: null, spoke: 0, mf: {}, mfr: null }); Object.assign(mine, { ok: 0, all: 0 })
+  Object.assign(st, { wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, kp: null, grade: null, took: null, spoke: 0, mf: {}, mfr: null }); Object.assign(mine, { ok: 0, all: 0 })
   armed.value = false
   if (!props.edit && !props.mini && !props.idle && step.value) {
     exIdx = i.value; exHid = 0; exHidAt = document.hidden ? Date.now() : 0
@@ -224,6 +227,7 @@ async function recToggle() {
 }
 function recStop(drop) { if (drop && sr) { srWait = null; try { sr.abort() } catch {} sr = null } if (!mr) return; if (drop) { chunks = []; vadStop() } if (mr.state !== 'inactive') mr.stop(); mr = null; rec.on = false }
 onUnmounted(() => recStop(true))
+onBeforeUnmount(flushKp)
 const vid = ref(null)
 function again() { const v = vid.value; if (v) { v.currentTime = 0; v.play().catch(() => {}) } else if (step.value?.audio) say(step.value.audio) }
 function sendText() { if (st.text.trim()) st.done = true }
@@ -238,7 +242,7 @@ const kpBack = new Set()
 // на ветке в редакторе повтор встаёт в конец сразу, как только ответили неверно (не ждём «Продолжить»)
 watch(later, (v) => { if (v && props.embedded) emit('miss') })
 function next() {
-  if (props.single || !st.done) return; if (props.embedded) return emit('next', { ...mine })
+  if (props.single || !st.done) return; flushKp(); if (props.embedded) return emit('next', { ...mine })
   const kp = step.value?.kind === 'kp'
   if (later.value && !(kp && kpBack.has(cur.value))) { seq.value.push(cur.value); if (kp) kpBack.add(cur.value) }
   i.value++
@@ -279,13 +283,27 @@ watch(() => st.done, (d) => {
   // «Ответь на вопрос» — без оценки, но ответ пишем в журнал заходов и в «с места» (05.12.2026): раньше возвращались тут же — упражнение в историю не попадало,
   // а после «К курсу» не было «Продолжить со 2-го». ok: null — как у «Разговора» (report), в память слов не идёт как ошибка
   if (s.kind === 'answer') { if (st.text?.trim()) emit('answer', { took: st.took ?? undefined, pos: i.value, step: s, ok: null, text: answerText(s) }); return }
-  emit('answer', { took: st.took ?? undefined, pos: i.value, step: s, ok: s.kind === 'pairs' ? !st.wrong.length : s.kind === 'choice' ? st.picked === (s.ans ?? 0) : st.res === true, wrong: [...st.wrong], text: answerText(s), score: st.kp?.score })
+  const a = { took: st.took ?? undefined, pos: i.value, step: s, ok: s.kind === 'pairs' ? !st.wrong.length : s.kind === 'choice' ? st.picked === (s.ans ?? 0) : st.res === true, wrong: [...st.wrong], text: answerText(s), score: st.kp?.score }
+  if (s.kind === 'kp') { kpHold = a; return }          // «Ответ по смыслу»: сначала оценка 1–4 (подсвечена по проценту, ученик может нажать другую) — уходит на «Продолжить»
+  emit('answer', a)
 })
+// ---- «Ответ по смыслу»: 4 кнопки оценки FSRS под результатом ----
+let kpHold = null
+const kpBar = computed(() => step.value?.kind === 'kp' && st.done && !!st.kp && props.track && !props.single && !props.embedded && !props.edit)
+const kpCur = computed(() => st.grade ?? st.kp?.grade ?? null)          // что уйдёт: нажатая вручную, иначе подсвеченная по проценту
+const kpOpts = computed(() => (kpBar.value ? previewOf(props.mem?.(step.value), Date.now(), { retention: algo.retention, maxDays: algo.maxDays }).map(o => ({ ...o, name: gradeName(o.g), span: fmtSpan(o.minutes, o.days) })) : []))
+function bye() { flushKp(); emit('close') }          // выход из урока: оценка «по смыслу», ждавшая «Продолжить», уходит, пока урок ещё открыт
+function flushKp() {
+  if (!kpHold) return
+  const g = st.grade ?? st.kp?.grade ?? (kpHold.ok ? 3 : 1), a = kpHold; kpHold = null
+  emit('answer', { ...a, ok: g > 1, grade: g })          // ok — «зачтено» для навыков, ошибок урока и счётчиков Review; сама оценка — в память экрана (FSRS)
+}
 // всё объявлено — теперь можно запускать (immediate вызывает setup сразу)
 watch([i, () => (props.single || props.embedded ? JSON.stringify(step.value) : props.steps)], setup, { immediate: true })     // в конструкторе — заново при каждой правке
 watch(() => props.start, (v) => { i.value = v })          // ветка в редакторе: экраны добавили / переставили — этот кадр показывает свой экран
 watch(isFinal, (v) => { if (v && !endT.value) { endT.value = Date.now(); emit('done', { ...score, sec: Math.round(spent.value / 1000) }) } }, { immediate: true })          // sec — сумма времён выполнения (24.11.2026)
-const onKey = (e) => { if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape', 'Enter'].includes(e.key)) exStart(); if (e.key === 'Enter' && !props.single && !props.embedded && !/INPUT|TEXTAREA/.test(e.target?.tagName)) isFinal.value ? emit('close') : next() }
+const onKey = (e) => { if (kpBar.value && /^[1-4]$/.test(e.key) && !/INPUT|TEXTAREA/.test(e.target?.tagName)) { st.grade = +e.key; return }
+  if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape', 'Enter'].includes(e.key)) exStart(); if (e.key === 'Enter' && !props.single && !props.embedded && !/INPUT|TEXTAREA/.test(e.target?.tagName)) isFinal.value ? bye() : next() }
 // Тест · упражнения Насти: экран в стиле страницы учебника (кремовая бумага, номер в оранжевом кружке, задание по-английски)
 const isBook = computed(() => !isFinal.value && !!step.value?.bk && !!BOOK[step.value.bk])
 // «Учебник 1:1» (18.11.2026) — отдельная вкладка: оформление точно как в книге (bs: 'page'); без bs — Настин вид
@@ -371,8 +389,8 @@ providePlay(reactive({
 <template>
   <div ref="lpEl" class="lp" :class="{ single, embedded, dm: dots, book: isBook, bkpg: isPage, bkqa: isPage && step?.bk === 'bkqa' }">
     <div ref="topEl" class="top">
-      <BackButton v-if="closable && closeText" :to="closeText" :style="backSt" @click="emit('close')" />
-      <button v-else-if="closable" class="x" title="Закрыть" :style="backSt" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      <BackButton v-if="closable && closeText" :to="closeText" :style="backSt" @click="bye()" />
+      <button v-else-if="closable" class="x" title="Закрыть" :style="backSt" @click="bye()"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div v-if="dots" ref="dotsEl" class="dots" :class="{ ml: win.l, mr: win.r }" :style="{ '--n': win.list.length }" role="img" :aria-label="`Упражнение ${Math.min(i + 1, cells.length)} из ${cells.length}`">
         <div v-for="c in win.list" :key="c.k" class="lc" :class="[c.s, { f: c.k === win.a }]" :title="c.title"><b aria-hidden="true" /><i :class="{ lg: c.t.length > 4 }">{{ c.t }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div>
       </div>
@@ -421,11 +439,12 @@ providePlay(reactive({
       <!-- как в Busuu: подвал выезжает зелёным или красным, значок ✓ / ✕ «выпрыгивает», звук — useSfx (выключается в Профиле) -->
       <span v-if="fbState" :key="fbState + i" class="mk" aria-hidden="true"><svg v-if="fbState === 'good'" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><svg v-else viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></span>
       <span class="fb"><component :is="ex.view" v-if="ex" :step="step" part="fb" /><small v-if="st.took != null && st.done && !single && !embedded" class="ftk" title="Время выполнения до результата: в голосовых и текстовых — с первого нажатия, в остальных — с открытия упражнения (скрытая вкладка не считается). Оно и пишется в журнал; урок — сумма таких времён">время выполнения — {{ tookT }}</small></span>
+      <span v-if="kpBar" class="grs" role="group" aria-label="Как вспомнилось"><button v-for="o in kpOpts" :key="o.g" type="button" class="gb" :class="['g' + o.g, { on: kpCur === o.g, sug: st.kp.grade === o.g }]" :title="st.grade == null && st.kp.grade === o.g ? 'Подсказано по проценту — «Продолжить» запишет её' : o.name" @click="st.grade = o.g"><b>{{ o.name }}</b><small>{{ o.span }}</small></button></span>
       <template v-if="embedded && isFinal"><button class="go ghost" @click="emit('restart')">↺ Заново</button><button class="go" @click="emit('full')">Во весь экран</button></template>
       <template v-else-if="needCheck && !single && chatKp" />          <!-- «Ответ по смыслу»: «Проверить» внутри строки ввода (Kp.vue) -->
       <button v-else-if="needCheck && !single" class="go" :disabled="!canCheck" @click="checkAny">Проверить</button>
       <button v-else-if="embedded" class="go" :disabled="!st.done" @click="next">Продолжить</button>
-      <button v-else-if="isFinal" class="go" @click="emit('close')">{{ single ? 'Так увидит ученик' : 'Готово' }}</button>
+      <button v-else-if="isFinal" class="go" @click="bye()">{{ single ? 'Так увидит ученик' : 'Готово' }}</button>
       <button v-else class="go" data-next :disabled="!st.done && !single" @click="next">{{ single ? 'Так увидит ученик' : 'Продолжить' }}</button>
     </div>
   </div>
@@ -494,6 +513,13 @@ providePlay(reactive({
 .foot.good .fb :deep(b) { color: #128a55 } .foot.bad .fb :deep(b) { color: var(--red-d) } .fb :deep(small) { color: var(--hint); font-weight: 600; font-size: 12px } .fb :deep(.lt) { color: #ff9600; font-weight: 800 } .fb :deep(.fs) { font-weight: 700 } .fb :deep(.fn) { margin-top: 2px } .fb :deep(.left) { color: var(--hint) } .lp.book .fb :deep(.fs) { font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; color: #185fa5 }          /* строка ответа от шаблона упражнения (src/exercises) */
 .go { border: 0; border-radius: 22px; padding: 11px 26px; background: var(--blue); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer }
 .go:disabled { background: var(--border); color: var(--hint-2); cursor: not-allowed }
+/* «Ответ по смыслу»: 4 кнопки оценки FSRS (как в «Словах») — подсвечена та, что подсказал процент; нажал другую — уйдёт она */
+.grs { display: flex; gap: 6px }
+.gb { display: grid; gap: 1px; min-width: 78px; padding: 6px 10px; border: 2px solid transparent; border-radius: 14px; background: var(--surface); font: inherit; text-align: center; line-height: 1.2; cursor: pointer; transition: background .12s, border-color .12s }
+.gb b { font-size: 13px; font-weight: 800 } .gb small { font-size: 11px; font-weight: 600; color: var(--hint) }
+.gb.g1 b { color: var(--red-d, #d33) } .gb.g2 b { color: #c77800 } .gb.g3 b { color: #128a55 } .gb.g4 b { color: var(--blue-d, #1c7ed6) }
+.gb.g1.on { border-color: var(--red, #ff4b4b); background: var(--red-l, #ffe5e5) } .gb.g2.on { border-color: #ff9600; background: #fff1dc } .gb.g3.on { border-color: #2dbd7e; background: #e3fbef } .gb.g4.on { border-color: var(--blue, #1cb0f6); background: #e0f4ff }
+@media (max-width: 720px) { .foot:has(.grs) { flex-wrap: wrap } .grs { order: 5; flex: 1 1 100% } .gb { flex: 1; min-width: 0 } }
 .single .go { background: var(--surface); color: var(--hint); cursor: default; font-size: 13px; padding: 9px 16px }
 .single .top { padding-top: 14px }
 /* «назад» — такой же круглый 36px, как кнопки справа (PresenceBar .cur): общий хедер — назад · кружки урока · ряд кнопок */

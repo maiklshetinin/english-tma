@@ -211,7 +211,7 @@ function skillsReview(x) {
   const now = Date.now(), cfg = { retention: algo.retention, maxDays: algo.maxDays }, miss = new Set(missOf(x.id))
   const scr = okSteps(x).filter(st => isGraded(st.kind)).map((st) => {
     const m = cid.value ? review.items[screenKey(cid.value, x.id, st.id)] : null, s = m ? stateOf(m, now, cfg) : null
-    return { st, due: miss.has(st.id) || !!(s && !s.isNew && (s.failed || s.due <= now)), r: s && !s.isNew ? (s.failed ? -1 : s.recall) : -1 }
+    return { st, due: miss.has(st.id) || !!(s && !s.isNew && ((s.failed && !s.learn) || s.due <= now)), r: s && !s.isNew ? (s.failed ? -1 : s.recall) : -1 }
   }).filter(o => o.due).sort((a, b) => a.r - b.r).map(o => o.st)
   const keys = new Set(okSteps(x).flatMap(st => hitsOf(st).map(h => keyOf(h.text))))
   const rOf = (w) => { const s = stateOf(w, now, cfg); return s.isNew ? -1 : s.failed ? -1 : s.recall }
@@ -298,6 +298,10 @@ watch(open, (x) => { if (!x && rlog) { rlog.close(); rlog = null } })
 const onHide = (e) => { const h = e.type === 'pagehide' || document.visibilityState === 'hidden'; rlog?.hide(h); if (h) rlog?.save() }          // скрытая вкладка — время не идёт (24.11.2026)
 onMounted(() => { document.addEventListener('visibilitychange', onHide); addEventListener('pagehide', onHide) })
 onUnmounted(() => { document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', onHide); rlog?.close() })
+// урок, где экран живёт: у чекпоинта и «Повторения» экраны собраны из других уроков
+const homeOf = (step) => (open.value?.type === 'checkpoint' || open.value?.virtual ? stepHome.value[step.id] ?? open.value : open.value)
+// память экрана в Review — плеер по ней подписывает 4 кнопки оценки («Снова <1 дн. … Легко 2,2 мес.»); нет записи — экран новый
+const screenMem = (step) => { const h = homeOf(step); return h && cid.value ? review.items[screenKey(cid.value, h.id, step.id)]?.f : undefined }
 const onAnswer = (a) => {
   if (a.took != null) (tooks[a.step.id] ??= {})[a.pos ?? 0] = a.took
   rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
@@ -307,7 +311,7 @@ const onAnswer = (a) => {
   const hits = hitsOf(a.step, a), was = {}
   for (const h of hits) { const k = keyOf(h.text); was[k] = sOf(k); if (!(k in snap)) snap[k] = was[k] }
   // чекпоинт и «Повторение» собраны из экранов уроков — ответ пишется уроку, где экран живёт (его тема, память экрана)
-  const home = open.value?.type === 'checkpoint' || open.value?.virtual ? stepHome.value[a.step.id] ?? open.value : open.value
+  const home = homeOf(a.step)
   recordStep(a.step, a, { lesson: home?.title, course: course.value?.title, topic: topicOfOpen(home),
     screen: home && cid.value ? { key: screenKey(cid.value, home.id, a.step.id), text: `${exName(a.step)} · ${stepWord(a.step) || '—'}`, tr: home.title || '' } : undefined })
   for (const h of hits) { const k = keyOf(h.text), now = sOf(k); (rvLog[k] ??= []).push({ ex: exName(a.step), ok: h.ok, now }) }
@@ -324,7 +328,7 @@ function repeatOf(u) {
   const now = Math.max(tick.value, Date.now()), cfg = { retention: algo.retention, maxDays: algo.maxDays }
   const pool = u.tasks.filter(t => t.type !== 'checkpoint' && INTERACTIVE.includes(t.type)).flatMap(t => okSteps(t).filter(st => isGraded(st.kind)).map(st => ({ st, t })))
   const mem = (x) => { if (!x) return null; const st = stateOf(x, now, cfg); return st.isNew ? null : st }
-  const isDue = (st) => st.failed || st.due <= now
+  const isDue = (st) => (st.failed && !st.learn) || st.due <= now          // экран на шаге изучения вернётся по шагу (10 мин), а не сразу
   const list = [], used = new Set(), words = new Set(); let next = Infinity, started = false
   for (const p of pool) {                                   // упражнения, которым пора
     const st = mem(review.items[cid.value ? screenKey(cid.value, p.t.id, p.st.id) : '']); if (!st) continue
@@ -643,7 +647,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" @answer="onAnswer" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" @answer="onAnswer" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>

@@ -33,6 +33,12 @@ ok('чужой аккаунт с чужим studentId → 403', (await code(R.sa
 // --- проверка формы ---
 ok('лишние поля отбрасываются', !('evil' in cleanReviewItem({ ...it('Hi'), evil: 1 })))
 ok('история обрезается', cleanReviewItem(it('Hi', { hist: Array.from({ length: 20 }, () => ({ t: T0, ok: true, ex: 'Пары' })) })).hist.length === REVIEW_LIMITS.hist)
+ok('оценка g (1–4) в истории сохраняется', cleanReviewItem(it('Hi', { hist: [{ t: T0, ok: true, ex: 'Ответ по смыслу', g: 4 }] })).hist[0].g === 4)
+ok('истории без g — как были, поля g нет', !('g' in cleanReviewItem(it('Hi', { hist: [{ t: T0, ok: true, ex: 'Пары' }] })).hist[0]))
+ok('оценка g вне 1–4 → 400', (await code(R.save(masha, { items: { a: it('a', { hist: [{ t: T0, ok: true, ex: 'x', g: 7 }] }) } }))) === 400)
+ok('шаг и срок экрана (step, due) сохраняются', (() => { const f = cleanReviewItem(it('Hi', { f: { s: 1, d: 5, last: T0, n: 1, l: 0, st: 1, step: 1, due: T0 + 600_000 } })).f!; return f.step === 1 && f.due === T0 + 600_000 })())
+ok('у слов без step и due их нет', (() => { const f = cleanReviewItem(it('Hi', { f: { s: 1, d: 5, last: T0, n: 1, l: 0, st: 2 } })).f!; return !('step' in f) && !('due' in f) })())
+ok('плохой step → 400', (await code(R.save(masha, { items: { a: it('a', { f: { s: 1, d: 5, last: T0, n: 1, l: 0, st: 1, step: 99 } }) } }))) === 400)
 ok('сила вне 0–100 → 400', (await code(R.save(masha, { items: { a: it('a', { s: 140 }) } }))) === 400)
 ok('плохой kind → 400', (await code(R.save(masha, { items: { a: it('a', { kind: 'x' }) } }))) === 400)
 ok('ключ «__…» → 400', (await code(R.save(masha, { items: { a: it('a', { key: '__name__' }) } }))) === 400)

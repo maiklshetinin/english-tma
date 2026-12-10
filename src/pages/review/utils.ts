@@ -21,19 +21,23 @@ export const ALGO_LIMITS = { retention: [0.7, 0.97] as const, maxDays: [7, 36500
 export const LV_DAYS = { medium: 3, strong: 21 }
 
 const cache = new Map<string, FSRS>()
-export function schedulerOf(cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): FSRS {
-  const k = cfg.retention + '/' + cfg.maxDays
+/** steps — шаги изучения как в Anki и «Словах» (1 мин → 10 мин, после ошибки 10 мин): у экранов упражнений; у слов, навыков и тем — как раньше, только дни */
+export function schedulerOf(cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT, steps = false): FSRS {
+  const k = cfg.retention + '/' + cfg.maxDays + (steps ? '/s' : '')
   let f = cache.get(k)
-  if (!f) cache.set(k, f = fsrs(generatorParameters({ request_retention: cfg.retention, maximum_interval: cfg.maxDays, enable_fuzz: false, enable_short_term: false })))
+  if (!f) cache.set(k, f = fsrs(generatorParameters({ request_retention: cfg.retention, maximum_interval: cfg.maxDays, enable_fuzz: false,
+    ...(steps ? { enable_short_term: true, learning_steps: ['1m', '10m'], relearning_steps: ['10m'] } : { enable_short_term: false }) })))
   return f
 }
 const W = schedulerOf().parameters.w                                       // веса FSRS-6 (их 21; последний — форма кривой забывания)
 
 export type RKind = 'word' | 'phrase' | 'skill' | 'topic' | 'screen'      // skill / topic — навык и тема грамматики (utils/skills.ts)
 export type RLevel = 'weak' | 'medium' | 'strong'
-export interface RHist { t: number; ok: boolean | null; ex: string; lesson?: string }
+/** Оценка FSRS, как на кнопках в «Словах»: 1 Снова, 2 Трудно, 3 Хорошо, 4 Легко */
+export type RGrade = 1 | 2 | 3 | 4
+export interface RHist { t: number; ok: boolean | null; ex: string; lesson?: string; g?: RGrade }      // g — оценка 1–4, если ответ оценивал сам ученик (нет — Хорошо / Снова по ok)
 /** Память слова по FSRS: стабильность (дни), сложность 1–10, последний ответ (мс), ответов, провалов, состояние (1 изучение, 2 повторение, 3 переучивание) */
-export interface RMem { s: number; d: number; last: number; n: number; l: number; st: number }
+export interface RMem { s: number; d: number; last: number; n: number; l: number; st: number; step?: number; due?: number }          // step, due — только у экранов (kind 'screen'): шаг изучения и когда карточка подойдёт, мс — как в «Словах»
 export interface RItem {
   key: string; kind: RKind; text: string; tr: string; image?: string; audio?: string
   s: number; due: number; seen: number; ok: number; bad: number; hist: RHist[]
@@ -42,7 +46,7 @@ export interface RItem {
   fav?: true                     // «Избранное»: закладка на экране «Новое слово» или звёздочка в словаре
 }
 /** Что проверял экран: слово / фраза + как ответили (true / false; null — только показали, без оценки) */
-export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ok: boolean | null }      // key — свой ключ (у навыков и тем)
+export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ok: boolean | null; g?: RGrade }      // key — свой ключ (у навыков и тем); g — оценка 1–4 от ученика (ok при ней = g > 1)
 
 const clean = (v?: string) => (v ?? '').replace(/\s+/g, ' ').trim()
 export const keyOf = (text: string) => clean(text).toLowerCase().replace(/[’‘`]/g, "'").replace(/[.!?…,;:]+$/g, '')
@@ -57,23 +61,34 @@ export function hitsOf(s: Step, res: { ok?: boolean | null; wrong?: number[] } =
   return out
 }
 
-const cardOf = (m: RMem): Card => ({ due: new Date(m.last), stability: m.s, difficulty: m.d, elapsed_days: 0, scheduled_days: 0, learning_steps: 0,
+const cardOf = (m: RMem): Card => ({ due: new Date(m.due ?? m.last), stability: m.s, difficulty: m.d, elapsed_days: 0, scheduled_days: 0, learning_steps: m.step ?? 0,
   reps: m.n, lapses: m.l, state: m.st as State, last_review: new Date(m.last) })
-const memOfCard = (c: Card, t: number): RMem => ({ s: Math.round(c.stability * 1000) / 1000, d: Math.round(c.difficulty * 1000) / 1000, last: t, n: c.reps, l: c.lapses, st: c.state })
+const memOfCard = (c: Card, t: number, steps = false): RMem => ({ s: Math.round(c.stability * 1000) / 1000, d: Math.round(c.difficulty * 1000) / 1000, last: t, n: c.reps, l: c.lapses, st: c.state, ...(steps ? { step: c.learning_steps, due: c.due.getTime() } : {}) })
 
 /** Один ответ: память до (нет — первое знакомство) → память после */
-export function rate(m: RMem | undefined, ok: boolean, t: number, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): RMem {
+export function rate(m: RMem | undefined, ok: boolean | RGrade, t: number, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT, steps = false): RMem {
   const at = m ? Math.max(t, m.last) : t
   const card = m ? cardOf(m) : createEmptyCard(new Date(at))
-  return memOfCard(schedulerOf(cfg).next(card, new Date(at), ok ? Rating.Good : Rating.Again).card, at)
+  const g: RGrade = ok === true ? 3 : ok === false ? 1 : ok          // верно / неверно — «Хорошо» / «Снова» (как было); число — оценка ученика
+  return memOfCard(schedulerOf(cfg, steps).next(card, new Date(at), g as Rating).card, at, steps)
+}
+const GRADE_NAME = ['', 'Снова', 'Трудно', 'Хорошо', 'Легко']
+export const gradeName = (g: RGrade) => GRADE_NAME[g]
+/** Подписи под четырьмя кнопками (экран, со всеми шагами изучения): когда подойдёт при каждой оценке — минуты, пока карточка на шаге, иначе дни */
+export function previewOf(m: RMem | undefined, t: number, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): { g: RGrade; minutes: number; days: number }[] {
+  const at = m ? Math.max(t, m.last) : t, card = m ? cardOf(m) : createEmptyCard(new Date(at)), rec = schedulerOf(cfg, true).repeat(card, new Date(at)) as any
+  return ([1, 2, 3, 4] as RGrade[]).map(g => {
+    const c: Card = rec[g].card, step = c.state === State.Learning || c.state === State.Relearning
+    return { g, minutes: step ? Math.max(1, (c.due.getTime() - at) / 60_000) : 0, days: step ? 0 : Math.max(1, Math.round(c.scheduled_days)) }
+  })
 }
 /** Записи до FSRS: память — из истории ответов (она хранится от новых к старым) */
-export function replay(x: Pick<RItem, 'hist'>, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): RMem | undefined {
+export function replay(x: Pick<RItem, 'hist'> & { kind?: RKind }, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): RMem | undefined {
   let m: RMem | undefined
-  for (const h of [...x.hist].reverse()) if (h.ok !== null) m = rate(m, h.ok, h.t, cfg)
+  for (const h of [...x.hist].reverse()) if (h.ok !== null) m = rate(m, h.g ?? h.ok, h.t, cfg, x.kind === 'screen')
   return m
 }
-export const memOf = (x: Pick<RItem, 'f' | 'hist'>): RMem | undefined => x.f ?? replay(x)
+export const memOf = (x: Pick<RItem, 'f' | 'hist'> & { kind?: RKind }): RMem | undefined => x.f ?? replay(x)
 
 /** Интервал (дни), через который вероятность вспомнить упадёт до желаемой */
 export const intervalOf = (stab: number, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT) => schedulerOf(cfg).next_interval(stab, 0)
@@ -81,16 +96,16 @@ export const intervalOf = (stab: number, cfg: Pick<AlgoCfg, 'retention' | 'maxDa
 export const recallAt = (stab: number, days: number) => forgetting_curve(W, Math.max(0, days), stab)
 export const levelOf = (stab: number): RLevel => (stab < LV_DAYS.medium ? 'weak' : stab < LV_DAYS.strong ? 'medium' : 'strong')
 
-export interface RState { level: RLevel; recall: number | null; stab: number; due: number | null; ivl: number | null; isNew: boolean; failed: boolean }
+export interface RState { level: RLevel; recall: number | null; stab: number; due: number | null; ivl: number | null; isNew: boolean; failed: boolean; learn?: boolean }          // learn — экран на шаге изучения: вернётся по шагу (минуты), а не «сразу после ошибки»
 /** Сколько после ошибки показываем «не вспомнил» вместо процента (сразу после любого ответа FSRS даёт 100 % — после ошибки это сбивает) */
 export const FAIL_SHOW = 3_600_000
 /** Слово сейчас: уровень, вероятность вспомнить (%), стабильность, когда повторить (по текущим настройкам) */
-export function stateOf(x: Pick<RItem, 'f' | 'hist'>, now = Date.now(), cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): RState {
+export function stateOf(x: Pick<RItem, 'f' | 'hist'> & { kind?: RKind }, now = Date.now(), cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): RState {
   const m = memOf(x)
   if (!m) return { level: 'weak', recall: null, stab: 0, due: null, ivl: null, isNew: true, failed: false }
   const ivl = intervalOf(m.s, cfg)
   const h = x.hist.find(e => e.ok !== null), failed = !!h && h.ok === false && now - h.t < FAIL_SHOW
-  return { level: levelOf(m.s), recall: Math.round(recallAt(m.s, (now - m.last) / DAY) * 100), stab: m.s, due: m.last + ivl * DAY, ivl, isNew: false, failed }
+  return { level: levelOf(m.s), recall: Math.round(recallAt(m.s, (now - m.last) / DAY) * 100), stab: m.s, due: m.due ?? m.last + ivl * DAY, ivl, isNew: false, failed, learn: m.due != null && (m.st === State.Learning || m.st === State.Relearning) }
 }
 
 /** Записать ответы экрана в словарь (меняет items на месте). ctx — название упражнения, урока, курса */
@@ -103,14 +118,15 @@ export function applyHits(items: Record<string, RItem>, hits: RHit[], ctx: { ex:
     if (!x.image && h.image) x.image = h.image
     if (!x.audio && h.audio) x.audio = h.audio
     if (h.ok !== null) {
+      const steps = x.kind === 'screen'          // шаги изучения — только у экранов упражнений («как в карточках»)
       if (!x.f) { const m = replay(x, cfg); if (m) x.f = m }
-      x.f = rate(x.f, h.ok, now, cfg)
-      x.due = x.f.last + intervalOf(x.f.s, cfg) * DAY
+      x.f = rate(x.f, h.g ?? h.ok, now, cfg, steps)
+      x.due = x.f.due ?? x.f.last + intervalOf(x.f.s, cfg) * DAY
       x.s = Math.round(recallAt(x.f.s, 0) * 100)                 // для старых версий сайта: «сила» = вероятность вспомнить сразу после ответа
       if (h.ok) x.ok++; else x.bad++
     }
     x.seen = now
-    x.hist = [{ t: now, ok: h.ok, ex: ctx.ex, lesson: ctx.lesson }, ...x.hist].slice(0, 20)
+    x.hist = [{ t: now, ok: h.ok, ex: ctx.ex, lesson: ctx.lesson, ...(h.g ? { g: h.g } : {}) }, ...x.hist].slice(0, 20)
   }
   return items
 }
