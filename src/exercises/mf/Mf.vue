@@ -3,20 +3,14 @@
 // ответы ученика рукописным красным, пунктирная строка; на планшете — в две колонки (two). Один шаблон и для ученика, и для правки (p.edit):
 // в правке на месте поля — верный ответ (тот же шрифт и размер, окно не прыгает). Виды — step.mode, поля — exercises/mf/data.ts.
 // mode 'info' — объяснение: шапка Unit, разделы A, B, C… (фото из книги + текст), один кружок преподавателя (step.video) справа поверх.
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
+import '../../assets/fonts/kalam.css'          // рукописный шрифт ответов
 import ExTool from '../parts/ExTool.vue'
 import { usePlay, useEdit } from '../ctx'
 import { mfFields, mfRich, mfWords, mfFirst, mfTpl, MF_ROWS, MF_OPTS } from './data'
 import { gapList } from '../../utils/lesson'
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
 const p = usePlay(), ed = useEdit()
-
-onMounted(() => {          // рукописный шрифт ответов — один раз на страницу
-  if (typeof document === 'undefined' || document.getElementById('mf-fonts')) return
-  const l = document.createElement('link'); l.id = 'mf-fonts'; l.rel = 'stylesheet'
-  l.href = 'https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&display=swap'
-  document.head.appendChild(l)
-})
 
 const s = computed(() => props.step)
 const mode = computed(() => s.value.mode || 'write')

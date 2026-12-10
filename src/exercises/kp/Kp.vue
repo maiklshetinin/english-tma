@@ -2,7 +2,7 @@
 // «Ответ по смыслу» (kind: 'kp', Karta Polaka) — единственное упражнение этого типа. Ученик отвечает голосом на вопрос; эталон лежит под размытием
 // (KpText.vue), слова проявляются по мере речи (kp/session.js — Live-стенографист, kp/cover.js — сверка слов). «Готово» подводит итог.
 // Здесь — рамка экрана: вопрос (номер, звезда, озвучка, «Эталон»), спидометр процента, «рация» микрофона и «Готово» в подвале, журнал нейросети колонкой,
-// кнопки правки. Вид — как домашка курса: кремовый фон, шрифты Alice / PT Serif.
+// кнопки правки. Вид — как домашка курса: кремовый фон, шрифт PT Serif.
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'          // «тр-тр-тр» микрофона
 import ExHead from '../parts/ExHead.vue'
@@ -14,6 +14,7 @@ import TtsDialog from '../../components/TtsDialog.vue'
 import { modelName } from '../../utils/tts'
 import { firstKey, liveName } from '../../utils/live'
 import KpText from './KpText.vue'
+import '../../assets/fonts/pt-serif.css'          // шрифт домашки
 import { kpEn, kpNet, startDictate, txShow } from './session'
 import { kpCfg } from './defaults'
 import J from './kp.json'
@@ -23,14 +24,6 @@ const pass = computed(() => kpCfg(props.step).pass)
 // экран не выбран на холсте редактора (p.idle) — Live не включается, микрофон выключен
 const idle = computed(() => !!p?.idle)
 const net = computed(() => kpNet[props.step.id] ?? null)          // читаем, не создавая запись
-
-// шрифты домашки — один раз на страницу
-onMounted(() => {
-  if (typeof document === 'undefined' || document.getElementById('kp-fonts')) return
-  const l = document.createElement('link'); l.id = 'kp-fonts'; l.rel = 'stylesheet'
-  l.href = 'https://fonts.googleapis.com/css2?family=Alice&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap'
-  document.head.appendChild(l)
-})
 
 // ---------- Микрофон ----------
 // «рация»: нажал — микрофон включён (держать не надо), нажал ещё раз — выключен. Речь уходит в Live-сессию экрана (session.js, startDictate);
