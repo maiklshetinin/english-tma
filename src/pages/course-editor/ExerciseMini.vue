@@ -3,7 +3,8 @@
 // и «рыбой» шаблона (TEMPLATES в utils/lesson.ts), уменьшенный. Точь-в-точь как в уроке: полоска прогресса, экран, подвал с кнопкой.
 // Поменяли шаблон или плеер — поменялся и значок (18.11.2026). Нажатия выключены, звук и видео не грузятся.
 // size: 'tray' / 'rail' — 124×156, как в меню «Exercise». idle (23.11.2026) — таймеры и анимации шаблона в значке стоят. Не шаблон экрана (например, «Готовый урок») — стопка карточек.
-import { computed } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
+import { shotKey, shotsOn, cached, shoot, didFail, DEBUG } from './miniCache'
 import LessonPlayer from '../courses/components/LessonPlayer.vue'
 import { TEMPLATES, PHONE_W, MINI_W, MINI_H } from '../../utils/lesson'
 const props = defineProps({ id: { type: String, required: true }, size: { type: String, default: 'tray' } })
@@ -16,11 +17,27 @@ const small = computed(() => props.size === 'tray' || props.size === 'rail')
 const K = (MINI_W - 2) / PHONE_W
 const boxStyle = computed(() => (small.value ? { width: MINI_W + 'px', height: MINI_H + 'px' } : null))
 const scStyle = computed(() => (small.value ? { width: PHONE_W + 'px', height: (MINI_H - 2) / K + 'px', transform: `scale(${K})` } : null))
+// 07.12.2026: снимок значка в IndexedDB (miniCache.js). Есть — рисуем <img> и плеер вообще не монтируем; нет — живой значок, и когда он отрисовался, снимаем его и кладём в кэш.
+const root = ref(null), shot = ref(''), st = ref('')          // st — состояние для метки: queue (ждёт очереди) / shoot (снимается) / hit (из кэша) / made (только что снят) / fail
+const STT = { queue: 'ждёт очереди на снимок', shoot: 'снимается…', hit: 'снимок из кэша', made: 'снимок только что сделан', fail: 'снять не удалось — значок живой' }
+const key = computed(() => shotKey(props.id, props.size))
+watch(key, async (k) => {
+  shot.value = st.value = ''
+  if (!steps.value || !small.value || !shotsOn()) return
+  const u = await cached(k); if (k !== key.value) return
+  if (u) { shot.value = u.url; st.value = 'hit'; return }
+  st.value = 'queue'
+  await nextTick(); if (!root.value) return
+  const v = await shoot(k, root.value, { start: () => { if (k === key.value) st.value = 'shoot' } }); if (k !== key.value) return
+  if (v) { shot.value = v.url; st.value = 'made' } else st.value = didFail(k) ? 'fail' : ''
+}, { immediate: true })
 </script>
 
 <template>
-  <span v-if="steps" class="mini xmt" :class="size" :style="boxStyle" inert aria-hidden="true">
+  <span v-if="steps && shot" class="mini xmt shotbox" :class="size" :style="boxStyle" inert aria-hidden="true"><img :src="shot" alt="" draggable="false" /><i v-if="DEBUG && st" class="dbg" :class="st" :title="STT[st]" /></span>
+  <span v-else-if="steps" ref="root" class="mini xmt" :class="size" :style="boxStyle" inert aria-hidden="true">
     <span class="sc" :class="{ big: !small }" :style="scStyle"><LessonPlayer :steps="steps" :resolve="resolve" embedded mini idle :pct="30" /></span>
+    <i v-if="DEBUG && st" class="dbg" :class="st" :title="STT[st]" />
   </span>
   <span v-else class="mini" :class="[id, size]" :style="boxStyle"><span class="ms"><i /><i /><i /></span></span>
 </template>
@@ -41,6 +58,13 @@ const scStyle = computed(() => (small.value ? { width: PHONE_W + 'px', height: (
 /* 25.11.2026: подвал в значке — того же цвета, что экран (у «Ответа по смыслу» там своя панель с микрофоном и «Готово»), без белой полосы под ней */
 .mini.xmt .sc :deep(.lp .foot:not(.good):not(.bad)) { background: transparent; border-top-color: transparent }
 .mini.xmt:has(.lp.book) { background: #fffdf6; border-color: #eadfc4 } .mini.xmt:has(.lp.bkpg) { background: #fff; border-color: #d3d1c7 }
+/* снимок: рамка и фон уже на самой картинке (снимали корень значка целиком) */
+.mini.shotbox { border: 0; background: none; overflow: visible } .mini.shotbox img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none }
+/* метка состояния снимка (только при отладке; в сам снимок не попадает — miniCache её фильтрует): точка в углу, при съёмке — крутится */
+.dbg { position: absolute; z-index: 5; right: 4px; top: 4px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid transparent; background: #cfd4dc; pointer-events: none }
+.dbg.queue { background: #f5b301 } .dbg.hit { background: #2e8b00 } .dbg.made { background: #1278b0 } .dbg.fail { background: #d92d20 }
+.dbg.shoot { width: 16px; height: 16px; right: 2px; top: 2px; background: #fff; border-color: #1278b0 #1278b033 #1278b033 #1278b033; animation: dbgspin .7s linear infinite }
+@keyframes dbgspin { to { transform: rotate(360deg) } }
 /* «Готовый урок» и прочее — стопка карточек */
 .mini .ms { position: relative; width: 120px; height: 90px; transform: scale(.82); transform-origin: top center }
 .mini .ms i { position: absolute; display: block; width: 84px; height: 62px; border: 1px solid #e3e3e3; border-radius: 8px; background: var(--card); box-shadow: 0 2px 5px rgba(0, 0, 0, .08) }
