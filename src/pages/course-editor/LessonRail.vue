@@ -243,6 +243,9 @@ const rk = reactive({})
 const act = ref(null)
 watch(() => props.sel, () => { act.value = null })
 const isAct = (s) => props.sel === s.id || act.value === s.id
+// значок «img / vue» в подписи над экраном: img — на карточке снимок, vue — живой экран (нажали на значок; выбранный экран живой и так)
+const liveOn = reactive({})
+const isLive = (s) => isAct(s) || !!liveOn[s.id]
 function resetStep(s) {
   const i = steps.value.indexOf(s); rk[s.id] = (rk[s.id] ?? 0) + 1; delete run.res[s.id]
   if (run.at > i) { run.at = i; run.t1 = 0 }
@@ -251,8 +254,6 @@ function resetStep(s) {
 }
 function restart() { Object.assign(run, { at: 0, res: {}, t0: 0, t1: 0, key: run.key + 1, again: [] }); emit('focus', { x: cx(0) + CW / 2, y: props.y + 200 }) }
 const doneX = computed(() => (!steps.value.length ? props.x : run.at >= total.value ? endX.value : run.at ? cx(run.at - 1) + CW / 2 : props.x))
-// Стрелки ‹ › в подписи — переставить экран на шаг
-function shift(s, d) { const a = props.item.steps, i = a.indexOf(s), j = i + d; if (j < 0 || j >= a.length) return; a.splice(i, 1); a.splice(j, 0, s); changed() }
 onUnmounted(() => { ro.disconnect(); ro2.disconnect(); cancelAnimationFrame(hT) })
 
 
@@ -326,10 +327,10 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
       <!-- подпись над экраном, как имя фрейма в Figma: за неё экран и переставляют -->
       <div class="flab" :class="{ ro: readonly }" :title="readonly ? 'Экран другого курса — скопируйте и вставьте в свой' : 'Тяните: переставить, унести на другой урок или на доску'" @pointerdown.stop="emit('select', s.id); readonly || down($event, s)">
         <svg class="grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
-        <template v-if="free"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[s.kind].ic" /></span><b>{{ s.bk ? tplTitle(s) : KINDS[s.kind].t }}</b></template>          <!-- 18.11.2026: на ветке название и значок уже на плашке над экраном — тут не дублируем; у экрана на доске (без плашки) — оставляем --><span class="tm" :title="'Примерно столько ученик потратит на экран — из таких времён складывается время урока'">≈ {{ fmtMin(stepMin(s)) }} мин</span>
+        <template v-if="free"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[s.kind].ic" /></span><b>{{ s.bk ? tplTitle(s) : KINDS[s.kind].t }}</b></template>          <!-- 18.11.2026: на ветке название и значок уже на плашке над экраном — тут не дублируем; у экрана на доске (без плашки) — оставляем --><button class="ib vw" :class="{ on: isLive(s) }" :title="isLive(s) ? 'Живой экран (vue) — нажмите, чтобы вернуть картинку' : 'Картинка (img) — нажмите, чтобы включить живой экран (vue)'" @pointerdown.stop @click="liveOn[s.id] = !isLive(s)">{{ isLive(s) ? 'vue' : 'img' }}</button>
         <i v-if="stepIssue(s)" class="iss" :title="stepIssue(s)">{{ stepIssue(s) }}</i>
         <div class="fbtn">
-        <template v-if="!readonly && !free"><button class="ib mv" title="На шаг левее" :disabled="i === 0" @pointerdown.stop @click="shift(s, -1)">‹</button><button class="ib mv" title="На шаг правее" :disabled="i === order.length - 1" @pointerdown.stop @click="shift(s, 1)">›</button></template>
+        
         <button v-if="!readonly" class="ib pen" :class="{ on: isEdit(s) }" :title="isEdit(s) ? 'Сейчас правите — «Сохранить» внизу экрана' : 'Изменить экран'" @pointerdown.stop @click="isEdit(s) ? save(s) : (editing[s.id] = true)"><svg viewBox="0 0 24 24"><path d="M14.6 6.1l3.3 3.3" /><path d="M4.5 19.5l.8-3.9 10.4-10.4a2 2 0 0 1 2.9 0l.2.2a2 2 0 0 1 0 2.9L8.4 18.7z" /></svg></button>
         <button class="ib cp js" :class="{ on: jsonEdit[s.id] != null }" title="JSON экрана — в большом окне: посмотреть, править, «Как собирается», скопировать" @pointerdown.stop @click="jsonStart(s)">{ }</button>
         <button class="ib cp" title="Копировать экран (Ctrl+C) — потом «Вставить» на любой ветке или Ctrl+V" @pointerdown.stop @click="emit('copy', s)"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2" /><path d="M15.5 8.5V6.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v6.6a2.2 2.2 0 0 0 2.2 2.2h1.8" /></svg></button>
@@ -344,7 +345,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
       <div :ref="watchCard" class="card" :class="[s.kind, { book: !!(s.bk && BOOK[s.bk]), bkpg: !!(s.bk && BOOK[s.bk]) && s.bs === 'page', bkqa: s.bk === 'bkqa' && s.bs === 'page', on: sel === s.id, editing: isEdit(s), now: !isEdit(s) && i === run.at, fixh: isEdit(s) }]" :data-id="s.id" :data-view="isEdit(s) ? 0 : 1" :data-edit="isEdit(s) ? 1 : 0" :style="fixH(s)" @pointerdown.stop="emit('select', s.id); cardDown($event, s)" @wheel="ownWheel">
       <!-- Живой экран: можно пройти, как ученик -->
       <!-- JSON экрана (кнопка «{ }») — вместо живого экрана, в той же карточке -->
-      <StepShot v-if="!isEdit(s)" :key="s.id + ':' + run.key + ':' + (rk[s.id] ?? 0)" :step="s" :active="isAct(s)" :inert="!isAct(s)" :idle="!isAct(s)" embedded :steps="steps" :start="steps.indexOf(s)" :pct="pctAt(i)" :resolve="resolve" again @next="advance(s, $event)" @miss="miss(s)" />
+      <StepShot v-if="!isEdit(s)" :key="s.id + ':' + run.key + ':' + (rk[s.id] ?? 0)" :step="s" :active="isLive(s)" :inert="!isLive(s)" :idle="!isLive(s)" embedded :steps="steps" :start="steps.indexOf(s)" :pct="pctAt(i)" :resolve="resolve" again @next="advance(s, $event)" @miss="miss(s)" />
       <!-- Упражнения-шаблоны (src/exercises): правка = тот же живой экран (LessonPlayer edit) — один файл разметки, окно не меняет размер -->
       <LessonPlayer v-else-if="exOf(s) && pk.id !== s.id" :key="'e:' + s.id" embedded edit :steps="steps" :start="steps.indexOf(s)" :pct="pctAt(i)" :resolve="resolve">
         <template #foot><div class="cf"><label class="mn" title="Примерное время на экран — суммируется во время урока, ученик видит его перед стартом">≈ <select :value="stepMin(s)" @change="setMin(s, +$event.target.value)"><option v-for="m in MIN_CHOICES" :key="m" :value="m">{{ fmtMin(m) }}</option></select> мин</label><span class="fdk"><component :is="exOf(s).view" :step="s" part="tools" /></span><button class="go play" @click="save(s)">Сохранить</button></div></template>
@@ -523,6 +524,8 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .ib.cp:hover { background: var(--blue-l); color: var(--blue-d) }
 .ib.js { font: 900 13px/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: -1px }      /* «{ }» — JSON экрана */
 .ib.js.on { background: var(--blue-l); color: var(--blue-d) }
+.flab .ib.vw { width: auto; min-width: 34px; padding: 0 7px; font: 900 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace }      /* «img» ↔ «vue» */
+.ib.vw.on { background: #e7f8ee; color: #2e8b00 }
 /* JSON экрана в карточке: светлый (по умолчанию) или тёмный код; текст можно выделять */
 /* правка JSON — то же окно кода, но поле */
 .empty-f .stem { height: 102px } .empty-f .ef.ghost { margin-top: 62px }          /* 62 = 14 + подпись 48: призрак — ровно напротив карточки; ножка от линии до него */
