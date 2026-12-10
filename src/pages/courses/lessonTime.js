@@ -5,6 +5,7 @@
 // Хранится только в этом браузере: tma.lessonTime.<курс> = { d: 'YYYY-MM-DD', items: { <урок>: { runs: { <run>: { at, sec, fin, steps: { <экран>: [сек, 1 — ответил, сколько раз ответил] } } } } } }
 // 08.12.2026: третье число — сколько раз ответили на экран за заход (ошибка → экран вернулся, или урок прошли заново): сумма по заходам = «×N» на кружке карточки урока, как в плеере.
 // Старые записи без третьего числа читаются как раньше (ответил = 1 раз).
+// 10.12.2026: «Повторение» и «Повторить навыки» пишутся сюда же (id rv-… / sk-…) — в «сегодня» по курсу и по главе они теперь тоже считаются (allLT, repeatSecs).
 import { dayOf, isDone } from '../../utils/runlog'
 
 export const LT_KEY = (cid) => 'tma.lessonTime.' + cid
@@ -50,6 +51,20 @@ export function viewLT(lt, itemId, now = Date.now()) {
 
 /** Всего за сегодня по списку уроков (шапка Chapter) */
 export const dayLT = (lt, ids, now = Date.now()) => ids.reduce((a, id) => a + (viewLT(lt, id, now)?.total ?? 0), 0)
+
+/** Всё за сегодня по курсу — и уроки, и «Повторение» (rv-…), и «Повторить навыки» (sk-…): сумма по всем записям, какие id ни были. */
+export const allLT = (lt, now = Date.now()) => (!lt || lt.d !== dayOf(now) ? 0 : Object.keys(lt.items ?? {}).reduce((a, id) => a + (viewLT(lt, id, now)?.total ?? 0), 0))
+
+/** Время повторений за сегодня по экранам: { <экран>: сек } — чтобы отнести его к главе, где экран живёт. */
+export function repeatSecs(lt, now = Date.now()) {
+  const out = {}
+  if (!lt || lt.d !== dayOf(now)) return out
+  for (const id of Object.keys(lt.items ?? {})) {
+    if (!/^(rv|sk)-/.test(id)) continue
+    for (const [sid, s] of Object.entries(viewLT(lt, id, now)?.steps ?? {})) out[sid] = (out[sid] ?? 0) + s.sec
+  }
+  return out
+}
 
 /** «заход / захода / заходов» */
 export const runWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'заход' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'захода' : 'заходов')

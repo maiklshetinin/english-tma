@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { readLT, addLT, viewLT, dayLT, runWord, LT_KEY } from './lessonTime'
+import { readLT, addLT, viewLT, dayLT, allLT, repeatSecs, runWord, LT_KEY } from './lessonTime'
 
 const D1 = new Date(2026, 11, 7, 12).getTime(), D2 = new Date(2026, 11, 8, 9).getTime()
 const body = (run: string, sec: number, steps: Record<string, object>, fin = false, at = D1) => ({ run, at, sec, fin, steps })
@@ -52,5 +52,16 @@ describe('время по урокам за сегодня', () => {
     addLT('c', 'l2', body('r2', 40, { a: { ok: true, sec: 40, t: 1 } }), {}, D1)
     expect(dayLT(readLT('c', D1), ['l1', 'l2', 'zz'], D1)).toBe(60)
     expect([1, 2, 5, 11, 22].map(runWord)).toEqual(['заход', 'захода', 'заходов', 'заходов', 'захода'])
+  })
+
+  it('повторения (rv-…, sk-…) входят в «всего за сегодня» и разбираются по экранам', () => {
+    addLT('c', 'l1', body('r1', 20, { a: { ok: true, sec: 20, t: 1 } }), {}, D1)
+    addLT('c', 'rv-all', body('r2', 30, { a: { ok: true, sec: 30, t: 1 }, b: { ok: true, sec: 10, t: 1 } }), {}, D1)
+    addLT('c', 'sk-l1', body('r3', 7, { a: { ok: true, sec: 7, t: 1 } }), {}, D1)
+    const lt = readLT('c', D1)
+    expect(dayLT(lt, ['l1'], D1)).toBe(20)          // главa по своим урокам — как раньше
+    expect(allLT(lt, D1)).toBe(20 + 40 + 7)         // всего — уроки + повторения
+    expect(repeatSecs(lt, D1)).toEqual({ a: 37, b: 10 })
+    expect(allLT(lt, D2)).toBe(0); expect(repeatSecs(lt, D2)).toEqual({})
   })
 })

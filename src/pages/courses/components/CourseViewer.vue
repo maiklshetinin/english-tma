@@ -9,7 +9,7 @@ import { theme } from '../../../composables/useTelegram'
 import { useCourseMedia } from '../../../composables/useCourseMedia'
 import LessonPlayer from './LessonPlayer.vue'
 import { makeRunLog, saveLocal, readLocal, isDone, durExact } from '../../../utils/runlog'
-import { readLT, addLT, viewLT, dayLT, runWord } from '../lessonTime'
+import { readLT, addLT, viewLT, dayLT, allLT, repeatSecs, runWord } from '../lessonTime'
 import { lg } from '../../../composables/useLessonGraphs'
 import { setPresets } from '../../../exercises/presets'
 import ReviewChart from '../../review/components/ReviewChart.vue'
@@ -262,8 +262,13 @@ const sOf = (k) => { const m = review.items[k] && memOf(review.items[k]); return
 const lt = ref(readLT(props.id))
 watch(() => props.id, (id) => { lt.value = readLT(id) })
 const ltOf = (x) => (props.of ? null : viewLT(lt.value, x.id))
-const ltDay = (u) => (props.of ? 0 : dayLT(lt.value, u.tasks.map((t) => t.id)))
-const ltTotal = computed(() => units.value.reduce((a, u) => a + ltDay(u), 0))          // 09.12.2026: всего за сегодня по курсу = сумма по главам (тот же localStorage, что и «сегодня» у главы)
+// 10.12.2026: в «сегодня» главы входит и время повторений — экраны «Повторения» / «Повторить навыки», которые живут в этой главе
+function ltDay(u) {
+  if (props.of) return 0
+  const own = new Set(u.tasks.map((t) => t.id)), rs = repeatSecs(lt.value)
+  return dayLT(lt.value, [...own]) + Object.entries(rs).reduce((a, [sid, sec]) => a + (own.has(stepHome.value[sid]?.id) ? sec : 0), 0)
+}
+const ltTotal = computed(() => (props.of ? 0 : allLT(lt.value)))          // всего за сегодня по курсу: уроки + все повторения (в т.ч. «Повторить сейчас» по всему курсу)
 const ltTotalTip = 'Время выполнения упражнений за сегодня по всем главам курса. Считается в этом браузере и обнуляется каждый день'
 const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // до 8 кружков — один ряд, больше — два ряда поровну: кружки остаются крупными, как на макете
 function ltCells(x, u) {
@@ -362,6 +367,12 @@ const repeatAll = computed(() => {
 })
 const unitOfTask = (id) => units.value.find(u => u.tasks.some(t => t.id === id))
 function goRepeat(rv) { if (rv.steps.length) go({ ...rv, steps: rv.steps.slice() }) }
+// 10.12.2026: любую фиолетовую строку «Повторения» можно нажать — сессия начнётся с неё, дальше — остальные, которым пора (до RV_MAX); выйти и взять другую можно в любой момент
+function goRepeatAt(rv, k) {
+  if (props.of || !rv.list[k]) return
+  const picked = rv.list[k], rest = rv.list.filter((_, j) => j !== k)
+  go({ ...rv, steps: [picked, ...rest].slice(0, RV_MAX).map((o) => o.st) })
+}
 
 // вкладка «Путь → чекпоинты» панели «Графики»: тот же путь курса, справа от узлов — что куда попадает (в реальном времени)
 const titleOf = (id) => course.value?.items?.find(t => t.id === id)?.title || ''
@@ -516,8 +527,8 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
       </div>
       <div v-if="peek === 'rv-all'" class="pv rpv" style="--c: #9747ff; --d: #6b3fd1" @click.stop>
         <div class="pth"><small>Повторение · весь курс</small><small v-if="repeatAll.steps.length">≈ {{ lessonMin(repeatAll.steps) }} мин</small></div>
-        <ul v-if="repeatAll.list.length" class="rpl"><li v-for="o in repeatAll.list.slice(0, RV_MAX)" :key="o.st.id"><i :class="o.kind" /><b>{{ o.w || '—' }}</b><span>{{ exName(o.st) }} · {{ o.t.title }}<template v-if="unitOfTask(o.t.id)?.title"> · {{ unitOfTask(o.t.id).title }}</template></span><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
-        <p v-if="repeatAll.list.length > RV_MAX" class="psub">и ещё {{ repeatAll.list.length - RV_MAX }} — в следующий раз</p>
+        <ul v-if="repeatAll.list.length" class="rpl"><li v-for="(o, k) in repeatAll.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(repeatAll, k)" @keydown.enter="goRepeatAt(repeatAll, k)"><i :class="o.kind" /><b>{{ o.w || '—' }}</b><span>{{ exName(o.st) }} · {{ o.t.title }}<template v-if="unitOfTask(o.t.id)?.title"> · {{ unitOfTask(o.t.id).title }}</template></span><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
+        <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }}.</p>
         <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(repeatAll)">Повторить</button>
         <p v-else-if="!repeatAll.steps.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
       </div>
@@ -800,7 +811,8 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .rpt-t { display: grid; gap: 3px; min-width: 0 } .rpt-t b { font-size: 16px; font-weight: 900 } .rpt-t p { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--hint); line-height: 1.45 }
 .rec { justify-self: start; font-size: 11px; font-weight: 900; color: #fff; background: #6b3fd1; padding: 2px 9px; border-radius: 8px }
 .rpv { margin: -4px 0 12px } .rpv::before { left: 40px }
-.rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px }
+.rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 340px; overflow-y: auto }
+.rpl li.pick { cursor: pointer; transition: background .12s } .rpl li.pick:hover, .rpl li.pick:focus-visible { background: rgba(255, 255, 255, .32); outline: none } .rpl li.pick:active { background: rgba(255, 255, 255, .42) }
 .rpl li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 13px } .rpl i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8fdcff } .rpl i.screen { background: var(--card) }
 .pv .rpl b { flex: none; max-width: 40%; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rpl span { flex: 1; min-width: 0; opacity: .85; font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rpl em { font-style: normal; font-weight: 900; font-size: 12px; background: rgba(255, 255, 255, .2); padding: 1px 6px; border-radius: 6px }
 .sh { position: relative; flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 30px 24px; text-align: center }
