@@ -124,6 +124,10 @@ const res = (e) => (e.sc != null ? `${e.sc}%` : e.ok === true ? '✓' : e.ok ===
 const resT = (e) => (e.ok === true ? (e.sc != null ? 'зачтено' : 'верно') : e.ok === false ? (e.sc != null ? 'не зачтено' : 'ошибка') : 'без оценки')
 const tone = (e) => (e.ok === true ? 'g' : e.ok === false ? 'b' : 'z')
 const kindName = (e) => (e.kind ? exName(e) : 'Экран')
+// 10.12.2026: в строке журнала — тег упражнения (kp, talk…) на подложке, а не название вида («Ответ по смыслу»); полное название — в подсказке и в окне удаления
+const kindTag = (e) => e.kind || 'screen'
+// курс · Chapter (e.unit, например «Chapter 2 Тема»); урок — всего лишь ветка внутри Chapter, его не показываем
+const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -144,7 +148,7 @@ const kindName = (e) => (e.kind ? exName(e) : 'Экран')
           <p v-else-if="!rows[d.day]" class="dload">Загрузка…</p>
           <div v-for="e in rows[d.day]" :key="e.key" class="run rh">
             <span class="tm">{{ hm(e.at) }}</span>
-            <span class="tt"><b>{{ kindName(e) }}<template v-if="e.w"> · {{ e.w }}</template></b><small>{{ [e.courseTitle, e.title].filter(Boolean).join(' · ') }}</small></span>
+            <span class="tt"><small class="cl" :title="where(e)"><template v-if="e.courseTitle">{{ e.courseTitle }}</template><template v-if="e.courseTitle && e.unit">{{ ' · ' }}</template>{{ e.unit }}</small><b><i class="kt" :title="kindName(e)">{{ kindTag(e) }}</i><template v-if="e.w">{{ e.w }}</template></b></span>
             <span class="rs"><b :class="tone(e)">{{ res(e) }}</b><small>{{ resT(e) }}</small></span>
             <span class="du">{{ durExact(e.sec) }}</span>
             <button v-if="canDel" type="button" class="x1" title="Удалить запись" aria-label="Удалить запись" @click="dropOne(e)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
@@ -171,13 +175,14 @@ const kindName = (e) => (e.kind ? exName(e) : 'Экран')
 .ds { font-size: 13px; font-weight: 700; color: var(--hint); white-space: nowrap }
 .runs { display: grid }
 .run { border-top: 1px solid var(--border) }
-.rh { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 52px 26px; align-items: center; gap: 10px; padding: 10px 16px }
+.rh { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto 52px 26px; align-items: center; gap: 10px; padding: 10px 16px }
 .rh:hover { background: var(--surface) }
 .x1 { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--hint); cursor: pointer; opacity: .55 } .x1:hover { opacity: 1; background: #fdecea; color: #d92d20 }
 .x1 svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
 .tm { font-size: 13px; font-weight: 800; color: var(--hint); font-variant-numeric: tabular-nums }
 .tt { display: grid; min-width: 0 } .tt b { font-size: 14.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tt small { font-size: 12px; color: var(--hint); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.kt { display: inline-block; vertical-align: 1px; margin-right: 8px; padding: 1px 8px; border-radius: 99px; background: #e6f6fe; color: #1278b0; font-size: 11.5px; font-weight: 800; font-style: normal; line-height: 1.5 }
 .try { font-size: 11.5px; font-weight: 800; color: #1278b0; background: #e6f6fe; border-radius: 8px; padding: 2px 7px; white-space: nowrap }
 .try.no { visibility: hidden }
 .rs { display: grid; justify-items: end; line-height: 1.15 } .rs b { font-size: 14px; font-weight: 900; white-space: nowrap } .rs small { font-size: 11.5px; color: var(--hint); font-weight: 700; white-space: nowrap }
@@ -193,7 +198,7 @@ const kindName = (e) => (e.kind ? exName(e) : 'Экран')
 .sm { font-size: 12px; color: var(--hint); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums }
 /* 25.11.2026: строки ниже — одна линия: название · курс серым; «82% зачтено» в строку (на телефоне — как было, в две) */
 @media (min-width: 561px) {
-  .rh { padding: 5px 16px; gap: 10px } .tt { display: flex; align-items: baseline; gap: 8px } .tt b { flex: 0 1 auto; min-width: 0 } .tt small { flex: 1 1 0; min-width: 40px }
+  .rh { padding: 5px 16px; gap: 10px } .tm { margin-right: -2px } .tt { display: flex; align-items: baseline; gap: 8px } .tt small.cl { flex: 0 1 auto; max-width: 110px; min-width: 40px } .tt b { flex: 1 1 0; min-width: 0 }          /* курс · Chapter слева (не шире 110px, полностью — в подсказке), дальше тег и вопрос */
   .rs { display: flex; align-items: baseline; gap: 5px } .dh { padding: 12px 16px 8px }
 }
 @media (max-width: 560px) {
