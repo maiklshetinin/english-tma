@@ -283,7 +283,7 @@ function jsonApply(s) {
   jsonStop(s); rk[s.id] = (rk[s.id] ?? 0) + 1; changed()          // экран пересобрать с новыми полями
 }
 // «Как собирается» (21.11.2026): что из этого JSON уйдёт в модели — у «Ответа по смыслу» и «Разговора»; при правке — по тексту в поле
-const hasHow = (s) => s.kind === 'kp' || !!defOf(s.kind)?.ai          // «Как собирается» / «Запрос в API» — у типов с ИИ
+const hasHow = (s) => !!defOf(s.kind)?.ai          // «Как собирается» / «Запрос в API» — у типов с ИИ
 function howOf(s) {
   let raw = null
   if (jsonEdit[s.id] != null) { try { raw = JSON.parse(jsonEdit[s.id]) } catch { return { parts: [], warn: ['JSON пока не разбирается — проверьте кавычки и запятые'] } } }

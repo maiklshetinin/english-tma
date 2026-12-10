@@ -45,7 +45,7 @@ export default defineExercise({
 
   // загрузка JSON: настройки — только отличия от умолчаний; старые флаги переводим в новые (busuu → en-US, vn / exam → рация, en-GB → en-US)
   sanitize: (o, s) => {
-    delete s.prompt; delete s.ideal          // общая часть кладёт prompt как строку; у talk он — настройка (talkFields), «эталона» нет
+    delete s.prompt          // общая часть кладёт prompt как строку; у talk он — настройка (talkFields)
     const f: any = { ...o }
     if (f.lang === 'en-GB' || (f.busuu === true && !f.lang)) f.lang = 'en-US'
     if (f.vn === true || f.exam === true) f.ptt = true

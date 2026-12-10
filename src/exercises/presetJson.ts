@@ -2,22 +2,20 @@
 // сохранить — только отличия от умолчаний кода (их и хранит курс, server/courses.ts → presets). Свои поля экрана — вопрос, эталон и
 // исключения — остаются у экрана; «Применить ко всем экранам курса» убирает у экранов исключения по этим полям.
 import { same } from '../utils/overlay'
-import { kpShown, kpDefaults } from './kp/defaults'
 import { DEFS, defOf } from './defs'
 import { splitKey, presetFor } from './presets'
 
 /** Форма плитки: kind и поля, которыми плитки типа отличаются (рация, язык) — те же `flags`, что кладёт на экран её make(). Нет общих настроек — undefined */
 export function presetForm(tpl: string): ({ kind: string } & Record<string, unknown>) | undefined {
-  if (tpl === 'kpblurtext5') return { kind: 'kp' }
   for (const d of DEFS) {
     const t = d.ai && d.templates.find((x) => x.id === tpl); if (!t) continue
     const m: any = t.make()
     return { kind: d.kind, ...Object.fromEntries((d.flags ?? []).filter((k) => m[k] !== undefined).map((k) => [k, m[k]])) }
   }
 }
-/** действующие настройки и умолчания по форме: у kp — свои, у остальных — из описания типа (def.ai) */
-const shownOf = (kind: string, form: any) => (kind === 'kp' ? kpShown(form) : defOf(kind)!.ai!.cfg(form))          // form — без kind: настройки не должны получить лишний ключ
-const defaultsOf = (kind: string, form: any) => (kind === 'kp' ? kpDefaults(form) : defOf(kind)!.ai!.defaults(form))
+/** действующие настройки и умолчания по форме — из описания типа (def.ai) */
+const shownOf = (kind: string, form: any) => defOf(kind)!.ai!.cfg(form)          // form — без kind: настройки не должны получить лишний ключ
+const defaultsOf = (kind: string, form: any) => defOf(kind)!.ai!.defaults(form)
 // key — тип (talkptt) или его пресет (talkptt-2, 24.11.2026): пресет показывается целиком (базовый + свои отличия), хранит — только отличия от базового
 const baseOf = (key: string) => splitKey(key)?.base ?? key
 const nOf = (key: string) => splitKey(key)?.n ?? 0

@@ -2,9 +2,8 @@
 // справа видно, какие ключи есть, какие можно добавить и чего ждёт каждый; «Применить» не пройдёт с неизвестным ключом (опечатка,
 // переименовали), без обязательного (kind, вопрос) или с значением не того вида — раньше такое молча выбрасывалось, и экран ломался.
 // Источник — описания упражнений (src/exercises/<тип>/<тип>.json → fields) и те же правила, что у самого приложения:
-// у «Ответа по смыслу» и «Разговора» набор настроек зависит от формы (у разговора — рация, аватар…) — kpCfg и def.ai.cfg типа.
+// у «Ответа по смыслу» и «Разговора» набор настроек зависит от формы (у разговора — рация, аватар…) — def.ai.cfg типа.
 import { EX } from './index'
-import { kpCfg } from './kp/defaults'
 import { defOf } from './defs'
 import { presetJson, presetForm } from './presetJson'
 
@@ -29,16 +28,7 @@ const COMMON: SKey[] = [
   { key: 'kind', type: 'kind', label: 'Тип экрана — не меняйте', req: true },
   { key: 'min', type: 'number', label: 'Своё время на экран, мин (нет — по типу)' },
 ]
-const EXTRA: Record<string, SKey[]> = {
-  kp: [
-    { key: 'n', type: 'number', label: 'Номер вопроса, как в домашке' },
-    { key: 'star', type: 'bool', label: 'Красная звезда — ответ знать обязательно' },
-    { key: 'autoplay', type: 'bool', label: 'Звук вопроса играет сам' },
-    { key: 'audio', type: 'file', label: 'Звук вопроса (озвучка)' },
-  ],
-}
-// обязательные у экрана (кроме kind)
-const REQ: Record<string, string[]> = { kp: ['text'] }          // у типов с ai (def.ts) — свои: ai.extra и ai.req
+// свои ключи экрана и обязательные — у типа в def.ts (ai.extra, ai.req)
 
 /** Ключи JSON экрана s: что можно написать, с подписью, видом и значением сейчас (def — действующее: своё ← курс ← умолчание) */
 export function stepSchema(s: any): SKey[] {
@@ -48,12 +38,11 @@ export function stepSchema(s: any): SKey[] {
   let keys = Object.keys(fields)
   let cur: Record<string, unknown> = {}
   const ai = defOf(kind)?.ai
-  if (kind === 'kp') cur = kpCfg(s) as any
-  else if (ai) cur = ai.cfg(s)
-  const req = new Set([...(REQ[kind] ?? []), ...(ai?.req ?? [])])
+  if (ai) cur = ai.cfg(s)
+  const req = new Set(ai?.req ?? [])
   const out: SKey[] = [...COMMON]
   for (const k of keys) { const f = fromField(k, fields[k]); if (k in cur) f.def = cur[k]; if (s && k in s && k !== 'kind') f.def = s[k]; if (req.has(k)) f.req = true; out.push(f) }
-  for (const x of [...(EXTRA[kind] ?? []), ...((ai?.extra ?? []) as SKey[])]) if (!out.some((o) => o.key === x.key)) out.push(s && x.key in s ? { ...x, def: s[x.key] } : x)
+  for (const x of (ai?.extra ?? []) as SKey[]) if (!out.some((o) => o.key === x.key)) out.push(s && x.key in s ? { ...x, def: s[x.key] } : x)
   return out
 }
 

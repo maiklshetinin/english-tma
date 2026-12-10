@@ -1,12 +1,12 @@
 // Настройки упражнений курса (21.11.2026): «{ }» на плитке меню Exercise — промпты и настройки этого упражнения для всего курса.
 // Экран хранит только свои отличия, поэтому настройки курса сразу действуют на все его экраны этого упражнения, где поле не меняли
 // вручную, и на новые. Порядок: умолчания в коде (их видно в JSON) ← настройки курса ← свои поля экрана. Других текстов нет.
-// Ключ — id шаблона (src/utils/lesson.ts TEMPLATES): kpblurtext5 («Ответ по смыслу») и все плитки типов с `ai` в def.ts (сейчас «Разговор» и «Рация с персонажем»: talk / en_talk / es_talk, talkptt / …)
+// Ключ — id шаблона (src/utils/lesson.ts TEMPLATES): все плитки типов с `ai` в def.ts (сейчас «Ответ по смыслу» — kpblurtext5, «Разговор» и «Рация с персонажем»: talk / en_talk / es_talk, talkptt / …)
 import { reactive } from 'vue'
 import { DEFS } from './defs'
 
 /** id плиток, у которых есть общие настройки курса. Список считается по описаниям (def.ts) при вызове, а не при загрузке: defs.ts и presets.ts зависят друг от друга по кругу (defaults.ts → presets.ts) */
-export const presetTpls = (): string[] => ['kpblurtext5', ...DEFS.filter((d) => d.ai).flatMap((d) => d.templates.map((t) => t.id))]
+export const presetTpls = (): string[] => DEFS.filter((d) => d.ai).flatMap((d) => d.templates.map((t) => t.id))
 export type PresetTpl = string
 export type Presets = Record<string, Record<string, unknown>>
 
@@ -16,7 +16,7 @@ export const presets = reactive<Presets>({})
 // Вариант хранит только свои отличия от базового (talkptt) и имя (name); экран с полем pv: 2 берёт базовый, поверх — talkptt-2.
 // Варианта нет (удалили) — экран тихо берёт базовый. В JSON урока — «"type": "pl-talkptt-2"» (utils/lesson.ts → fromType)
 const keyRe = () => new RegExp('^(' + presetTpls().join('|') + ')(?:-([1-9]\\d?))?$')
-/** «talkptt-2» → { base: 'talkptt', n: 2 }; не пресет — null */
+/** «talkptt-2» → { base: talkptt, n: 2 }; не пресет — null */
 export function splitKey(k: string): { base: PresetTpl; n: number } | null { const m = keyRe().exec(String(k)); return m ? { base: m[1] as PresetTpl, n: m[2] ? +m[2] : 0 } : null }
 export const presetKey = (base: string, n?: number) => (n ? `${base}-${n}` : base)
 export function setPresets(p: unknown) {

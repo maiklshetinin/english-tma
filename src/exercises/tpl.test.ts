@@ -1,5 +1,5 @@
 // Слот tpl: «какая плитка меню у экрана». Эталон — прежний tplOf из lesson.ts (до переноса веток в def.ts), скопированный сюда слово в слово
-// для перенесённых типов (choice, order, speak, gap, talk); kp / mf пока по-старому — у них ветки остались в lesson.ts, их здесь не проверяем.
+// для перенесённых типов (choice, order, speak, gap, talk, kp); mf пока по-старому — его ветки остались в lesson.ts, их здесь не проверяем.
 // Новый tplOf обязан давать то же самое на всех сочетаниях флагов. Эталон не «улучшать» — он нужен, чтобы замечать любое изменение.
 import { describe, it, expect } from 'vitest'
 import { DEFS, defOf } from './defs'
@@ -11,6 +11,7 @@ function legacyTplOf(s: any): string {
   if (s.kind === 'choice') return s.show === 'text' ? 'audiotest' : 'choice'
   // «Собери слово» (по буквам) и «Повтори за диктором» убраны из меню как дубли (17.11.2026): старые такие экраны работают как раньше,
   // а в меню и на ветке — «Собери фразу» и «Повтори слово»
+  if (s.kind === 'kp') return 'kpblurtext5'          // «Ответ по смыслу» — единственная плитка типа
   if (s.kind === 'order') return 'order'
   if (s.kind === 'speak') return 'sayword'
   if (s.kind === 'gap') return s.opts?.length ? 'fill' : isWhole(s.phrase) ? 'translate' : hasHint(s.phrase) ? 'brackets' : 'type'
@@ -46,7 +47,7 @@ describe('tpl: какая плитка у экрана', () => {
       const ids = d.templates.map((t) => t.id)
       expect(ids, d.kind).toContain(tplOf(fishStep(d.kind as any))); expect(ids, d.kind).toContain(tplOf(newStep(d.kind as any)))
     }
-    expect(DEFS.filter((d) => d.tpl).map((d) => d.kind).sort()).toEqual(['choice', 'gap', 'speak', 'talk'])          // у остальных семи — одна плитка, слота нет
+    expect(DEFS.filter((d) => d.tpl).map((d) => d.kind).sort()).toEqual(['choice', 'gap', 'kp', 'speak', 'talk'])          // у остальных семи — одна плитка с id = kind, слота нет
   })
   it('порядок проверок внутри типа: «с вариантами» важнее скобок и целой фразы', () => {
     expect(tplOf({ id: 'a', kind: 'gap', phrase: '[a] (b)', opts: [{ w: 'x' }] } as any)).toBe('fill'); expect(tplOf({ id: 'a', kind: 'speak' } as any)).toBe('sayword')

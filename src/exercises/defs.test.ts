@@ -39,10 +39,10 @@ describe('реестр упражнений', () => {
       })
     })
   }
-  it('isGraded: перенесённые — по описанию, старые — по списку, остальные нет', () => {
+  it('isGraded: по описанию типа (play.graded)', () => {
     for (const d of DEFS) expect(isGraded(d.kind)).toBe(!!d.play?.graded)
     expect(isGraded('choice')).toBe(true); expect(isGraded('pairs')).toBe(true); expect(isGraded('intro')).toBe(false); expect(isGraded('talk')).toBe(false)
-    expect(isGraded('kp')).toBe(true)          // «Ответ по смыслу» ещё не перенесён — в списке isGraded
+    expect(isGraded('kp')).toBe(true); expect(isGraded('mf')).toBe(false)          // mf ещё не перенесён
   })
   it('isAuto: перенесённые — по описанию, старые — по списку (mf info), остальные нет', () => {
     for (const d of DEFS) expect(isAuto({ kind: d.kind as any })).toBe(!!d.play?.auto)
@@ -72,15 +72,15 @@ describe('lesson.ts берёт общие списки из описаний', (
     const opts = Array.from({ length: 20 }, (_, i) => 'w' + i), len = (kind: string) => (stepsFromJson(JSON.stringify([{ kind, opts, phrase: 'a [b]', text: 't', ideal: 'i' }])) as any).steps[0].opts.length
     expect(OPTS_MAX).toBe(4)
     for (const d of DEFS) expect(len(d.kind), d.kind).toBe(d.kind === 'tip' ? 20 : d.limits?.opts ?? OPTS_MAX)          // tip — особый: без лимита
-    expect(len('kp')).toBe(OPTS_MAX)          // у kp (ещё не перенесён) в описании limits.opts нет — общий лимит
+    expect(len('kp')).toBe(OPTS_MAX)          // у kp в описании limits.opts нет — общий лимит
   })
 })
 
 describe('описаны не все типы — только перенесённые', () => {
-  it('у типа из DEFS есть kind в lesson.ts; без описания — только kp, mf (они живут по-старому)', () => {
+  it('у типа из DEFS есть kind в lesson.ts; без описания — только mf (он живёт по-старому)', () => {
     for (const d of DEFS) expect(KIND_LIST, d.kind).toContain(d.kind)
-    expect(DEFS).toHaveLength(11)
-    expect(KIND_LIST.filter((k) => !defOf(k)).sort()).toEqual(['kp', 'mf'])
+    expect(DEFS).toHaveLength(12)
+    expect(KIND_LIST.filter((k) => !defOf(k)).sort()).toEqual(['mf'])
   })
 })
 

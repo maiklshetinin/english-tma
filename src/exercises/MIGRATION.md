@@ -30,7 +30,7 @@
    - `utils/lesson.ts`: `KINDS`, `KIND_MIN`, `newStep`, `fishStep`, `TEMPLATES`, `BOOK`, `SKILLS`, `stepTitle`, `stepIssue`, `tplOf` (определение шаблона по экрану), `stepFrom` (чистка полей при загрузке JSON), `*_MAX`, `PL_TPL`/`tplLang`;
    - `pages/courses/components/LessonPlayer.vue`: `setup()`, `checks`, `later`, список в `watch(() => st.done)`, `answerText`, `needCheck`, `canCheck`, `checkAny`, `favKey`, `fbState`;
    - `pages/review/utils.ts` (`hitsOf`, `exName`), `utils/skills.ts`;
-   - `exercises/schema.ts` (`EXTRA`, `REQ`), `requests.ts`, `presets.ts`, `presetJson.ts` — только у `kp` и `talk`;
+   - `exercises/schema.ts`, `requests.ts`, `presets.ts`, `presetJson.ts` — читают `ai` из def.ts (у `kp` и `talk`); своё — в `<тип>/def.ts` и `editor.ts`;
    - `pages/courses/components/CourseViewer.vue`, `pages/profile/CourseSandbox.vue` (списки типов — уже через `isGraded`).
 3. Создай `<тип>/def.ts`, перенеси туда ветки. Логику, которая сейчас лежит в `lesson.ts` и нужна и виду, и описанию (например `gapParts`, `orderParts`, `twCheck`), вынеси в `<тип>/model.ts`, а в `lesson.ts` оставь `export { … } from '../exercises/<тип>/model'`.
 4. Добавь import и строку в `DEFS` (`defs.ts`).
@@ -78,7 +78,7 @@
 | 11 | `mf` | ⬜ | в этой сборке не перенесён: ветки `mf` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
 | 12 | `stt` | ❌ | удалён 09.12.2026 вместе с папкой `stt/`: экраны `stt` при загрузке JSON отбрасываются, сервер тихо пропускает их при сохранении курса |
 | 13 | `talk` | ⬜ | в этой сборке не перенесён: ветки `talk` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
-| 14 | `kp` | ⬜ | **08.12.2026: упражнение сведено к одному — `kpblurtext5` (все остальные варианты и флаги `ball*`, `engine`, `dic`, `look`, `plain`, `keys` удалены; всё в `exercises/kp/`: `Kp.vue`, `KpText.vue`, `session.js`, `cover.js`, `defaults.ts`, `kp.json`).** Перенос на `def.ts` теперь проще. До переноса: ветки `kp` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
+| 14 | `kp` | ✅ (10.12.2026: `kp/def.ts` + `kp/editor.ts`; плеер пока знает `kp` поимённо — уйдёт с новым интерфейсом плеера) | **08.12.2026: упражнение сведено к одному — `kpblurtext5` (все остальные варианты и флаги `ball*`, `engine`, `dic`, `look`, `plain`, `keys` удалены; всё в `exercises/kp/`: `Kp.vue`, `KpText.vue`, `session.js`, `cover.js`, `defaults.ts`, `kp.json`).** Перенос на `def.ts` теперь проще. До переноса: ветки `kp` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
 | 15 | общее | ⬜ | `schema.ts`, `requests.ts`, `presets.ts`, `server/courses.ts` берут данные из `DEFS`; убрать однострочники из `lesson.ts`; `StepKind` и `Step` разбить по типам; регистрация через `import.meta.glob` + поле `order`; ленивая загрузка тяжёлых видов |
 
 Статусы: ⬜ не начато · 🔶 в работе · ✅ готово (тесты зелёные, смотрено руками).
@@ -133,3 +133,11 @@
 (define.ts + таблица в README + defs.test.ts) и опиши в журнале.
 Что не можешь запустить — скажи прямо. В конце обнови MIGRATION.md: статус в таблице и запись в журнале.
 ```
+
+
+## 10.12.2026 — `kp` перенесён
+- `kp/def.ts`: плитка `kpblurtext5`, поля экрана (`ideal`, `star`, `n`, `autoplay`, `pass`, `ballPrompt`, `ballTool`, `topic`), `sanitize`, `issue`/`label`/`tpl`, `ai` (cfg, defaults, extra, req), `play: { graded, button }`.
+- Новый слот `parseJson` — тип сам узнаёт «чужой» JSON (вопросы Karta Polaka `{ questions: [...] }`); `kpFromHtml` переехал туда из `lesson.ts`.
+- `kp/editor.ts`: «Как собирается» и «Запрос в API» (подхватывается по имени папки).
+- Осталось вне папки: `LessonPlayer.vue` (ветки kp, `kpResult`, `BY_PRESS`) и подпись слова в `CourseViewer.vue` — их уберёт новый интерфейс плеера (проверяет `isolation.test.ts`).
+- `ideal` больше не читается у чужих типов при загрузке JSON.
