@@ -11,7 +11,7 @@ import { fail } from './login.js'
 import { isOurKey } from './storage.js'
 import { isMediaUrl } from './media.js'
 
-export interface CoursesDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'> }
+export interface CoursesDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'delete'> }
 export const COURSE_TYPES = ['unit', 'video', 'photo', 'lesson', 'checkpoint', 'words', 'hw', 'test', 'tutor', 'reward']
 export const COURSE_ITEMS_MAX = 500, COURSES_MAX = 100
 export const INTERACTIVE = ['lesson', 'checkpoint', 'words', 'hw', 'test'], STEP_KINDS = ['intro', 'choice', 'pairs', 'order', 'tip', 'speak', 'gap', 'answer', 'sort', 'odd', 'kp', 'talk', 'mf'], STEPS_MAX = 40
@@ -36,8 +36,19 @@ export const INK_MAX = 300, INK_POINTS = 4000, TEMPLATES_MAX = 30          // TE
 export const NOTE_COLORS = ['#ffffff', '#e6e6e6', '#ffc4b8', '#ffd6a8', '#ffe99a', '#c7efc4', '#bdeee9', '#c4e1ff', '#ddd0ff', '#ffc9e6'], NOTES_MAX = 200
 
 export const TTS_BY = /^[a-z0-9.-]{3,80}\|[A-Za-z]{2,20}$/          // «gemini-2.5-flash-preview-tts|Kore»
+// Оглавление курсов (10.12.2026): ОДИН документ meta/coursesIndex вместо чтения всех курсов ради списка.
+//  { courses: { <id>: { title, count, cover, updatedAt (мс), assigned (сколько учеников), teacherId } }, arch: { <uid>: [id архивных курсов] } }
+//  Список курсов = 1 чтение (раньше 1 + число курсов, включая архивные). Строки правят put / setCover / setStepNotes / remove и learn.assign;
+//  нет документа или в нём неполная строка — оглавление один раз собирается заново из курсов. Руками поправили курс в консоли Firebase — удалите meta/coursesIndex.
+export interface IndexRow { title: string; count: number; cover: string; updatedAt: number; assigned: number; teacherId: string }
+const rowOk = (r: unknown): r is IndexRow => { const x = r as Partial<IndexRow> | null; return !!x && typeof x.title === 'string' && Number.isInteger(x.count) && typeof x.cover === 'string' && typeof x.updatedAt === 'number' && Number.isInteger(x.assigned) && typeof x.teacherId === 'string' }
+/** Поправить поля одной строки оглавления (merge). Не получилось — убираем оглавление целиком: соберётся заново, а не останется устаревшим */
+export async function patchIndex(db: Firestore, id: string, patch: Record<string, unknown>): Promise<void> {
+  const ref = db.collection('meta').doc('coursesIndex')
+  try { await ref.set({ courses: { [id]: patch } }, { merge: true }) } catch (e) { console.error('coursesIndex:', e); await ref.delete().catch(() => {}) }
+}
 export function makeCourses({ db, FieldValue }: CoursesDeps) {
-  const col = () => db.collection('courses')
+  const col = () => db.collection('courses'), idxRef = () => db.collection('meta').doc('coursesIndex')
   const checkId = (v: unknown) => { const id = String(v ?? ''); if (!ID.test(id)) throw fail(400, 'bad id'); return id }
   // Файл экрана: свой ключ курса или https-ссылка (фото и озвучка карточек); иначе — нет файла
   const ref = (v: unknown) => (typeof v === 'string' && v.length <= 600 && (isOurKey(v) || isMediaUrl(v)) ? v : undefined)
@@ -158,6 +169,30 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
     if (loose && typeof r.grp === 'string' && ID.test(r.grp)) out.grp = r.grp          // урок / чекпоинт главы, лежащей на доске (едут вместе с ней)
     return out
   }
+  type Idx = { courses: Record<string, IndexRow>; arch: Record<string, string[]> }
+  /** Собрать оглавление заново из курсов (один раз: нет документа или в нём неполные строки). Курсы без count — считаем и запоминаем, как раньше */
+  const rebuild = async (old: Record<string, unknown>, arch: Record<string, string[]>): Promise<Idx> => {
+    const docs = (await col().select('title', 'cover', 'updatedAt', 'assigned', 'count', 'teacherId').get()).docs as { id: string; data(): Record<string, any> }[]
+    const rows: Record<string, IndexRow> = {}
+    for (const d of docs) {
+      const x = d.data()
+      let count: number = x.count
+      if (!Number.isInteger(count)) {
+        count = (((await col().doc(d.id).get()).data() ?? {}).items ?? []).length
+        await col().doc(d.id).update({ count }).catch(() => {})          // updatedAt не трогаем — порядок списка не меняется
+      }
+      rows[d.id] = { title: x.title ?? '', count, cover: typeof x.cover === 'string' ? x.cover : '', updatedAt: x.updatedAt?.toMillis?.() ?? 0, assigned: (x.assigned ?? []).length, teacherId: x.teacherId ?? '' }
+    }
+    const put: Record<string, unknown> = { ...rows }
+    for (const k of Object.keys(old)) if (!(k in rows)) put[k] = FieldValue.delete()          // строки курсов, которых уже нет, — убрать
+    await idxRef().set({ courses: put }, { merge: true }).catch((e) => console.error('coursesIndex:', e))
+    return { courses: rows, arch }
+  }
+  const readIndex = async (): Promise<Idx> => {
+    const d = ((await idxRef().get()).data() ?? {}) as Partial<Idx>
+    if (d.courses && Object.values(d.courses).every(rowOk)) return { courses: d.courses, arch: d.arch ?? {} }
+    return rebuild(d.courses ?? {}, d.arch ?? {})
+  }
   const pub = (id: string, d: Record<string, any>): Course => ({ id, title: d.title ?? '', mode: d.mode === 'line' ? 'line' : 'wave', progress: d.progress ?? 0,
     items: d.items ?? [], loose: d.loose ?? [], notes: d.notes ?? [], ink: d.ink ?? [], templates: d.templates ?? [], presets: d.presets ?? {}, thumbs: d.thumbs ?? {}, ...(d.cover ? { cover: d.cover } : {}), updatedAt: d.updatedAt?.toMillis?.() ?? undefined, assigned: d.assigned ?? [] })          // assigned — кому назначен (learn.ts)
   const found = async (id: string) => {
@@ -167,27 +202,27 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
   }
 
   return {
-    /** Список курсов (без заданий): [{ id, title, count, updatedAt }]. mine — только созданные этим преподавателем (teacherId).
-     *  10.12.2026: раньше читали курсы ЦЕЛИКОМ (все экраны, заметки, рисунки) ради названия и числа заданий — теперь select() только этих полей;
-     *  число заданий хранится в count (пишет put). У старых курсов count нет — один раз считаем по items и запоминаем.
-     *  arch — архив курсов этого преподавателя (users/{uid}.courseArch): 'skip' — архивные не отдаём (ряд «Курсы»), 'only' — только архивные (когда открыли архив). */
-    async list(uid?: string, { mine = false, arch }: { mine?: boolean; arch?: 'skip' | 'only' } = {}) {
-      const archIds = new Set<string>(arch && uid ? (((await db.collection('users').doc(uid).get()).get('courseArch') as string[] | undefined) ?? []) : [])
-      if (arch === 'only' && !archIds.size) return []
-      const q: any = mine && uid ? col().where('teacherId', '==', uid) : col()
-      const docs = ((await q.select('title', 'cover', 'updatedAt', 'assigned', 'count').get()).docs as { id: string; data(): Record<string, any> }[])
-        .filter((d) => !arch || archIds.has(d.id) === (arch === 'only'))          // у архивных читаем только эти поля — без содержимого, пересчёта count и обложек
-      const rows = await Promise.all(docs.map(async (d) => {
-        const x = d.data()
-        let count: number = x.count
-        if (!Number.isInteger(count)) {
-          count = (((await col().doc(d.id).get()).data() ?? {}).items ?? []).length
-          await col().doc(d.id).update({ count }).catch(() => {})          // updatedAt не трогаем — порядок списка не меняется
-        }
-        return { id: d.id, title: x.title ?? '', count, ...(x.cover ? { cover: x.cover as string } : {}), updatedAt: x.updatedAt?.toMillis?.() as number | undefined, assigned: x.assigned?.length ?? 0 }
-      }))
-      return rows.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    /** Список курсов (без заданий): [{ id, title, count, cover?, updatedAt, assigned }]. mine — только созданные этим преподавателем (teacherId).
+     *  10.12.2026: читаем ОДИН документ — оглавление meta/coursesIndex (см. выше). Раньше: users/{uid} + все курсы (select() читает каждый документ,
+     *  а архивные отбрасывались уже после чтения — их чтения тоже оплачивались).
+     *  arch — архив этого преподавателя (users/{uid}.courseArch; копия — index.arch[uid]): 'skip' — архивные не отдаём (ряд «Курсы»), 'only' — только архивные.
+     *  archived — id архивных курсов из тех, что в списке: фронту не нужен отдельный запрос /me/course-archive. */
+    async listAll(uid?: string, { mine = false, arch }: { mine?: boolean; arch?: 'skip' | 'only' } = {}) {
+      const ix = await readIndex()
+      let archIds = uid ? ix.arch[uid] : undefined
+      if (uid && !Array.isArray(archIds)) {          // архив этого преподавателя ещё не копировали в оглавление — один раз читаем users/{uid} и запоминаем
+        archIds = ((await db.collection('users').doc(uid).get()).get('courseArch') as string[] | undefined) ?? []
+        await idxRef().set({ arch: { [uid]: archIds } }, { merge: true }).catch(() => {})
+      }
+      const have = new Set<string>(archIds ?? [])
+      const rows = Object.entries(ix.courses).filter(([, r]) => !(mine && uid) || r.teacherId === uid)
+        .map(([id, r]) => ({ id, title: r.title, count: r.count, ...(r.cover ? { cover: r.cover } : {}), updatedAt: (r.updatedAt || undefined) as number | undefined, assigned: r.assigned }))
+      const courses = rows.filter((r) => !arch || have.has(r.id) === (arch === 'only')).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+      return { courses, archived: rows.filter((r) => have.has(r.id)).map((r) => r.id) }
     },
+    async list(uid?: string, o: { mine?: boolean; arch?: 'skip' | 'only' } = {}) { return (await this.listAll(uid, o)).courses },
+    /** Копия архива преподавателя в оглавление (источник — users/{uid}.courseArch, его пишет POST /me/course-archive) */
+    async mirrorArch(uid: string, ids: string[]) { await idxRef().set({ arch: { [uid]: ids } }, { merge: true }) },
     async get(rawId: unknown) { const id = checkId(rawId), s = await found(id); return pub(id, s.data()!) },
     /** Сохранить курс целиком (создать, если ещё нет). */
     async put(uid: string, rawId: unknown, input: unknown) {
@@ -242,7 +277,7 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
         if (/^[A-Za-z0-9_-]{1,60}$/.test(k) && typeof v === 'string' && v.length <= 600 && (isOurKey(v) || isMediaUrl(v))) thumbs[k] = v
       }
       const ref = col().doc(id), s = await ref.get()
-      if (!s.exists && (await col().select().get()).size >= COURSES_MAX) throw fail(413, 'too many courses')
+      if (!s.exists && Object.keys((await readIndex()).courses).length >= COURSES_MAX) throw fail(413, 'too many courses')          // по оглавлению (1 чтение), а не по всем курсам
       const tasks = items.filter((x) => x.type !== 'unit').length
       const doc = { updatedBy: uid, title: str(b.title, 120) || 'Без названия', mode: b.mode === 'line' ? 'line' : 'wave',
         progress: Math.max(0, Math.min(tasks, num(b.progress))), count: items.length, items, loose, notes, ink, templates, presets, thumbs, updatedAt: FieldValue.serverTimestamp() }
@@ -250,6 +285,8 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       // или сброшенная настройка возвращались из базы. update меняет поле целиком; teacherId, createdAt, assigned не трогает
       if (s.exists) await ref.update(doc)
       else await ref.set({ ...doc, teacherId: uid, createdAt: FieldValue.serverTimestamp() })
+      const prev = (s.data() ?? {}) as Record<string, any>
+      await patchIndex(db, id, { title: doc.title, count: items.length, cover: typeof prev.cover === 'string' ? prev.cover : '', updatedAt: Date.now(), assigned: (prev.assigned ?? []).length, teacherId: s.exists ? (prev.teacherId ?? '') : uid })
       return { id, ok: true }
     },
     /** Файлы, которые нужны другим курсам (экран скопировали из курса в курс — файл общий): при удалении курса их не трогаем */
@@ -261,9 +298,9 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
     async setCover(rawId: unknown, raw: unknown) {
       const id = checkId(rawId); await found(id)
       const v = (raw as { cover?: unknown } | null)?.cover
-      if (v == null || v === '') { await col().doc(id).update({ cover: '' }); return { ok: true } }          // пустая строка = без картинки (pub её не отдаёт)
+      if (v == null || v === '') { await col().doc(id).update({ cover: '' }); await patchIndex(db, id, { cover: '' }); return { ok: true } }          // пустая строка = без картинки (pub её не отдаёт)
       if (typeof v !== 'string' || v.length > 600 || !(isOurKey(v) || isMediaUrl(v))) throw fail(400, 'bad cover')
-      await col().doc(id).update({ cover: v }); return { ok: true }
+      await col().doc(id).update({ cover: v }); await patchIndex(db, id, { cover: v }); return { ok: true }
     },
     /** «Задание» (notes) одного экрана разговора — точечно, без пересохранения всего курса (3.12.2026): { notes: строка } → { ok, notes }.
      *  Экран ищем по id урока и id экрана (в items и в loose); не разговор или нет такого — 404; не строка — 400; длиннее 4000 — обрезаем */
@@ -276,11 +313,11 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
         const list = (d[key] ?? []) as CourseItem[], st = list.find((x) => x.id === itemId)?.steps?.find((s) => s.id === stepId)
         if (!st || st.kind !== 'talk') continue
         st.notes = text          // пустая строка — явная очистка (как в put: putT пишет и '')
-        await col().doc(id).update({ [key]: list, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }); return { ok: true, notes: text }
+        await col().doc(id).update({ [key]: list, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }); await patchIndex(db, id, { updatedAt: Date.now() }); return { ok: true, notes: text }
       }
       throw fail(404, 'step not found')
     },
-    async remove(rawId: unknown) { const id = checkId(rawId); await found(id); await col().doc(id).delete() },
+    async remove(rawId: unknown) { const id = checkId(rawId); await found(id); await col().doc(id).delete(); await patchIndex(db, id, FieldValue.delete() as unknown as Record<string, unknown>) },
     /** Ключи файлов курса (кружки, фото, файлы экранов уроков) — чтобы после удаления курса почистить хранилище */
     filesOf: (c: Pick<Course, 'items' | 'loose'> & { thumbs?: Record<string, string>; cover?: string }) => [...c.items, ...c.loose].flatMap((x) => [x.file, ...(x.steps ?? []).flatMap((s) =>
       [s.image, s.audio, s.video, s.exAudio, ...((s.opts as Record<string, unknown>[] | undefined) ?? []).flatMap((o) => [o.image, o.audio])])]).concat(Object.values(c.thumbs ?? {}), c.cover ? [c.cover] : [])

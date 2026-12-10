@@ -14,7 +14,7 @@ import { makeAccess } from './access.js'
 import { id as cleanId } from './clean.js'
 import { cached, dropCache, patchCache } from './cache.js'
 import type { TokenUser } from './types.js'
-import type { Course, CourseItem } from './courses.js'
+import { patchIndex, type Course, type CourseItem } from './courses.js'
 
 export interface LessonRun { ok: number; all: number; sec: number; at: number; miss?: string[] }          // miss — экраны урока, где ученик ошибся (из них собирается чекпоинт Chapter)
 export interface CourseRun { done: number; lessons: Record<string, LessonRun> }
@@ -273,12 +273,14 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       const sid = cleanId(b.studentId, 'student id'), on = b.on === true
       const c = await get(rawCourse)
       if (!(await db.collection('students').doc(sid).get()).exists) throw fail(404, 'student not found')
+      let n = 0
       await db.runTransaction(async (tx) => {
         const ref = courses().doc(c.id), cur: string[] = (await tx.get(ref)).data()?.assigned ?? []
         const next = on ? [...new Set([...cur, sid])] : cur.filter((x) => x !== sid)
         if (next.length > 500) throw fail(413, 'too many students')
-        tx.update(ref, { assigned: next })
+        tx.update(ref, { assigned: next }); n = next.length
       })
+      await patchIndex(db, c.id, { assigned: n })          // число назначенных — в оглавление курсов (courses.ts)
       return { ok: true }
     },
 

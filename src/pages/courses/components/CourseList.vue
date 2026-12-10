@@ -19,7 +19,9 @@ async function load() {
     try { const d = JSON.parse(localStorage.getItem(LOCAL)); list.value = d?.items ? [{ id: d.id || 'local', title: d.title, count: d.items.length }] : [] } catch { list.value = [] }
     return
   }
-  try { const r = await apiRequest(query('skip')); if (!r.ok) throw new Error(`(${r.status})`); list.value = (await r.json()).courses; err.value = '' }
+  try { const r = await apiRequest(query('skip')); if (!r.ok) throw new Error(`(${r.status})`); const j = await r.json(); list.value = j.courses; err.value = ''
+    if (Array.isArray(j.archived)) arch.value = j.archived          // архив — в том же ответе (10.12.2026), отдельный запрос не нужен
+    else await loadArch() }          // старая версия сервера ещё без archived
   catch (e) { err.value = e.message; list.value ??= [] }
 }
 // Архив (26.11.2026, макет «Курсы: убрать в архив»): у каждого преподавателя свой — сервер, users/{uid}.courseArch; без сети — этот браузер.
@@ -44,7 +46,7 @@ async function loadArchived() {          // архивные курсы — то
 // 27.11.2026: открыт урок (#/path?c=…&l=…) — ряд курсов закрыт уроком и не нужен: обновление страницы внутри урока не читает ни список, ни архив.
 // Закрыли урок (или урока и не было) — читаем один раз.
 let listed = false
-const start = () => { if (listed || route.query.l) return; listed = true; load(); loadArch() }
+const start = () => { if (listed || route.query.l) return; listed = true; load(); if (!online) loadArch() }
 onMounted(start); watch(() => !!route.query.l, start)      // после монтирования (ниже — наблюдатель за выбором курса), как и раньше
 async function setArch(id, on) {
   const was = arch.value
@@ -55,7 +57,7 @@ async function setArch(id, on) {
 }
 const archived = computed(() => (list.value ?? []).filter((c) => arch.value.includes(c.id)))
 const shown = computed(() => (list.value ?? []).filter((c) => arch.value.includes(c.id) === archView.value))
-// сколько курсов в архиве: пока архив не открывали — по списку id (/me/course-archive), потом — по самим курсам
+// сколько курсов в архиве: пока архив не открывали — по списку id (archived из ответа /courses), потом — по самим курсам
 const archN = computed(() => (archLoaded.value ? archived.value.length : arch.value.length))
 watch(archN, (n) => { if (!n) archView.value = false })
 async function archiveSel(on = true) {

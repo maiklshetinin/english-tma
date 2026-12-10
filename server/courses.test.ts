@@ -30,12 +30,13 @@ ok('список общий', (await C.list()).length === 1 && (await C.list())[
 // 10.12.2026: список читает только нужные поля; число заданий — из count; «мои» — по teacherId
 ok('put пишет count; список берёт его из документа', store.get('courses/k1').count === 4)
 { store.set('courses/old1', { title: 'Старый', teacherId: other, items: [{ id: 'a' }, { id: 'b' }] })          // курс без count (до 10.12.2026)
+  store.delete('meta/coursesIndex')          // курс положили в базу мимо сервера — оглавление соберётся заново (так же при первом запуске после обновления)
   const all = await C.list(me), o = all.find((x: any) => x.id === 'old1')
   ok('старый курс без count: число заданий посчитано и запомнено', o?.count === 2 && store.get('courses/old1').count === 2)
   ok('без mine — все курсы', all.length === 2)
   const mine = await C.list(me, { mine: true }), theirs = await C.list(other, { mine: true })
   ok('mine — только свои (teacherId)', mine.length === 1 && mine[0].id === 'k1' && theirs.length === 1 && theirs[0].id === 'old1')
-  store.set('users/' + me, { courseArch: ['old1'] })          // архив преподавателя: у него в архиве old1
+  store.set('users/' + me, { courseArch: ['old1'] }); await C.mirrorArch(me, ['old1'])          // архив преподавателя: у него в архиве old1; как POST /me/course-archive — users/{uid} + копия в оглавлении
   const sk = await C.list(me, { arch: 'skip' }), on = await C.list(me, { arch: 'only' })
   ok('arch=skip — без архивных, arch=only — только архивные', sk.length === 1 && sk[0].id === 'k1' && on.length === 1 && on[0].id === 'old1' && (await C.list(me)).length === 2)
   ok('arch=only при пустом архиве — пусто', (await C.list(other, { arch: 'only' })).length === 0)
