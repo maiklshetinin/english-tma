@@ -1301,21 +1301,20 @@ const order = computed(() => {
 })
 // тянем Chapter над рельсом — на месте будущего стыка раздвигается место во всю высоту главы: нижние главы уезжают вниз, в щели — магнит «Chapter»
 // тянем задание (урок, чекпоинт…) к рельсу: стыки-магниты между заданиями глав; рельс подсвечен — видно, куда можно положить
-// в Chapter пока один урок — в середине главы (между уроком и чекпоинтом) плашка «2 Lesson»: сюда можно тащить ещё уроки
+// в каждой Chapter между последним уроком и чекпоинтом — плашка «2 Lesson»: нажмите, чтобы добавить урок, или тащите сюда
 const lessonHints = computed(() => {
   if (drag.on && (drag.over || drag.lz || drag.item?.type === 'unit')) return []          // пока тянем урок — подсказка видна до наведения, у рельса её сменяет магнит
   const L = layout.value, list = order.value, out = []
   chapters.value.forEach((c) => {
     const ids = []; for (let i = c.i + 1; i <= c.last; i++) if (list[i].type !== 'checkpoint') ids.push(i)
-    if (ids.length !== 1) return
-    const a = ids[0], cp = list.findIndex((v, i) => i > a && i <= c.last && v.type === 'checkpoint')
+    const a = ids.at(-1) ?? c.i, cp = list.findIndex((v, i) => i > a && i <= c.last && v.type === 'checkpoint')
     out.push({ k: list[c.i].id, u: list[c.i].id, x: L[a].x, y: cp > 0 ? (L[a].y + L[cp].y) / 2 : L[a].y + 150 })
   })
   for (const u of doc.loose) {          // и у глав на доске
     if (u.type !== 'unit') continue
-    const ks = kidsOf(u) ?? [], ls = ks.filter(v => v.type !== 'checkpoint'); if (ls.length !== 1) continue
-    const cp = ks.find(v => v.type === 'checkpoint' && v.y > ls[0].y)
-    out.push({ k: u.id, u: u.id, loose: true, x: ls[0].x, y: cp ? (ls[0].y + cp.y) / 2 : ls[0].y + 150, z: layerZ.value[u.id] })
+    const ks = kidsOf(u) ?? [], ls = ks.filter(v => v.type !== 'checkpoint'), last = ls.at(-1) ?? u
+    const cp = ks.find(v => v.type === 'checkpoint' && v.y > last.y)
+    out.push({ k: u.id, u: u.id, loose: true, x: last.x, y: cp ? (last.y + cp.y) / 2 : last.y + 150, z: layerZ.value[u.id] })
   }
   return out
 })
