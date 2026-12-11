@@ -329,6 +329,18 @@ const onAnswer = (a) => {
 // Собирается само: экраны уроков Chapter, у которых по FSRS подошёл срок (память экрана), и слова, которым пора, — экраном
 // урока, где это слово есть. Проходится как урок (до RV_MAX экранов), в прогресс курса не пишется и путь не держит.
 const RV_MAX = 10
+// 11.12.2026: сессия повторения — только одного kind (слова со словами, kp с kp), kind не смешиваются.
+// Список группируется по kind: группы — в порядке первого появления (первой идёт группа самого забытого / выбранного упражнения), внутри группы порядок сохраняется.
+// В сессию идут до RV_MAX упражнений первой группы; остальные kind — в следующих сессиях.
+const kindOf = (o) => String(o.st?.kind || 'screen')
+function packByKind(list) {
+  const groups = new Map()
+  for (const o of list) { const k = kindOf(o); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o) }
+  return [...groups.values()].flat()
+}
+const sessionOf = (list) => (list.length ? list.filter(o => kindOf(o) === kindOf(list[0])).slice(0, RV_MAX) : [])
+  return [...[...groups.values()].flat(), ...list.slice(RV_MAX)]
+}
 const tick = ref(Date.now()); let tickT = null
 onMounted(() => { tickT = setInterval(() => { tick.value = Date.now() }, 60_000) }); onUnmounted(() => clearInterval(tickT))
 const cid = computed(() => course.value?.id ?? props.id)
@@ -363,7 +375,8 @@ function repeatOf(u) {
     words.add(x.key)
     list.push({ st: { id: wordStepId(x.key), kind: 'card', key: x.key, word: x.text, tr: x.tr }, t: u.tasks.find(t => t.id === x.lessonId), kind: 'word', w: x.text, pct: st.isNew || st.failed ? null : st.recall, isNew: st.isNew })
   }
-  return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list, steps: list.slice(0, RV_MAX).map(o => o.st), words: words.size, screens: list.filter(o => o.kind === 'screen').length, next: next === Infinity ? null : next, started }
+  const packed = packByKind(list)
+  return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list: packed, steps: sessionOf(packed).map(o => o.st), words: words.size, screens: packed.filter(o => o.kind === 'screen').length, next: next === Infinity ? null : next, started }
 }
 const repeats = computed(() => Object.fromEntries(units.value.map(u => [u.id, repeatOf(u)])))
 // 30.11.2026: «сегодня в 18:30» / «завтра в 09:15» — когда подойдёт следующее повторение (дальше — «через N дн»)
@@ -374,10 +387,10 @@ const relDay = (t) => { if (!t) return ''; const d = Math.round((new Date(t).set
 // чему пора, со всех глав — вместо блока «Повторяй изученный материал» после каждой главы. Сначала ошибки и самое забытое.
 const repeatAll = computed(() => {
   const rs = units.value.map(u => repeats.value[u.id]).filter(Boolean), seen = new Set()
-  const list = rs.flatMap(r => r.list).filter(o => (seen.has(o.st.id) ? false : (seen.add(o.st.id), true)))
-    .sort((a, b) => (a.pct ?? -1) - (b.pct ?? -1))
+  const list = packByKind(rs.flatMap(r => r.list).filter(o => (seen.has(o.st.id) ? false : (seen.add(o.st.id), true)))
+    .sort((a, b) => (a.pct ?? -1) - (b.pct ?? -1)))
   const nexts = rs.map(r => r.next).filter(Boolean)
-  return { id: 'rv-all', type: 'repeat', title: 'Повторение', virtual: true, list, steps: list.slice(0, RV_MAX).map(o => o.st), started: rs.some(r => r.started),
+  return { id: 'rv-all', type: 'repeat', title: 'Повторение', virtual: true, list, steps: sessionOf(list).map(o => o.st), started: rs.some(r => r.started),
     words: rs.reduce((a, r) => a + (r.words || 0), 0), screens: list.filter(o => o.kind === 'screen').length, next: nexts.length ? Math.min(...nexts) : null }
 })
 const unitOfTask = (id) => units.value.find(u => u.tasks.some(t => t.id === id))
@@ -386,7 +399,7 @@ function goRepeat(rv) { if (rv.steps.length) go({ ...rv, steps: rv.steps.slice()
 function goRepeatAt(rv, k) {
   if (props.of || !rv.list[k]) return
   const picked = rv.list[k], rest = rv.list.filter((_, j) => j !== k)
-  go({ ...rv, steps: [picked, ...rest].slice(0, RV_MAX).map((o) => o.st) })
+  go({ ...rv, steps: sessionOf([picked, ...rest]).map((o) => o.st) })          // выбранное — первым, дальше только того же kind
 }
 
 // вкладка «Путь → чекпоинты» панели «Графики»: тот же путь курса, справа от узлов — что куда попадает (в реальном времени)
@@ -548,7 +561,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
       <div v-if="peek === 'rv-all'" class="pv rpv" style="--c: #9747ff; --d: #6b3fd1" @click.stop>
         <div class="pth"><small>Повторение · весь курс</small><small v-if="repeatAll.steps.length">≈ {{ lessonMin(repeatAll.steps) }} мин</small></div>
         <ul v-if="repeatAll.list.length" class="rpl"><li v-for="(o, k) in repeatAll.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(repeatAll, k)" @keydown.enter="goRepeatAt(repeatAll, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
-        <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }}.</p>
+        <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }} одного типа.</p>
         <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(repeatAll)">Повторить</button>
         <p v-else-if="!repeatAll.steps.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
       </div>
