@@ -42,11 +42,12 @@ export interface RItem {
   key: string; kind: RKind; text: string; tr: string; image?: string; audio?: string
   s: number; due: number; seen: number; ok: number; bad: number; hist: RHist[]
   course?: string; lesson?: string
+  courseId?: string; lessonId?: string          // слово выбрано учеником в этом уроке
   f?: RMem                       // нет — слово только встречалось (без проверки) или запись старая (тогда память пересчитаем из истории)
   fav?: true                     // «Избранное»: закладка на экране «Новое слово» или звёздочка в словаре
 }
 /** Что проверял экран: слово / фраза + как ответили (true / false; null — только показали, без оценки) */
-export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ok: boolean | null; g?: RGrade }      // key — свой ключ (у навыков и тем); g — оценка 1–4 от ученика (ok при ней = g > 1)
+export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ok: boolean | null; g?: RGrade; steps?: boolean }      // key — свой ключ (у навыков и тем); g — оценка 1–4 от ученика (ok при ней = g > 1)
 
 const clean = (v?: string) => (v ?? '').replace(/\s+/g, ' ').trim()
 export const keyOf = (text: string) => clean(text).toLowerCase().replace(/[’‘`]/g, "'").replace(/[.!?…,;:]+$/g, '')
@@ -118,7 +119,7 @@ export function applyHits(items: Record<string, RItem>, hits: RHit[], ctx: { ex:
     if (!x.image && h.image) x.image = h.image
     if (!x.audio && h.audio) x.audio = h.audio
     if (h.ok !== null) {
-      const steps = x.kind === 'screen'          // шаги изучения — только у экранов упражнений («как в карточках»)
+      const steps = x.kind === 'screen' || !!h.steps          // шаги изучения («как в карточках») — у экранов упражнений и ответов на карточке слова
       if (!x.f) { const m = replay(x, cfg); if (m) x.f = m }
       x.f = rate(x.f, h.g ?? h.ok, now, cfg, steps)
       x.due = x.f.due ?? x.f.last + intervalOf(x.f.s, cfg) * DAY

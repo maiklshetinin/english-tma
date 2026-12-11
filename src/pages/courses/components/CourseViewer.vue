@@ -16,8 +16,9 @@ import ReviewChart from '../../review/components/ReviewChart.vue'
 import { topicById, detectTopic, wordsOnly, screenKey } from '../../../utils/skills'
 import WordNow from './WordNow.vue'
 import MemoryChart from '../../../components/MemoryChart.vue'
-import { recordStep, syncReview, review, algo } from '../../review/store'
-import { hitsOf, keyOf, memOf, stateOf, levelOf, exName } from '../../review/utils'
+import { recordStep, addWord, answerWord, syncReview, review, algo } from '../../review/store'
+import { hitsOf, keyOf, memOf, stateOf, levelOf, exName, replay, gradeName } from '../../review/utils'
+import { askable } from '../../../utils/practice'
 import { useAuthStore } from '../../../stores/auth'
 import { ask } from '../../../composables/useDialog'
 import { showToast } from '../../../composables/useToast'
@@ -306,9 +307,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onHide); re
 // урок, где экран живёт: у чекпоинта и «Повторения» экраны собраны из других уроков
 const homeOf = (step) => (open.value?.type === 'checkpoint' || open.value?.virtual ? stepHome.value[step.id] ?? open.value : open.value)
 // память экрана в Review — плеер по ней подписывает 4 кнопки оценки («Снова <1 дн. … Легко 2,2 мес.»); нет записи — экран новый
-const screenMem = (step) => { const h = homeOf(step); return h && cid.value ? review.items[screenKey(cid.value, h.id, step.id)]?.f : undefined }
+const screenMem = (step) => { if (step.key) { const x = review.items[step.key]; return x && (x.f ?? replay(x, { ...algo })) }          // своё слово в «Повторении» — память слова
+  const h = homeOf(step); return h && cid.value ? review.items[screenKey(cid.value, h.id, step.id)]?.f : undefined }
+const onWord = (w) => addWord(w, { lesson: homeOf(curStep.value)?.title, course: course.value?.title, lessonId: homeOf(curStep.value)?.id, courseId: cid.value })
 const onAnswer = (a) => {
   if (a.took != null) (tooks[a.step.id] ??= {})[a.pos ?? 0] = a.took
+  if (a.step.key) { answerWord(a.step.key, a.grade); rlog?.answer(a.step.id, { ok: a.ok, text: `${a.step.word} · ${gradeName(a.grade)}`, took: a.took }); return }          // своё слово — оценка в словарь, ответ в журнал
   rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
   { const x = open.value; if (x && !x.virtual && !props.of && (a.ok != null || a.text || a.score != null)) { const k = steps.value.findIndex((s) => s.id === a.step.id); if (k >= 0) rsMax(x, a.ok === false ? k : k + 1) } }          // ответил, но не нажал «Продолжить» — следующий экран уже «с места»; ошибся — экран вернётся, остаёмся на нём (09.12.2026)
   if (String(a.step.id).startsWith('pr-')) { recordStep(a.step, a, { lesson: open.value?.home?.title, course: course.value?.title, noTags: true }); return }          // «Как это по-английски?» — только слова
@@ -329,6 +333,8 @@ const tick = ref(Date.now()); let tickT = null
 onMounted(() => { tickT = setInterval(() => { tick.value = Date.now() }, 60_000) }); onUnmounted(() => clearInterval(tickT))
 const cid = computed(() => course.value?.id ?? props.id)
 const stepHome = computed(() => { const m = {}; for (const u of units.value) for (const t of u.tasks) if (t.type !== 'checkpoint') for (const st of t.steps ?? []) m[st.id] = t; return m })
+// id экрана своего слова: журнал принимает только латиницу и цифры, а ключ слова — польский и с пробелами
+const wordStepId = (key) => { let h = 2166136261; for (const ch of key) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return 'wd-' + (h >>> 0).toString(36) }
 function repeatOf(u) {
   const now = Math.max(tick.value, Date.now()), cfg = { retention: algo.retention, maxDays: algo.maxDays }
   const pool = u.tasks.filter(t => t.type !== 'checkpoint' && INTERACTIVE.includes(t.type)).flatMap(t => okSteps(t).filter(st => isGraded(st.kind)).map(st => ({ st, t })))
@@ -347,6 +353,15 @@ function repeatOf(u) {
     if (!isDue(st)) { next = Math.min(next, st.due); continue }
     words.add(k)
     if (!used.has(p.st.id)) { list.push({ st: p.st, t: p.t, kind: 'word', w: h.text, pct: st.failed ? null : st.recall }); used.add(p.st.id) }
+  }
+  // слова, которые ученик сам выбрал в уроках этой главы, — карточками (новые и те, кому пора)
+  const ids = new Set(u.tasks.map(t => t.id))
+  for (const x of props.of ? [] : Object.values(review.items)) {
+    if (x.courseId !== cid.value || !ids.has(x.lessonId) || words.has(x.key) || !askable(x)) continue
+    const st = stateOf(x, now, cfg); started = true
+    if (!st.isNew && !isDue(st)) { next = Math.min(next, st.due); continue }
+    words.add(x.key)
+    list.push({ st: { id: wordStepId(x.key), kind: 'card', key: x.key, word: x.text, tr: x.tr }, t: u.tasks.find(t => t.id === x.lessonId), kind: 'word', w: x.text, pct: st.isNew || st.failed ? null : st.recall, isNew: st.isNew })
   }
   return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list, steps: list.slice(0, RV_MAX).map(o => o.st), words: words.size, screens: list.filter(o => o.kind === 'screen').length, next: next === Infinity ? null : next, started }
 }
@@ -381,7 +396,7 @@ const ckMap = computed(() => units.value.filter(u => u.tasks.some(t => t.type ==
   lessons: u.tasks.filter(t => t.type !== 'checkpoint' && INTERACTIVE.includes(t.type)).map(t => ({ id: t.id, title: t.title || (T[t.type] ?? T.lesson).t, state: state(t), miss: missOf(t.id).length, live: open.value?.id === t.id })),
   cks: u.tasks.filter(t => t.type === 'checkpoint').map(c => { const p = ckParts(c); return { id: c.id, title: c.title || 'Чекпоинт', state: state(c), fromErrors: p.fromErrors, own: p.own.length,
     items: p.autoFrom.map(a => ({ id: a.s.id, ex: exName(a.s), w: stepWord(a.s), from: titleOf(a.from) })) } }),
-  rv: (() => { const r = repeats.value[u.id]; return r?.started ? { n: r.steps.length, words: r.words, screens: r.screens, next: r.next ? relWhen(r.next) : '', items: r.list.map(o => ({ id: o.st.id, kind: o.kind, ex: exName(o.st), w: o.w, from: o.t.title, pct: o.pct })) } : null })(),
+  rv: (() => { const r = repeats.value[u.id]; return r?.started ? { n: r.steps.length, words: r.words, screens: r.screens, next: r.next ? relWhen(r.next) : '', items: r.list.map(o => ({ isNew: o.isNew, id: o.st.id, kind: o.kind, ex: exName(o.st), w: o.w, from: o.t.title, pct: o.pct })) } : null })(),
 })))
 // вкладка панели запоминается на устройстве: после обновления страницы открыта та же, а не первая
 const DOCK_TABS = ['mem', 'curve', 'words', 'ck']
@@ -652,13 +667,13 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
                   <span class="rpi" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v5h-5" /><path d="M9 12.5l2 2 4-4.5" /></svg></span>
                   <div class="cap">Повторение<small>{{ rvInfo(u.id).n ? `пора: ${rvInfo(u.id).words} сл. · ${rvInfo(u.id).screens} упр.` : 'пока нечего' + (rvInfo(u.id).next ? ' · следующее ' + rvInfo(u.id).next : '') }}</small></div>
                   <div class="sd"><div v-if="rvInfo(u.id).items.length" class="sbx rv"><h4>По FSRS · пора повторить</h4>
-                    <div class="chs"><span v-for="i in rvInfo(u.id).items" :key="i.id" class="chp" :class="i.kind === 'screen' ? 'sc' : 'wd'" :title="i.ex + ' · ' + i.from">{{ i.w || i.ex }}<i>{{ i.pct == null ? 'ошибка' : i.pct + '%' }}</i></span></div></div></div>
+                    <div class="chs"><span v-for="i in rvInfo(u.id).items" :key="i.id" class="chp" :class="i.kind === 'screen' ? 'sc' : 'wd'" :title="i.ex + ' · ' + i.from">{{ i.w || i.ex }}<i>{{ i.pct == null ? (i.isNew ? 'новое' : 'ошибка') : i.pct + '%' }}</i></span></div></div></div>
                 </div>
               </template>
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" @answer="onAnswer" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>

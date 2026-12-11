@@ -2,14 +2,14 @@
 // Review — как «Your vocabulary» в Busuu: слова и фразы из пройденных уроков, сила каждого (слабое / среднее / сильное).
 // Нажал на строку — история: где встречалось, верно / ошибка, когда повторить. Пока — данные этого браузера (pages/review/store.ts).
 import { ref, reactive, computed, watch } from 'vue'
-import { review, resetReview, removeReview, toggleFav, recordStep } from '../store'
+import { review, resetReview, removeReview, toggleFav, answerWord } from '../store'
 import { apiRequest, isDemo, API, fb } from '../../../firebase'
 import { useAuthStore } from '../../../stores/auth'
-import { practiceSteps, askable } from '../../../utils/practice'
+import { askable } from '../../../utils/practice'
 import LessonPlayer from '../../courses/components/LessonPlayer.vue'
 import { ask } from '../../../composables/useDialog'
 import { showToast } from '../../../composables/useToast'
-import { stateOf, LV_DAYS } from '../utils'
+import { stateOf, replay, LV_DAYS } from '../utils'
 import { algo } from '../store'
 import WordCurve from '../../../components/WordCurve.vue'
 import ReviewChart from './ReviewChart.vue'
@@ -107,8 +107,9 @@ const favN = computed(() => list.value.filter(x => x.fav).length)
 // «Повторить эти слова»: тренировка из слов, что сейчас в списке (фильтр), — сначала слабые
 const toAsk = computed(() => shown.value.filter(askable).sort((a, b) => (a.st.isNew ? -1 : a.st.recall) - (b.st.isNew ? -1 : b.st.recall)))
 const prSteps = ref(null)
-function practice() { const s = practiceSteps(toAsk.value, Object.values(dict.value)); if (s.length) prSteps.value = s; else showToast('Не из чего составить тренировку — нужно хотя бы два слова с переводом') }
-const onPrAnswer = (a) => recordStep(a.step, a, { lesson: 'Повторение слов', noTags: true })
+function practice() { prSteps.value = toAsk.value.slice(0, 10).map((x, n) => ({ id: 'card-' + n, kind: 'card', key: x.key, word: x.text, tr: x.tr, image: x.image, audio: x.audio })) }
+const mem = (step) => { const x = review.items[step.key]; return x && (x.f ?? replay(x, { ...algo })) }          // память слова — под четырьмя кнопками плеера
+const onPrAnswer = (a) => answerWord(a.step.key, a.grade)
 const FILTERS = computed(() => [['all', 'Все'], ['fav', '★ Избранное'], ['word', 'Слова'], ['phrase', 'Фразы'], ['screen', 'Упражнения'], ['weak', 'Слабые'], ['medium', 'Средние'], ['strong', 'Сильные'], ...(orphans.value.length ? [['orphan', 'Нет в курсах']] : [])]
   .map(([k, t]) => ({ k, t: `${t} (${k === 'all' ? list.value.length : k === 'fav' ? favN.value : k === 'orphan' ? orphans.value.length : list.value.filter(x => x.kind === k || x.lv === k).length})` })))
 let au = null
@@ -207,7 +208,7 @@ async function reset() {
       </div>
     </div>
     </template>
-    <Teleport to="body"><div v-if="prSteps" class="prc"><LessonPlayer :steps="prSteps" :resolve="resolve" closable close-text="К словарю" track @answer="onPrAnswer" @close="prSteps = null" /></div></Teleport>
+    <Teleport to="body"><div v-if="prSteps" class="prc"><LessonPlayer :steps="prSteps" :resolve="resolve" closable close-text="К словарю" track :mem="mem" @answer="onPrAnswer" @close="prSteps = null" /></div></Teleport>
   </div>
 </template>
 

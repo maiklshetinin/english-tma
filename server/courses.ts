@@ -14,7 +14,7 @@ import { isMediaUrl } from './media.js'
 export interface CoursesDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'delete'> }
 export const COURSE_TYPES = ['unit', 'video', 'photo', 'lesson', 'checkpoint', 'words', 'hw', 'test', 'tutor', 'reward']
 export const COURSE_ITEMS_MAX = 500, COURSES_MAX = 100
-export const INTERACTIVE = ['lesson', 'checkpoint', 'words', 'hw', 'test'], STEP_KINDS = ['intro', 'choice', 'pairs', 'order', 'tip', 'speak', 'gap', 'answer', 'sort', 'odd', 'kp', 'talk', 'mf'], STEPS_MAX = 40
+export const INTERACTIVE = ['lesson', 'checkpoint', 'words', 'hw', 'test'], STEP_KINDS = ['intro', 'choice', 'pairs', 'order', 'tip', 'speak', 'gap', 'answer', 'sort', 'odd', 'kp', 'talk', 'mf', 'card'], STEPS_MAX = 40
 const ID = /^[\w-]{1,64}$/
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
 /** Число в пределах (иначе — нет поля): настройки моделей экрана — пауза, температура */
@@ -62,7 +62,7 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
     const r = (raw ?? {}) as Record<string, unknown>, kind = String(r.kind)
     if (!ID.test(String(r.id)) || !STEP_KINDS.includes(kind)) throw fail(400, 'bad step')
     const o: Step = { id: String(r.id), kind }
-    if (kind === 'intro') { for (const k of ['word', 'tr']) put(o, k, str(r[k], 120)); for (const k of ['ex', 'exTr']) put(o, k, str(r[k], 300)) }
+    if (kind === 'intro' || kind === 'card') { for (const k of ['word', 'tr']) put(o, k, str(r[k], 120)); for (const k of ['ex', 'exTr']) put(o, k, str(r[k], 300)) }
     for (const k of ['image', 'audio', 'video', 'exAudio']) put(o, k, ref(r[k]))
     if (r.src && typeof r.src === 'object' && !Array.isArray(r.src)) { const j = JSON.stringify(r.src); if (j.length <= 8000) o.src = JSON.parse(j) }          // 26.11.2026: «Исходник» — JSON экрана, как его перетащили на доску
     if (typeof r.bk === 'string' && /^[a-z]{2,12}$/.test(r.bk)) o.bk = r.bk

@@ -152,6 +152,10 @@ ok('сброс всего: прохождение и словарь ученик
 }
 
 // --- журнал: виртуальные уроки плеера («Повторение» rv-…, «Повторить навыки» sk-…) ---
+{ await L.log(masha, 'k1', { run: 'word0001', itemId: 'rv-u1', at: 970, sec: 3, n: 1, steps: { 'wd-abc123': { ok: true, sec: 3, t: 1, x: 'prezent · Хорошо', at: 975 } } })
+  const v = (await L.ofStudent('s1')) && store.get('lessonLogs/s1_word0001')
+  ok('журнал: своё слово в «Повторении» пишется', v?.steps['wd-abc123']?.x === 'prezent · Хорошо')
+  store.delete('lessonLogs/s1_word0001') }
 { await L.log(masha, 'k1', { run: 'virt0001', itemId: 'rv-all', at: 970, sec: 8, n: 1, steps: { s1: { ok: true, sec: 8, t: 1, at: 975 }, чужой: { ok: true, sec: 1, t: 1 } } })
   const d = store.get('lessonLogs/s1_virt0001')
   ok('журнал: «Повторение» (rv-all) принимается, чужие экраны отброшены', d && d.item === 'rv-all' && d.ok === 1 && d.all === 1 && d.steps.s1.ok === true && !('чужой' in d.steps))

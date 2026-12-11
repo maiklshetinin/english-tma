@@ -10,6 +10,7 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, onBef
 import { useTelegram } from '../../../composables/useTelegram'
 import { sfxResult, sfxTick } from '../../../composables/useSfx'
 import BackButton from '../../../components/BackButton.vue'
+import WordPop from './WordPop.vue'
 import { review as rvStore, toggleFav, algo } from '../../review/store'
 import { keyOf, previewOf, gradeName } from '../../review/utils'
 import { fmtSpan } from '../../../utils/fsrs'
@@ -40,7 +41,7 @@ const props = defineProps({
   mem: { type: Function, default: null },                 // память экрана в Review: step → { s, d, last, … } | undefined — по ней подписаны 4 кнопки оценки у «Ответа по смыслу»
   edit: Boolean,                                          // правка на ветке (LessonRail): тот же экран, поля правятся на месте; подвал — от ветки (slot foot)
 })
-const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step', 'passed'])
+const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step', 'passed', 'word'])
 
 const i = ref(props.start), t0 = Date.now(), endT = ref(0)
 const dn = (d) => (d < 10 ? String(Math.round(d * 10) / 10).replace('.', ',') : Math.round(d)) + ' дн'      // память слова (стабильность FSRS) в днях
@@ -123,7 +124,8 @@ function pick(k) {
 }
 const right = computed(() => step.value?.kind === 'choice' ? st.picked === (step.value.ans ?? 0) : st.res === true)
 const graded = (s) => !!defOf(s?.kind)?.play?.graded          // перенесённый тип сам говорит, что у него есть «верно / неверно»
-const scored = (s) => (graded(s) && s?.kind !== 'pairs') || s?.kind === 'kp'          // зелёный / красный подвал и «вернёмся в конце» — как раньше: у «Пар» их нет (ответ в Review идёт, см. watch(st.done))
+const rated = (s) => !!defOf(s?.kind)?.play?.grades          // оценку 1–4 ставит сам ученик
+const scored = (s) => (graded(s) && s?.kind !== 'pairs' && !rated(s)) || s?.kind === 'kp'          // зелёный / красный подвал и «вернёмся в конце» — как раньше: у «Пар» их нет (ответ в Review идёт, см. watch(st.done))
 const checks = computed(() => scored(step.value) || (step.value?.kind === 'mf' && step.value.mode !== 'info'))
 
 // ---- пары ----
@@ -242,7 +244,8 @@ const kpBack = new Set()
 // на ветке в редакторе повтор встаёт в конец сразу, как только ответили неверно (не ждём «Продолжить»)
 watch(later, (v) => { if (v && props.embedded) emit('miss') })
 function next() {
-  if (props.single || !st.done) return; flushKp(); if (props.embedded) return emit('next', { ...mine })
+  if (props.single || !st.done || needGrade.value) return; if (rated(step.value) && st.grade === 1) seq.value.push(cur.value); flushKp();          // «Снова» — как в колодах: карточка вернётся в конце
+  if (props.embedded) return emit('next', { ...mine })
   const kp = step.value?.kind === 'kp'
   if (later.value && !(kp && kpBack.has(cur.value))) { seq.value.push(cur.value); if (kp) kpBack.add(cur.value) }
   i.value++
@@ -256,7 +259,7 @@ const words = computed(() => {
   const out = [], seen = new Set()
   const add = (w, t, a) => { w = w?.trim(); if (!w || seen.has(w)) return; seen.add(w); out.push({ w, t: t?.trim() ?? '', a }) }
   for (const s of props.steps) {
-    if (s.kind === 'intro') add(s.word, s.tr, s.audio)
+    if (s.kind === 'intro' || rated(s)) add(s.word, s.tr, s.audio)
     if (s.kind === 'choice') { const o = s.opts?.[s.ans ?? 0]; add(o?.w, o?.t, o?.audio) }
     if (s.kind === 'pairs') full(s).forEach(p => add(p.a, p.b))
     if (s.kind === 'speak' || s.kind === 'order') add(s.phrase, s.tr, s.audio)
@@ -277,6 +280,7 @@ watch(() => st.done, (d) => {
   // «С места» (05.12.2026): экран пройден (появилось «Продолжить») — для любого типа, в том числе без оценки (голосовой «Ответ», «Повтори» без распознавания).
   // Экраны, которые «пройдены» сами при открытии (intro / tip / talk / mf info), не считаем — ученик ещё ничего не сделал
   if (d && s && props.track && !isAuto(s)) emit('passed', s)
+  if (d && rated(s)) { if (props.track) kpHold = { step: s, pos: i.value, took: st.took ?? undefined }; return }          // оценку ставит ученик — уходит на «Продолжить»
   if (!d || !s || !graded(s) && s.kind !== 'kp' && s.kind !== 'answer' && !(s.kind === 'mf' && s.mode !== 'info')) return
   if (st.took == null && exT0) st.took = Math.round(exMs() / 1000)          // результат пришёл — время выполнения зафиксировано
   if (!props.track) return
@@ -289,12 +293,16 @@ watch(() => st.done, (d) => {
 })
 // ---- «Ответ по смыслу»: 4 кнопки оценки FSRS под результатом ----
 let kpHold = null
-const kpBar = computed(() => step.value?.kind === 'kp' && st.done && !!st.kp && props.track && !props.single && !props.embedded && !props.edit)
+const kpBar = computed(() => ((step.value?.kind === 'kp' && !!st.kp) || rated(step.value)) && st.done && props.track && !props.single && !props.embedded && !props.edit)
+const needGrade = computed(() => rated(step.value) && st.grade == null)          // у карточки нет подсказки по проценту — без оценки дальше не идём
 const kpCur = computed(() => st.grade ?? st.kp?.grade ?? null)          // что уйдёт: нажатая вручную, иначе подсвеченная по проценту
 const kpOpts = computed(() => (kpBar.value ? previewOf(props.mem?.(step.value), Date.now(), { retention: algo.retention, maxDays: algo.maxDays }).map(o => ({ ...o, name: gradeName(o.g), span: fmtSpan(o.minutes, o.days) })) : []))
+// у карточки слова, как в колодах, нажатие на оценку сразу открывает следующую; «по смыслу» — оценку можно сменить до «Продолжить»
+function grade(g) { st.grade = g; if (rated(step.value)) next() }
 function bye() { flushKp(); emit('close') }          // выход из урока: оценка «по смыслу», ждавшая «Продолжить», уходит, пока урок ещё открыт
 function flushKp() {
   if (!kpHold) return
+  if (rated(kpHold.step)) { if (st.grade == null) { kpHold = null; return } score.all++; if (st.grade > 1) score.ok++ }
   const g = st.grade ?? st.kp?.grade ?? (kpHold.ok ? 3 : 1), a = kpHold; kpHold = null
   emit('answer', { ...a, ok: g > 1, grade: g })          // ok — «зачтено» для навыков, ошибок урока и счётчиков Review; сама оценка — в память экрана (FSRS)
 }
@@ -302,7 +310,7 @@ function flushKp() {
 watch([i, () => (props.single || props.embedded ? JSON.stringify(step.value) : props.steps)], setup, { immediate: true })     // в конструкторе — заново при каждой правке
 watch(() => props.start, (v) => { i.value = v })          // ветка в редакторе: экраны добавили / переставили — этот кадр показывает свой экран
 watch(isFinal, (v) => { if (v && !endT.value) { endT.value = Date.now(); emit('done', { ...score, sec: Math.round(spent.value / 1000) }) } }, { immediate: true })          // sec — сумма времён выполнения (24.11.2026)
-const onKey = (e) => { if (kpBar.value && /^[1-4]$/.test(e.key) && !/INPUT|TEXTAREA/.test(e.target?.tagName)) { st.grade = +e.key; return }
+const onKey = (e) => { if (kpBar.value && /^[1-4]$/.test(e.key) && !/INPUT|TEXTAREA/.test(e.target?.tagName)) { grade(+e.key); return }
   if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape', 'Enter'].includes(e.key)) exStart(); if (e.key === 'Enter' && !props.single && !props.embedded && !/INPUT|TEXTAREA/.test(e.target?.tagName)) isFinal.value ? bye() : next() }
 // Тест · упражнения Насти: экран в стиле страницы учебника (кремовая бумага, номер в оранжевом кружке, задание по-английски)
 const isBook = computed(() => !isFinal.value && !!step.value?.bk && !!BOOK[step.value.bk])
@@ -322,6 +330,7 @@ function checkAny() {
   const s = step.value; if (st.done || !canCheck.value) return
   freeze()          // «Готово» нажали — время остановилось (проверка ИИ идёт дольше, но в урок это не пишем)
   if (s.kind === 'kp') return kpDone()
+  if (rated(s)) { st.done = true; return }          // «Показать перевод»: верно / нет тут не решается
   if (s.kind === 'mf') { st.mfr = mfCheck(s, st.mf); return verdict(st.mfr.all) }
   const pv = defOf(s.kind)?.play?.verdict; if (pv) return verdict(pv(s, st))          // «Найди лишнее»: verdict из def.ts
   if (s.kind === 'sort' && s.tw) { st.twr = twCheck(s, st.tw); return verdict(st.twr.all) }
@@ -435,18 +444,19 @@ providePlay(reactive({
 
     <!-- Снизу: результат и «Продолжить»; в правке — подвал ветки (время экрана, кнопки типа, «Сохранить») -->
     <slot v-if="edit" name="foot" />
-    <div v-else class="foot" :class="fbState" @pointerdown.capture="onPress" @click.capture="onPress">
+    <div v-else class="foot" :class="[fbState, { deck: rated(step) }]" @pointerdown.capture="onPress" @click.capture="onPress">
       <!-- как в Busuu: подвал выезжает зелёным или красным, значок ✓ / ✕ «выпрыгивает», звук — useSfx (выключается в Профиле) -->
       <span v-if="fbState" :key="fbState + i" class="mk" aria-hidden="true"><svg v-if="fbState === 'good'" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><svg v-else viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></span>
       <span class="fb"><component :is="ex.view" v-if="ex" :step="step" part="fb" /><small v-if="st.took != null && st.done && !single && !embedded" class="ftk" title="Время выполнения до результата: в голосовых и текстовых — с первого нажатия, в остальных — с открытия упражнения (скрытая вкладка не считается). Оно и пишется в журнал; урок — сумма таких времён">время выполнения — {{ tookT }}</small></span>
-      <span v-if="kpBar" class="grs" role="group" aria-label="Как вспомнилось"><button v-for="o in kpOpts" :key="o.g" type="button" class="gb" :class="['g' + o.g, { on: kpCur === o.g, sug: st.kp.grade === o.g }]" :title="st.grade == null && st.kp.grade === o.g ? 'Подсказано по проценту — «Продолжить» запишет её' : o.name" @click="st.grade = o.g"><b>{{ o.name }}</b><small>{{ o.span }}</small></button></span>
+      <span v-if="kpBar" class="grs" role="group" aria-label="Как вспомнилось"><button v-for="o in kpOpts" :key="o.g" type="button" class="gb" :class="['g' + o.g, { on: kpCur === o.g, sug: st.kp?.grade === o.g }]" :title="st.grade == null && st.kp?.grade === o.g ? 'Подсказано по проценту — «Продолжить» запишет её' : o.name" @click="grade(o.g)"><b>{{ o.name }}</b><small>{{ o.span }}</small></button></span>
       <template v-if="embedded && isFinal"><button class="go ghost" @click="emit('restart')">↺ Заново</button><button class="go" @click="emit('full')">Во весь экран</button></template>
       <template v-else-if="needCheck && !single && chatKp" />          <!-- «Ответ по смыслу»: «Проверить» внутри строки ввода (Kp.vue) -->
-      <button v-else-if="needCheck && !single" class="go" :disabled="!canCheck" @click="checkAny">Проверить</button>
+      <button v-else-if="needCheck && !single" class="go" :disabled="!canCheck" @click="checkAny">{{ defOf(step.kind)?.play?.checkText ?? 'Проверить' }}</button>
       <button v-else-if="embedded" class="go" :disabled="!st.done" @click="next">Продолжить</button>
       <button v-else-if="isFinal" class="go" @click="bye()">{{ single ? 'Так увидит ученик' : 'Готово' }}</button>
-      <button v-else class="go" data-next :disabled="!st.done && !single" @click="next">{{ single ? 'Так увидит ученик' : 'Продолжить' }}</button>
+      <button v-else-if="!(kpBar && rated(step))" class="go" data-next :disabled="(!st.done || needGrade) && !single" @click="next">{{ single ? 'Так увидит ученик' : 'Продолжить' }}</button>
     </div>
+    <WordPop v-if="track && !edit && !isFinal && lpEl" :key="step?.id" :root="lpEl" @add="emit('word', $event)" />
   </div>
 </template>
 
@@ -576,4 +586,13 @@ providePlay(reactive({
 .bkh .bn::placeholder { color: #4a1b0c } .bkh .bn:hover { box-shadow: 0 0 0 3px rgba(13, 153, 255, .35) } .bkh .bn:focus { box-shadow: 0 0 0 3px #0d99ff }
 .bkh .bt { flex: 1; text-align: left; font-weight: 700; line-height: 1.3 } .bkh .bt::placeholder { color: #2c2c2a }
 .lp.book.bkpg .bkh .bn { border: 1.5px solid #d85a30; color: #231f20 }
+/* карточка слова — кнопки как в колодах (StudySession): во всю ширину, серые плитки, цветное только название */
+.foot.deck { justify-content: center; border-top: 0 }
+.foot.deck .fb { display: none }
+.foot.deck .go, .foot.deck .grs { flex: 0 1 920px; height: 54px; border-radius: 12px }
+.foot.deck .go { padding: 0; background: var(--group); color: var(--text) }
+.foot.deck .grs { order: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.foot.deck .gb { min-width: 0; align-content: center; padding: 0 4px; border: 0; border-radius: 12px; background: var(--group); font-weight: 800 }
+.foot.deck .gb b { font-size: 15px } .foot.deck .gb:hover { filter: brightness(.96) }
+.foot.deck .gb.g1 b { color: var(--red) } .foot.deck .gb.g2 b { color: var(--orange-d) } .foot.deck .gb.g3 b { color: var(--green-d) } .foot.deck .gb.g4 b { color: var(--blue) }
 </style>

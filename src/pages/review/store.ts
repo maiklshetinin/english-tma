@@ -89,6 +89,25 @@ export function recordStep(step: Step, res: { ok?: boolean | null; wrong?: numbe
   save(); if (online()) later(2000)
 }
 
+
+/** Слово, которое ученик сам выбрал в уроке (WordPop): ложится как «Новое», без оценки */
+export function addWord(word: { text: string; tr?: string; kind?: 'word' | 'phrase' }, ctx: { lesson?: string; course?: string; lessonId?: string; courseId?: string }) {
+  const key = keyOf(word.text); if (!key) return
+  applyHits(review.items, [{ ...word, ok: null }], { ex: 'Выбрано в уроке', ...ctx })
+  const x = review.items[key]          // слово уже было — берём то, что ученик вписал сейчас
+  if (word.tr) x.tr = word.tr
+  if (word.kind && x.kind !== 'screen') x.kind = word.kind
+  if (ctx.courseId && ctx.lessonId) { x.courseId = ctx.courseId; x.lessonId = ctx.lessonId }          // по ним «Повторение» главы находит свои слова
+  pending.add(key); save(); if (online()) later(1500)
+}
+
+/** Ответ на карточке в «Повторить эти слова»: 1–4, как в колодах */
+export function answerWord(key: string, g: 1 | 2 | 3 | 4) {
+  const x = review.items[key]; if (!x) return
+  applyHits(review.items, [{ key, text: x.text, ok: g > 1, g, steps: true }], { ex: 'Карточка', lesson: 'Повторение слов' }, Date.now(), { ...algo })
+  pending.add(key); save(); if (online()) later(1500)
+}
+
 /** «Избранное» (как закладка в Busuu): звёздочка в словаре или закладка на экране урока. Слова ещё нет в словаре — сначала
  *  запишем его из экрана («встречалось»). Возвращает, в избранном ли теперь слово */
 export function toggleFav(key: string, from?: { step: Step; lesson?: string; course?: string }): boolean {

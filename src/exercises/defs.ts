@@ -14,9 +14,10 @@ import answer from './answer/def'
 import sort from './sort/def'
 import talk from './talk/def'
 import kp from './kp/def'
+import card from './card/def'
 
 /** ← сюда одна строка на каждое перенесённое упражнение (и import выше) */
-export const DEFS: ExerciseDef[] = [odd, tip, intro, speak, pairs, choice, order, gap, answer, sort, kp, talk]          // kp перед talk: в меню вкладки «Karta Polaka» «Ответ по смыслу» стоит первым
+export const DEFS: ExerciseDef[] = [odd, tip, intro, speak, pairs, choice, order, gap, answer, sort, kp, talk, card]          // kp перед talk: в меню вкладки «Karta Polaka» «Ответ по смыслу» стоит первым
 
 /** Собрать реестр; дубль kind или id шаблона — ошибка (скопировал папку и забыл переименовать — упадёт сразу, а не затрёт чужое упражнение) */
 export function makeRegistry(list: ExerciseDef[]) {

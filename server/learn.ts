@@ -87,6 +87,7 @@ export interface LearnDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverT
 
 const tasksOf = (c: Pick<Course, 'items'>) => c.items.filter((x) => x.type !== 'unit')
 /** «Повторение» (rv-…) и «Повторить навыки» (sk-…) — виртуальные уроки плеера: в курсе их нет, но заход в журнал пишется (30.11.2026) */
+const WORD_RE = /^wd-[a-z0-9]{1,20}$/
 const VIRT_RE = /^(rv|sk)-[A-Za-z0-9_-]{1,64}$/
 const virtualItem = (id: string) => (VIRT_RE.test(id) ? ({ id, type: 'repeat', title: id.startsWith('sk-') ? 'Повторить навыки' : 'Повторение' } as unknown as CourseItem) : undefined)
 const int = (v: unknown, max: number) => { const n = Number(v ?? 0); if (!Number.isInteger(n) || n < 0 || n > max) throw fail(400, 'bad number'); return n }
@@ -210,7 +211,8 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
     const known = new Set(c.items.flatMap((x) => ((x as { steps?: { id?: string }[] }).steps ?? []).map((s) => String(s.id))))      // чекпоинт собран из экранов других уроков
     const steps: Record<string, StepLog> = {}
     for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
-      if (!known.has(id) || !v || typeof v !== 'object') continue
+      const word = VIRT_RE.test(itemId) && WORD_RE.test(id)          // своё слово ученика в «Повторении» — такого экрана в курсе нет
+      if (!(known.has(id) || word) || !v || typeof v !== 'object') continue
       const o = v as Record<string, unknown>
       const e: StepLog = { ok: o.ok === true ? true : o.ok === false ? false : null, sec: int(o.sec, 24 * 3600), t: int(o.t, 100) }
       if (typeof o.x === 'string' && o.x.trim()) e.x = o.x.trim().slice(0, 400)
@@ -406,7 +408,8 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
         const byId = new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const)))
         let ids = item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
         if (want) ids = ids.filter((id) => r.steps[id] && answered(r.steps[id]) && want.has(dayOf(r, r.steps[id])))
-        const steps = ids.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; return { id, kind: String(s.kind ?? ''), w: stepLabel(s), ...(want ? st : r.steps[id] ?? {}) } })
+        const steps = ids.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; const word = WORD_RE.test(id)          // своё слово: тип и подпись берём из самой записи
+          return { id, kind: word ? 'card' : String(s.kind ?? ''), w: word ? r.steps[id]?.x ?? '' : stepLabel(s), ...(want ? st : r.steps[id] ?? {}) } })
         const { who: _w, steps: _s, ...rest } = r
         out.push({ ...rest, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item.title ?? '', type: item.type, unit, steps })
       }

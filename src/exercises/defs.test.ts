@@ -79,7 +79,7 @@ describe('lesson.ts берёт общие списки из описаний', (
 describe('описаны не все типы — только перенесённые', () => {
   it('у типа из DEFS есть kind в lesson.ts; без описания — только mf (он живёт по-старому)', () => {
     for (const d of DEFS) expect(KIND_LIST, d.kind).toContain(d.kind)
-    expect(DEFS).toHaveLength(12)
+    expect(DEFS).toHaveLength(13)
     expect(KIND_LIST.filter((k) => !defOf(k)).sort()).toEqual(['mf'])
   })
 })

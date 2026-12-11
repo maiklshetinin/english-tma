@@ -1,0 +1,20 @@
+{
+  "kind": "card",
+  "title": "Карточка слова",
+  "head": "Вспомните перевод",
+  "templates": ["card"],
+  "fields": {
+    "head": { "type": "text", "label": "Задание" },
+    "word": { "type": "text", "label": "Слово или фраза" },
+    "tr": { "type": "text", "label": "Перевод" },
+    "image": { "type": "image", "label": "Фото 16:9" },
+    "audio": { "type": "audio", "label": "Звук слова" }
+  },
+  "check": "button",
+  "next": "«Показать ответ», потом ученик ставит себе оценку: Снова / Трудно / Хорошо / Легко; после «Снова» карточка вернётся в конце",
+  "words": ["word"],
+  "skills": {},
+  "min": 0.5,
+  "shuffle": false,
+  "limits": {}
+}

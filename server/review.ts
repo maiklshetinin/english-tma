@@ -13,7 +13,7 @@ import type { TokenUser } from './types.js'
 export interface ReviewHist { t: number; ok: boolean | null; ex: string; lesson?: string; g?: 1 | 2 | 3 | 4 }      // g — оценка ученика на 4 кнопках (1 Снова … 4 Легко); нет — «Хорошо» / «Снова» по ok
 export interface ReviewItem {
   key: string; kind: 'word' | 'phrase' | 'skill' | 'topic' | 'screen'; text: string; tr: string; image?: string; audio?: string
-  s: number; due: number; seen: number; ok: number; bad: number; hist: ReviewHist[]; course?: string; lesson?: string
+  s: number; due: number; seen: number; ok: number; bad: number; hist: ReviewHist[]; course?: string; lesson?: string; courseId?: string; lessonId?: string
   f?: ReviewMem                     // память по FSRS (считает сайт); нет — слово только встречалось или запись старая
   fav?: true                        // «Избранное» — закладка в уроке / звёздочка в словаре (18.11.2026)
 }
@@ -69,7 +69,7 @@ export function cleanReviewItem(v: unknown): ReviewItem {
   if (v.f != null) out.f = cleanMem(v.f)
   if (v.fav === true) out.fav = true
   for (const k of ['image', 'audio'] as const) { const x = str(v[k], k, 500); if (x) out[k] = x }
-  for (const k of ['course', 'lesson'] as const) { const x = str(v[k], k, 120); if (x) out[k] = x }
+  for (const k of ['course', 'lesson', 'courseId', 'lessonId'] as const) { const x = str(v[k], k, 120); if (x) out[k] = x }
   return out
 }
 

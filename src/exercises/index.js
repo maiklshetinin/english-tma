@@ -15,6 +15,7 @@ import Sort from './sort/Sort.vue'
 import Kp from './kp/Kp.vue'
 import Talk from './talk/Talk.vue'
 import Mf from './mf/Mf.vue'
+import Card from './card/Card.vue'
 import intro from './intro/intro.json'
 import choice from './choice/choice.json'
 import tip from './tip/tip.json'
@@ -28,6 +29,7 @@ import sort from './sort/sort.json'
 import kp from './kp/kp.json'
 import talk from './talk/talk.json'
 import mf from './mf/mf.json'
+import card from './card/card.json'
 
 export const EX = {
   intro: { ...intro, view: Intro },
@@ -41,6 +43,7 @@ export const EX = {
   odd: { ...odd, view: Odd },
   sort: { ...sort, view: Sort },
   kp: { ...kp, view: Kp },
+  card: { ...card, view: Card },
   talk: { ...talk, view: Talk },
   mf: { ...mf, view: Mf },          // «Красный Мерфи» (25.11.2026): объяснение A–D и упражнения как в English Grammar in Use
 }
