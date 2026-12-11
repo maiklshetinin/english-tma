@@ -464,6 +464,9 @@ async function loadResume() {
   } catch { /* нет журнала — просто без «с места» */ }
 }
 watch(() => props.id, loadResume, { immediate: true })
+// 11.12.2026: цвет кружка и тега зависит от kind упражнения (как в журнале): kp — серый, card — голубой, остальные — из палитры по названию kind (палитра светлая — фон панели фиолетовый)
+const KIND_PAL = ['#ffd166', '#7ee787', '#ff9ec4', '#5eead4', '#ffb067', '#c4b5fd']
+const kindColor = (st) => { const k = String(st?.kind || 'screen'); if (k === 'kp') return '#d5d9e0'; if (k === 'card' || k === 'screen') return '#8fdcff'; let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KIND_PAL[h % KIND_PAL.length] }
 const stepName = (s) => String(s?.text || stepWord(s) || exName(s) || '').replace(/\s+/g, ' ').trim().slice(0, 80)
 function resumeOf(x, u) {
   if (props.of || u?.rs === 'off' || !ready(x) || x.type === 'checkpoint' || x.virtual) return null          // 26.11.2026: и у пройденного — проходил заново и вышел на середине
@@ -542,7 +545,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
       </div>
       <div v-if="peek === 'rv-all'" class="pv rpv" style="--c: #9747ff; --d: #6b3fd1" @click.stop>
         <div class="pth"><small>Повторение · весь курс</small><small v-if="repeatAll.steps.length">≈ {{ lessonMin(repeatAll.steps) }} мин</small></div>
-        <ul v-if="repeatAll.list.length" class="rpl"><li v-for="(o, k) in repeatAll.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(repeatAll, k)" @keydown.enter="goRepeatAt(repeatAll, k)"><i :class="o.kind" /><b>{{ o.w || '—' }}</b><span>{{ exName(o.st) }} · {{ o.t.title }}<template v-if="unitOfTask(o.t.id)?.title"> · {{ unitOfTask(o.t.id).title }}</template></span><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
+        <ul v-if="repeatAll.list.length" class="rpl"><li v-for="(o, k) in repeatAll.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(repeatAll, k)" @keydown.enter="goRepeatAt(repeatAll, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><span :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')"><template v-if="unitOfTask(o.t.id)?.title">{{ unitOfTask(o.t.id).title }}<svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg></template>{{ o.t.title }}<svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }">{{ o.st.kind }}</code></span><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
         <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }}.</p>
         <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(repeatAll)">Повторить</button>
         <p v-else-if="!repeatAll.steps.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
@@ -828,7 +831,8 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .rpv { margin: -4px 0 12px } .rpv::before { left: 40px }
 .rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 340px; overflow-y: auto }
 .rpl li.pick { cursor: pointer; transition: background .12s } .rpl li.pick:hover, .rpl li.pick:focus-visible { background: rgba(255, 255, 255, .32); outline: none } .rpl li.pick:active { background: rgba(255, 255, 255, .42) }
-.rpl li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 13px } .rpl i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8fdcff } .rpl i.screen { background: var(--card) }
+.rpl li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 13px } .rpl i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8fdcff }
+.rpl .ar { width: 14px; height: 14px; vertical-align: -3px; margin: 0 1px; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; opacity: .8 } .rpl .kb { display: inline-block; font: inherit; font-size: 11.5px; font-weight: 800; line-height: 1.55; padding: 0 7px; border-radius: 99px; background: rgba(255, 255, 255, .2) }          /* 11.12.2026: подпись — Chapter › урок › kind; kind на подложке в цвет кружка */
 .pv .rpl b { flex: none; max-width: 40%; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rpl span { flex: 1; min-width: 0; opacity: .85; font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rpl em { font-style: normal; font-weight: 900; font-size: 12px; background: rgba(255, 255, 255, .2); padding: 1px 6px; border-radius: 6px }
 .sh { position: relative; flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 30px 24px; text-align: center }
 .sh p { margin: 0; color: var(--hint); font-weight: 600; font-size: 14px } .sh b { font-size: 18px }
