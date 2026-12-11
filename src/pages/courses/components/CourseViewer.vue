@@ -339,8 +339,6 @@ function packByKind(list) {
   return [...groups.values()].flat()
 }
 const sessionOf = (list) => (list.length ? list.filter(o => kindOf(o) === kindOf(list[0])).slice(0, RV_MAX) : [])
-  return [...[...groups.values()].flat(), ...list.slice(RV_MAX)]
-}
 const tick = ref(Date.now()); let tickT = null
 onMounted(() => { tickT = setInterval(() => { tick.value = Date.now() }, 60_000) }); onUnmounted(() => clearInterval(tickT))
 const cid = computed(() => course.value?.id ?? props.id)
