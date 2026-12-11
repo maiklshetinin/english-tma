@@ -455,8 +455,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
 .frame.auto .card { outline: calc(2px / var(--sc)) dashed #9747ff; outline-offset: calc(3px / var(--sc)); animation: autoin 1.6s ease-out } .frame.auto .flab b { color: #9747ff } .frame.auto .node:not(.done) { background: #f3ecff; color: #9747ff; border-color: #9747ff; font-weight: 900 }
 @keyframes autoin { 0% { box-shadow: 0 0 0 0 rgba(151, 71, 255, .7) } 40% { box-shadow: 0 0 0 18px rgba(151, 71, 255, .25) } 100% { box-shadow: 0 0 0 0 rgba(151, 71, 255, 0) } }
 .frame.again .card { outline: calc(2px / var(--sc)) dashed #ff9600; outline-offset: calc(3px / var(--sc)) } .frame.again .flab b { color: #ff9600 } .frame.again .node:not(.done) { background: #fff3e0; color: #ff9600; border-color: #ff9600 }          /* повтор после ошибки */
-.frame.lift { z-index: 7 } .frame.lift .card { box-shadow: 0 calc(8px / var(--sc)) calc(16px / var(--sc)) rgba(0, 0, 0, .18); background: color-mix(in srgb, var(--c) 12%, #fff) }
-.frame.lift .card > * { visibility: hidden }          /* пока тянут — вместо живой карточки лёгкая заглушка (тот же размер, шапка с названием остаётся): блюр, живой экран и тени не рисуются на каждом движении; после отпускания — настоящая */
+.frame.lift { z-index: 7 } .frame.lift .card { box-shadow: 0 calc(8px / var(--sc)) calc(16px / var(--sc)) rgba(0, 0, 0, .18) }          /* 11.12.2026: при перемещении карточка остаётся настоящей — без заглушки (раньше содержимое скрывалось и фон подкрашивался) */
 /* подпись над экраном — как имя фрейма в Figma */
 .line line.done { stroke: #1fbe78 }
 .line.glow line { stroke: #cfe8ff } .line.glow.hot line { stroke: #7cc4ff; filter: drop-shadow(0 0 6px rgba(13, 153, 255, .55)) } .line.glow line.done { stroke: #1fbe78 }

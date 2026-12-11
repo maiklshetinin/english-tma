@@ -18,8 +18,11 @@ const key = computed(() => `step:${sig.value}:v${MINI_VER}`)
 const pl = ref(null), shot = ref(null), sess = ref(null), phase = ref('check'), touched = ref(props.active)          // phase: check (смотрим в кэш) / img / live; touched — экран выбирали (плеер остаётся смонтированным)
 
 // что показывать картинкой (null — живой экран) и нужен ли смонтированный плеер
-const imgEntry = computed(() => (props.active || !shotsOn() ? null : touched.value ? sess.value : phase.value === 'img' ? shot.value : null))
-const showPlayer = computed(() => touched.value || props.active || !shotsOn() || phase.value === 'live')
+const imgEntry = computed(() => (props.active || !shotsOn() ? null : touched.value ? sess.value : phase.value === 'img' || phase.value === 'check' ? shot.value : null))          // 11.12.2026: пока смотрим в кэш — остаётся прежняя картинка, а не бежевая заглушка (ключ меняется у всех карточек, когда экран переставляют)
+// 11.12.2026: поиск снимка не должен оставлять пустую карточку: если картинки нет и кэш молчит дольше 150 мс (ключ меняется на каждом движении, пока тянут) — показываем живой экран
+const slow = ref(false); let slowT = 0
+const leaveCheck = () => { clearTimeout(slowT); slowT = 0; slow.value = false }
+const showPlayer = computed(() => touched.value || props.active || !shotsOn() || phase.value === 'live' || (phase.value === 'check' && slow.value && !imgEntry.value))
 
 // чужие картинки и видео html-to-image не снимет (CORS / видео) — такие экраны не трогаем
 const media = (el) => {
@@ -47,13 +50,14 @@ watch(() => props.active, (a, was) => {
 })
 
 watch(key, async (k) => {
-  shot.value = null; drop(sess.value); sess.value = null
-  if (props.active || !shotsOn()) { phase.value = 'live'; return }
-  if (touched.value) { phase.value = 'live'; nextTick(refresh); return }          // тронутую карточку не снимаем в кэш (на ней ответы) — только фото «как сейчас»
+  drop(sess.value); sess.value = null
+  if (props.active || !shotsOn()) { leaveCheck(); shot.value = null; phase.value = 'live'; return }
+  if (touched.value) { leaveCheck(); shot.value = null; phase.value = 'live'; nextTick(refresh); return }          // тронутую карточку не снимаем в кэш (на ней ответы) — только фото «как сейчас»
   phase.value = 'check'
+  if (!slowT) slowT = setTimeout(() => { slowT = 0; if (phase.value === 'check') slow.value = true }, 150)
   const hit = peek(k) ?? (await cached(k)); if (k !== key.value) return
-  if (hit) { shot.value = hit; phase.value = 'img'; return }
-  phase.value = 'live'
+  if (hit) { leaveCheck(); shot.value = hit; phase.value = 'img'; return }
+  leaveCheck(); shot.value = null; phase.value = 'live'
   if (didFail(k)) return
   await nextTick(); await new Promise((r) => setTimeout(r, 400))          // экран «въезжает» — даём ему устояться
   const el = pl.value?.$el; if (k !== key.value || !el?.isConnected || touched.value) return
@@ -62,7 +66,7 @@ watch(key, async (k) => {
   if (k !== key.value) return
   if (v) { shot.value = v; if (!touched.value) phase.value = 'img' }
 }, { immediate: true })
-onBeforeUnmount(() => { rt++; drop(sess.value) })
+onBeforeUnmount(() => { rt++; clearTimeout(slowT); drop(sess.value) })
 </script>
 
 <template>

@@ -2232,9 +2232,8 @@ async function reset() { if (!(await ask('Вернуть пример курса
     <!-- Снизу: панель как в FigJam — группа, над ней ряд элементов -->
     <!-- плитка из меню, пока её тянут не над местом, куда можно поставить: того же размера, с того же места под курсором -->
     <div v-if="sd.on && sd.asTile && tileItem" :ref="migRef" class="mig">
-      <!-- 06.12.2026: пока тянут — статичная картинка, без живого LessonPlayer (раньше целый экран монтировался на каждое перетаскивание и тормозил). Своё превью плитки (doc.thumbs) — если есть, иначе лёгкая заглушка того же размера; для группы / «Lesson» — та же заглушка -->
+      <!-- 06.12.2026: пока тянут — статичная картинка, без живого LessonPlayer (раньше целый экран монтировался на каждое перетаскивание и тормозил). Своё превью плитки (doc.thumbs) — если есть; заглушки (11.12.2026) убраны -->
       <span v-if="thumbOf(tileItem.id)" class="mthumb mpic"><img :src="resolveRef(thumbOf(tileItem.id), 'image')" alt="" draggable="false" /></span>
-      <span v-else class="mpic stat" :style="{ '--c': KINDS[tileItem.kind]?.c ?? '#9aa4b2' }"><i class="sbar" /><svg v-if="KINDS[tileItem.kind]" viewBox="0 0 24 24" v-html="KINDS[tileItem.kind].ic" /><i class="sbtn" /></span>
       <small><b>{{ tileItem.t }}</b><span>{{ tileItem.d }}</span></small>
       <span v-if="skillsT(tileItem).length" class="skl"><i v-for="k in skillsT(tileItem)" :key="k" class="chip" :class="k">{{ SKILL_T[k] }}</i></span>
     </div>
@@ -2389,9 +2388,8 @@ async function reset() { if (!(await ask('Вернуть пример курса
 @keyframes pulse { 50% { box-shadow: 0 6px 0 var(--d), 0 0 0 7px #fff, 0 0 0 16px color-mix(in srgb, var(--c) 12%, transparent) } }
 .bead.on { outline: 3px solid #0d99ff; outline-offset: 6px }
 .bead.sq { border-radius: 20%; animation: none } .bead.sq .vid, .bead.sq .img { border-radius: 20% !important }          /* глава «Квадратики» */
-/* Место, куда встанет взятое: пустое кольцо на рельсе */
-.bead.lift { background: var(--card) !important; color: transparent; box-shadow: none !important; outline: 3px dashed var(--c); outline-offset: -3px; animation: none; transform: none }
-.bead.lift > * { visibility: hidden }
+/* 11.12.2026: заглушек на месте взятого нет — пока тянут, на рельсе ничего не рисуется */
+.bead.lift { opacity: 0 !important; animation: none; transform: none }
 .ic { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none }
 /* Подпись — сбоку от бусины, с той стороны, где больше места; линия остаётся чистой */
 .cap { position: absolute; top: 50%; left: calc(100% + 16px); transform: translateY(-50%); width: 150px; display: grid; justify-items: start; gap: 1px; font-style: normal; font-size: 14px; font-weight: 800; line-height: 1.2; color: var(--text); pointer-events: none }
@@ -2492,7 +2490,6 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .jic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round }          /* тот же значок, что у кнопки «Chapter» на панели */          /* стык рельса — надпись «Chapter»: сюда встанет Chapter */
 .jnt.rend { z-index: 3; border: 2.5px solid #d6d9dd; background: var(--border); color: var(--hint) }          /* в покое — серый */
 .jnt.lj { height: 40px; padding: 0 16px 0 12px; font-size: 15px; z-index: 10024 } .jnt.lj:not(.hot) { border-style: solid; border-color: #d6d9dd; background: var(--border); color: var(--hint) }
-.bead.lift:not(.unit) { opacity: 0 !important }          /* место, куда встанет урок, показывает синяя плашка «Lesson» (а не пунктирный кружок) */
 .chapbox.aim { box-shadow: 0 0 0 3px #0d99ff, 0 0 18px rgba(13, 153, 255, .45) }          /* урок целится в эту главу на доске */
 .chrail { position: absolute; width: 6px; border-radius: 3px; background: color-mix(in srgb, var(--hc) 70%, #1a6b45); pointer-events: none }
 .chrail.aim { background: #0d99ff; box-shadow: 0 0 10px rgba(13, 153, 255, .6) }
@@ -2573,7 +2570,6 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .board.moving .bead, .board.moving :deep(.lr *) { pointer-events: none }          /* и ветки с живыми экранами: браузер не ищет элемент под курсором и не пересчитывает :hover по их глубокой разметке на каждое движение (блок «отпустили над экраном» — blockedAt, по рамкам) */
 .ftree { position: absolute; left: 0; top: 0; z-index: 10000; opacity: .75; pointer-events: none } .ftree * { pointer-events: none !important }
 .ftree .bead, .ftree :deep(.lr *), .ftree .chapbox, .ftree .chrail { transition: none !important }          /* призрак главы / урока — ровно за курсором, без подъезда */
-.bead.unit.lift { outline: 2px dashed #1fbe78; background: var(--card) !important }
 .fly.unit { width: 50px; height: 50px; margin: -25px 0 0 -25px; background: #1fbe78; box-shadow: 0 10px 20px rgba(0, 0, 0, .2) }
 /* сводка курса — плоско */
 .sum { box-shadow: none; border: 1px solid #e3e3e3 } .pp { background: #e3fbef; color: #128a55 } .bar i { background: #1fbe78 } .dt { background: #1fbe78 }
@@ -2591,10 +2587,6 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .mig { position: fixed; left: 0; top: 0; will-change: transform; z-index: 10060; display: grid; justify-items: center; gap: 5px; width: calc(var(--mw) + 8px); box-sizing: border-box; padding: 6px 4px 4px; pointer-events: none }
 .mig :deep(.mini) { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(0, 0, 0, .2) }
 .mig .mpic { display: block; flex: none; box-sizing: border-box; width: var(--mw); height: var(--mh); transform: translateY(-3px); box-shadow: 0 12px 26px rgba(0, 0, 0, .2) }
-.mig .mpic.stat { position: relative; display: grid; place-items: center; border: 1px solid #e3e3e3; border-radius: 10px; background: var(--card); overflow: hidden }          /* заглушка: полоска сверху, значок типа, «кнопка» внизу — без вложенной разметки экрана */
-.mig .mpic.stat .sbar { position: absolute; left: 10px; right: 10px; top: 10px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--c) 35%, #e3e3e3) }
-.mig .mpic.stat .sbtn { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 16px; border-radius: 8px; background: var(--c); opacity: .85 }
-.mig .mpic.stat svg { width: 34px; height: 34px; fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .mig small { display: grid; gap: 1px; font-size: 10.5px; line-height: 1.2; font-weight: 600; color: var(--hint); text-align: center } .mig small b { font-size: 12.5px; font-weight: 800; color: #2c2c2c }
 @keyframes mig { from { transform: scale(1.06); opacity: .6 } }
 .sdg { position: absolute; z-index: 10030; width: calc(350px * var(--sc, .5)); pointer-events: none; opacity: .95 }          /* как экран на ветке: телефон 390 px, уменьшенный вдвое (utils/lesson.ts: PHONE_W, SCR_SCALE) */
