@@ -68,7 +68,7 @@ function dictate() {
 }
 const pttTap = () => { if (dic.value === 'live' || dic.value === 'connecting') dicS?.stop(); else if (dic.value === 'idle' && !idle.value) dictate() }
 watch(() => p.st.done, (v) => { if (v) dicS?.stop() })
-onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); clearInterval(lvTm); cancelAnimationFrame(waveRaf); clearInterval(waveTm); try { document.body.classList.remove('kjl-on') } catch { /* */ } })
+onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); clearInterval(lvTm); cancelAnimationFrame(waveRaf); clearInterval(waveTm) })
 
 // ---------- Вторая расшифровка (Transcribe Live): что она слышит, пока микрофон включён ----------
 const trSt = computed(() => net.value?.tr ?? null)
@@ -96,24 +96,6 @@ function liveLine0() {
   if (last) return { st: 'open', t: name + ' · ' + last }
   return { st: n.cover.st === 'busy' ? 'connecting' : n.cover.st === 'on' ? 'open' : '', t: name + ' · ' + (n.cover.st === 'busy' ? 'сверяет речь' : n.cover.txt || 'ждёт речь') }
 }
-
-// ---------- Журнал нейросети колонкой: что ушло в модель, что она ответила; фильтры, «Копировать» ----------
-const logOpen = ref(false), logEl = ref(null)
-const liveLog = computed(() => net.value?.log ?? [])
-const LOGK = { send: '→ модели', mic: '🎙', voice: '🎙 голос', pause: '⏸ пауза', heard: 'Live слышит', cover: '← засчитала', stt: 'Transcribe слышит', said: '← сказала', turn: '← ход окончен', app: '= приложение', err: '⚠ ошибка' }
-watch(() => liveLog.value.length, () => nextTick(() => { const el = logEl.value; if (el) el.scrollTop = el.scrollHeight }))
-const JF = [{ k: 'all', t: 'Всё' }, { k: 'out', t: '→ ушло' }, { k: 'in', t: '← пришло' }]
-const JIN = ['cover', 'said', 'turn', 'heard', 'stt']
-const jf = ref('all'), jOpen = ref(new Set()), jCopied = ref(false)
-const jList = computed(() => liveLog.value.map((x, i) => ({ ...x, i })).filter((x) => jf.value === 'all' || (jf.value === 'out' ? x.k === 'send' : JIN.includes(x.k))))
-const jStat = computed(() => {
-  const c = liveLog.value.filter((x) => x.k === 'cover')
-  const ms = c.map((x) => parseFloat((/· ([\d,]+) с$/.exec(x.x)?.[1] || '').replace(',', '.'))).filter((v) => v > 0)
-  return `ответов модели ${c.length}` + (ms.length ? ` · средний ответ ${(ms.reduce((a, v) => a + v, 0) / ms.length).toFixed(1).replace('.', ',')} с` : '')
-})
-function jToggle(i) { const s = new Set(jOpen.value); s.has(i) ? s.delete(i) : s.add(i); jOpen.value = s }
-async function jCopy() { const t = liveLog.value.map((x) => `${x.t.toFixed(1)} с\t${LOGK[x.k] || x.k}\t${x.full || x.x}`).join('\n'); try { await navigator.clipboard.writeText(t); jCopied.value = true; setTimeout(() => { jCopied.value = false }, 1500) } catch { /* */ } }
-watch(logOpen, (v) => { try { document.body.classList.toggle('kjl-on', !!v) } catch { /* */ } })
 
 // ---------- Вопрос: «Эталон» и спидометр (в шапке урока — на телефоне) ----------
 const txToggle = () => { txShow.value = !txShow.value }
@@ -212,8 +194,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
       </div>
     </div>
     <div class="kcst">
-      <button v-if="liveLine" type="button" class="knt kntbtn" :class="[liveLine.st, { on: logOpen }]" title="Журнал Live: что ушло в модель и что она ответила" @pointerdown.stop @click="logOpen = !logOpen"><i />{{ liveLine.t }}<em v-if="liveLine.st === 'connecting' && !/с$/.test(liveLine.t)" class="kdd"><b>.</b><b>.</b><b>.</b></em><small v-if="liveLine.s" class="knts">{{ liveLine.s }}</small><b class="kntlg">журнал {{ logOpen ? '▴' : '▾' }}</b></button>
-      <button v-if="!idle" type="button" class="kjlb" :class="{ on: logOpen }" title="Журнал нейросети колонкой: что ушло в модель, что она ответила" @pointerdown.stop @click="logOpen = !logOpen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>Журнал</button>
+      <span v-if="liveLine" class="knt" :class="liveLine.st"><i />{{ liveLine.t }}<em v-if="liveLine.st === 'connecting' && !/с$/.test(liveLine.t)" class="kdd"><b>.</b><b>.</b><b>.</b></em><small v-if="liveLine.s" class="knts">{{ liveLine.s }}</small></span>
       <span class="ksp" />
     </div>
   </template>
@@ -223,16 +204,6 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
       <ExTool title="JSON экрана — то же большое окно, что «{ }»: всё, что можно поменять у этого экрана, и справа — «Что принимает»" @click="ed.json(step)">JSON</ExTool>
     </span>
   </template>
-  <!-- журнал-колонка не зависит от ветки подвала: после «Готово» ветка заменяется итогом, а журнал остаётся (данные в kpNet[id].log целы) -->
-  <button v-if="part === 'fb' && p.st.done && !p.edit && !idle" type="button" class="kjlb kjlb-done" :class="{ on: logOpen }" title="Журнал нейросети колонкой — остаётся и после «Готово»" @pointerdown.stop @click="logOpen = !logOpen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>Журнал</button>
-  <Teleport to="body"><aside v-if="part === 'fb' && !p.edit && !idle && logOpen" class="kjl" @pointerdown.stop @wheel.stop>
-    <div class="kjlh"><b>Журнал Live</b><small :class="liveLine?.st">● {{ net?.model || 'Live' }}</small><button type="button" class="kjlc" @click="jCopy">{{ jCopied ? 'Скопировано' : 'Копировать' }}</button><button type="button" class="kjlx" aria-label="Закрыть журнал" @click="logOpen = false">✕</button></div>
-    <div class="kjlf"><button v-for="f in JF" :key="f.k" type="button" :class="{ on: jf === f.k }" @click="jf = f.k">{{ f.t }}</button></div>
-    <ol ref="logEl" class="kjll"><li v-if="!jList.length" class="kjl0">пока пусто</li>
-      <li v-for="x in jList" :key="x.i" :class="'k-' + x.k"><time>{{ x.t.toFixed(1) }} с</time><b>{{ LOGK[x.k] || x.k }}</b>
-        <span :class="{ mono: x.k === 'cover' }">{{ jOpen.has(x.i) && x.full ? x.full : x.x }}<button v-if="x.full" type="button" class="kjlm" @click="jToggle(x.i)">{{ jOpen.has(x.i) ? 'свернуть' : 'целиком' }}</button></span></li></ol>
-    <div class="kjls">{{ jStat }}</div>
-  </aside></Teleport>
 </template>
 
 <style scoped>
@@ -249,10 +220,10 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kqg b { font-family: var(--font); font-size: 15px; font-weight: 900; color: #7b4224; font-variant-numeric: tabular-nums } .kqg.ok b { color: #2e8b00 } .kqg.low b { color: #b3261e }
 .kqh { display: none }
 @media (max-width: 560px) { .kq:has(.kqtx) { min-height: 0; margin-top: -6px }          /* вопрос — сразу под шапкой (было 84px высоты, текст по центру) */
-  .kjlb.kjlb, .kntlg.kntlg { display: none } :global(.kjl), :global(.klog) { display: none !important } .kntbtn { pointer-events: none } }
+}
 /* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
 @container lpc (max-width: 560px) { .kq:has(.kqtx) { min-height: 0; margin-top: -6px }          /* вопрос — сразу под шапкой (было 84px высоты, текст по центру) */
-  .kjlb.kjlb, .kntlg.kntlg { display: none } :global(.kjl), :global(.klog) { display: none !important } .kntbtn { pointer-events: none } }          /* журнал на телефоне не нужен совсем — смотрим на компьютере (25.11.2026) */          /* .kjlb ниже по файлу снова ставил inline-flex — двойной класс сильнее */          /* журнал колонкой — на телефоне не нужен (25.11.2026) */
+}
 @media (max-width: 560px) {
   .kqh { display: flex; flex: none; align-items: center; gap: 8px; margin-left: -4px }
   .kqh .kqg { margin: 0; padding: 0; border: 0; gap: 4px } .kqh .kqg svg { width: 28px; height: 16px } .kqh .kqg b { font-size: 13px }
@@ -315,13 +286,13 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 /* телефон (25.11.2026): кнопка микрофона не вылезает за экран, строка статуса переносится, «Эталон» — одним глазом, вопросу больше места */
 @media (max-width: 560px) {
   .kpt { padding: 8px } .kpr { min-width: 0 } .kptt { min-width: 0; padding: 0 12px; gap: 8px; overflow: hidden } .kptt .kcwv { min-width: 0; overflow: hidden } .kptt b { min-width: 0; overflow: hidden; text-overflow: ellipsis }
-  .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px } .kntbtn { text-align: left; white-space: normal }
+  .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px }
   .krb.kx { width: 40px; height: 40px; padding: 0; justify-content: center } .krb.kx .kxl { display: none }
 }
 /* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
 @container lpc (max-width: 560px) {
   .kpt { padding: 8px } .kpr { min-width: 0 } .kptt { min-width: 0; padding: 0 12px; gap: 8px; overflow: hidden } .kptt .kcwv { min-width: 0; overflow: hidden } .kptt b { min-width: 0; overflow: hidden; text-overflow: ellipsis }
-  .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px } .kntbtn { text-align: left; white-space: normal }
+  .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px }
   .krb.kx { width: 40px; height: 40px; padding: 0; justify-content: center } .krb.kx .kxl { display: none }
 }
 .kpdone { flex: none; min-height: 46px; padding: 0 18px; border: 0; border-radius: 14px; background: #58cc02; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer } .kpdone:hover:not(:disabled) { background: #4fb802 } .kpdone:disabled { background: #e8e8e8; color: #b0b0b0; cursor: default }
@@ -330,27 +301,6 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kcwv i:nth-last-child(-n + 3) { background: #3a3a3a }          /* свежие полоски — темнее */
 .kcm, .kcst { width: 100%; box-sizing: border-box }
 .kcst { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; padding: 0 10px; font-size: 12px; line-height: 1.2 }
-/* журнал Live — окошко над подвалом, ничего не сдвигает */
-.kntbtn { padding: 2px 6px; margin-left: -6px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer } .kntbtn:hover, .kntbtn.on { background: rgba(0, 0, 0, .05) }
-.kntlg { margin-left: 4px; font-weight: 700; color: #9a9a9a }
-/* журнал колонкой («· текст», 25.11.2026) */
-.kjlb { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 0; border-radius: 8px; background: #12151a; color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer } .kjlb.on { background: #2f3540 }
-.kjlb svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
-:global(body.kjl-on .lp:not(.embedded)) { padding-right: 460px; box-sizing: border-box }          /* экран ответа сдвигается влево */
-@media (max-width: 899px) { :global(body.kjl-on .lp:not(.embedded)) { padding-right: 0 } }
-.kjl { position: fixed; z-index: 1000; top: 0; right: 0; bottom: 0; width: 460px; box-sizing: border-box; display: flex; flex-direction: column; background: #12151a; color: #d6dbe3; border-left: 1px solid #2a2f37; font-family: inherit; box-shadow: -10px 0 40px rgba(0, 0, 0, .18) }
-@media (max-width: 899px) { .kjl { top: 72px; width: auto; left: 0; border-left: 0; border-radius: 20px 20px 0 0 } }
-.kjlh { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px } .kjlh b { font-size: 15px; font-weight: 900; color: #fff } .kjlh small { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; color: #58cc02; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .kjlh small.error { color: #ff6b6b } .kjlh small.connecting { color: #f5b14c }
-.kjlc, .kjlx { flex: none; border: 0; border-radius: 8px; background: #232831; color: #d6dbe3; font: inherit; font-size: 12px; font-weight: 800; padding: 5px 9px; cursor: pointer } .kjlc:hover, .kjlx:hover { background: #2f3540 }
-.kjlf { display: flex; gap: 4px; padding: 0 12px 8px } .kjlf button { border: 0; border-radius: 8px; background: none; color: #8b94a3; font: inherit; font-size: 12px; font-weight: 800; padding: 4px 9px; cursor: pointer } .kjlf button.on { background: #2f3540; color: #fff }
-.kjll { flex: 1; min-height: 0; margin: 0; padding: 0 16px; list-style: none; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #39404b transparent }
-.kjll li { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 2px 10px; padding: 8px 0; border-top: 1px solid #232831 }
-.kjll time { font-size: 11.5px; color: #6b7380; font-variant-numeric: tabular-nums; padding-top: 1px } .kjll b { font-size: 12px; font-weight: 800; color: #9fb3c8 }
-.kjll span { grid-column: 2; font-size: 13px; line-height: 1.45; color: #d6dbe3; overflow-wrap: anywhere; white-space: pre-wrap }
-.kjll span.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: #1b1f26; border-radius: 6px; padding: 6px 8px }
-.kjll .k-send b { color: #7fb8ff } .kjll .k-cover b { color: #7ee08a } .kjll .k-cut b, .kjll .k-err b, .kjll .k-said b { color: #ff7b72 } .kjll .k-app b { color: #f5b14c } .kjll .k-heard span { font-style: italic }
-.kjlm { margin-left: 6px; border: 0; background: none; color: #7fb8ff; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0 }
-.kjl0 { color: #6b7380; padding: 10px 0 } .kjls { padding: 10px 16px 14px; border-top: 1px solid #232831; font-size: 12px; color: #8b94a3 }
 .kcst > * { flex: none } .kcst .kbr { white-space: nowrap }
 .ksp { flex: 1 1 0 !important } .kcn { color: #8f8f8f; font-size: 12.5px; font-weight: 500 }
 .kcst .kdm { height: 28px; max-width: 165px; margin-left: 0; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: #3a3a3a; font-size: 12.5px; font-weight: 600; cursor: pointer } .kcst .kdm:hover:not(:disabled) { background: #f0f0f0 } .kcst .kdm:disabled { color: #b0b0b0; background: transparent }
