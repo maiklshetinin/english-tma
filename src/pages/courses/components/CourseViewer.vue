@@ -439,7 +439,9 @@ watch(gAvail, (v) => { lg.avail = v }, { immediate: true })
 watch(rvChart, (v) => { lg.on = v }, { immediate: true })
 watch(() => lg.on, (v) => { rvChart.value = v })
 watch(() => !!open.value, (v) => { lg.open = v }, { immediate: true })
-onUnmounted(() => { lg.avail = false; lg.open = false })
+onUnmounted(() => { lg.avail = false; lg.open = false; lg.today = 0 })
+// 11.12.2026: время «сегодня» дублируется в верхнем ряду кнопок (PresenceBar) — на странице курсов видно всегда, даже когда шапка прокручена
+watch(ltTotal, (v) => { lg.today = v }, { immediate: true })
 // «С места» (26.11.2026): урок оборвался — под ним «Остановились: упражнение N из M · «…»», карточка — «Продолжить с N-го / Заново».
 // Где остановились — по журналу заходов (сервер, GET /my/courses/:id/resume; без сервера — журнал этого браузера); по ходу урока — resumeLoc.
 // В Chapter выключается кнопкой «С места» (u.rs === 'off')

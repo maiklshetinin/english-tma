@@ -3,4 +3,5 @@
 import { reactive } from 'vue'
 // cy — где по вертикали (px от верха окна) центр кружков урока: по нему ряд кнопок справа и «назад» встают на одну линию (замеряет LessonPlayer)
 // open — урок открыт во весь экран: ряд кнопок опускается на линию кружков урока
-export const lg = reactive({ avail: false, on: false, open: false, cy: null })
+// today — секунд потрачено сегодня по курсу (11.12.2026): CourseViewer пишет, PresenceBar показывает «⏱ сегодня 53:35» в верхнем ряду; 0 — не показываем
+export const lg = reactive({ avail: false, on: false, open: false, cy: null, today: 0 })

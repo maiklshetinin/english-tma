@@ -9,7 +9,6 @@ import AppDialog from './components/AppDialog.vue'
 import DragGhost from './components/DragGhost.vue'
 import WakeUp from './components/WakeUp.vue'
 import PresenceBar from './components/PresenceBar.vue'
-import GlobalCursors from './components/GlobalCursors.vue'
 import ScreenNotes from './components/ScreenNotes.vue'
 import BlockGate from './components/BlockGate.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
@@ -107,7 +106,7 @@ onMounted(() => auth.authenticate().then(async () => {
         <RouterView v-else v-slot="{ Component, route: r }"><component :is="Component" :key="auth.role + r.meta.tab" /></RouterView>
       </main>
     </div>
-    <BottomNav /><Toast /><DragGhost /><GlobalCursors v-if="auth.isTeacher && route.name !== 'courses'" /><ScreenNotes v-if="auth.isTeacher && route.name !== 'courses'" />
+    <BottomNav /><Toast /><DragGhost /><ScreenNotes v-if="auth.isTeacher && route.name !== 'courses'" />
   </template>
   <AppDialog />
   <UpdateBanner />
