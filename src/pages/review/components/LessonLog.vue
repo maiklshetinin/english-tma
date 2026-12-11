@@ -12,7 +12,7 @@ import { readLocal, removeLocal, saveLocal, isDone, durExact, exList, exWord, da
 import { useAuthStore } from '../../../stores/auth'
 import { ask } from '../../../composables/useDialog'
 import { showToast } from '../../../composables/useToast'
-import { exName } from '../utils'
+import { exName, kindColor as kindColorOf } from '../utils'
 import ExerciseCharts from './ExerciseCharts.vue'
 
 const props = defineProps({ studentId: { type: [String, Number], default: null } })   // карточка ученика у преподавателя; нет — свой журнал
@@ -126,13 +126,12 @@ const tone = (e) => (e.ok === true ? 'g' : e.ok === false ? 'b' : 'z')
 const kindName = (e) => (e.kind ? exName(e) : 'Экран')
 // 10.12.2026: в строке журнала — тег упражнения (kp, talk…) на подложке, а не название вида («Ответ по смыслу»); полное название — в подсказке и в окне удаления
 const kindTag = (e) => e.kind || 'screen'
-// 11.12.2026: цвет кружка зависит от kind: kp — серый, screen — голубой, остальные — из палитры по названию kind (один kind — всегда один цвет)
-const KIND_PAL = ['#7c5cff', '#f08a24', '#2fb344', '#e0568f', '#14b8a6', '#b78900']
-const kindColor = (e) => { const k = kindTag(e); if (k === 'kp') return '#8f96a0'; if (k === 'screen') return '#3bb3ee'; let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KIND_PAL[h % KIND_PAL.length] }
+// 11.12.2026: цвет кружка и тега — по kind, общий с «Повторением» (utils: kindColor)
+const kindColor = (e) => kindColorOf(kindTag(e))
 // курс · Chapter (e.unit, например «Chapter 2 Тема»); урок — всего лишь ветка внутри Chapter, его не показываем
 // 11.12.2026: подпись строки — курс › Chapter › kind (стрелочки вместо точек)
 const path = (e, k) => [e.courseTitle, e.unit, k].filter(Boolean).join(' › ')
-const parts = (e) => [e.courseTitle, e.unit, kindTag(e)].filter(Boolean)
+const pathParts = (e) => [e.courseTitle, e.unit].filter(Boolean)
 const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 </script>
 
@@ -154,7 +153,7 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
           <p v-else-if="!rows[d.day]" class="dload">Загрузка…</p>
           <div v-for="e in rows[d.day]" :key="e.key" class="run rh">
             <span class="tm">{{ hm(e.at) }}</span>
-            <span class="tt"><i class="kt" :style="{ background: kindColor(e) }" :title="kindName(e)" :aria-label="kindName(e)"></i><b class="q">{{ e.w }}</b><small class="cl" :title="path(e, kindName(e))"><template v-for="(t, n) in parts(e)" :key="n"><svg v-if="n" class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><span v-if="n === parts(e).length - 1" class="kb" :style="{ color: kindColor(e) }">{{ t }}</span><template v-else>{{ t }}</template></template></small></span>
+            <span class="tt"><i class="kt" :style="{ background: kindColor(e) }" :title="kindName(e)" :aria-label="kindName(e)"></i><b class="q">{{ e.w }}</b><small class="cl" :title="path(e, kindName(e))"><bdi class="pp"><template v-for="(t, n) in pathParts(e)" :key="n"><svg v-if="n" class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg>{{ t }}</template></bdi><svg v-if="pathParts(e).length" class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><span class="kb" :style="{ color: kindColor(e) }">{{ kindTag(e) }}</span></small></span>
             <span class="rs"><b :class="tone(e)">{{ res(e) }}</b><small>{{ resT(e) }}</small></span>
             <span class="du">{{ durExact(e.sec) }}</span>
             <button v-if="canDel" type="button" class="x1" title="Удалить запись" aria-label="Удалить запись" @click="dropOne(e)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
@@ -188,7 +187,8 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 .tm { font-size: 13px; font-weight: 800; color: var(--hint); font-variant-numeric: tabular-nums }
 .tt { display: grid; min-width: 0 } .tt b { font-size: 14.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tt small { font-size: 12px; color: var(--hint); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.kb { display: inline-block; padding: 0 7px; border-radius: 99px; background: rgba(0, 0, 0, .07); font-size: 11.5px; font-weight: 800; line-height: 1.55 }          /* 11.12.2026: kind — на серой подложке, текст в цвет кружка */
+.cl { display: flex; align-items: center; min-width: 0 } .cl .pp { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .cl .ar, .cl .kb { flex: none }
+.kb { display: inline-block; padding: 0 7px; border-radius: 99px; background: #454b55; font-size: 11.5px; font-weight: 800; line-height: 1.55 }          /* 11.12.2026: kind — на серой подложке, текст в цвет кружка (цвета светлые, как в «Повторении», — поэтому подложка тёмно-серая) */
 .ar { width: 14px; height: 14px; vertical-align: -3px; margin: 0 1px; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; opacity: .8 }          /* 11.12.2026: разделитель — тонкий шеврон, как в хлебных крошках VS Code */
 .kt { display: block; justify-self: start; align-self: center; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: #3bb3ee }          /* 11.12.2026: тег-кружок: kp — серый, любой другой тип — голубой; название вида — в подсказке */
 .try { font-size: 11.5px; font-weight: 800; color: #1278b0; background: #e6f6fe; border-radius: 8px; padding: 2px 7px; white-space: nowrap }
@@ -205,9 +205,15 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 .sw { min-width: 0; overflow-wrap: anywhere } .sw b { font-weight: 800 } .sw small { display: block; font-size: 12px; color: var(--hint); font-weight: 600; margin-top: 1px }
 .sm { font-size: 12px; color: var(--hint); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums }
 /* 11.12.2026: порядок в строке — тег (kind), затем вопрос, затем курс · Chapter */
+/* 11.12.2026: колонки общие у всех строк дня (subgrid): время, кружок, вопрос (по самому длинному, до 40%), подпись, результат, длительность, «×». Длина слова или kind ничего не сдвигает; боковые поля — крайние колонки (2×12px) */
 @media (min-width: 561px) {
-  .rh { padding: 5px 16px; gap: 10px } .tm { margin-right: -2px } .tt { display: grid; grid-template-columns: 8px minmax(0, 1fr) 45%; align-items: baseline; gap: 4px } .tt b { min-width: 0 }          /* колонки фиксированные: кружок 8px, вопрос — остаток, курс · Chapter 110px (полностью — в подсказке); длина слова ничего не сдвигает */
-  .rs { display: flex; align-items: baseline; gap: 5px } .dh { padding: 12px 16px 8px }
+  .runs { grid-template-columns: 12px auto 8px fit-content(40%) minmax(0, 1fr) auto 52px 32px 12px; column-gap: 4px }
+  .runs > .dload { grid-column: 1 / -1 }
+  .rh { grid-template-columns: subgrid; grid-column: 1 / -1; padding: 5px 0; gap: 0 4px }
+  .tt { display: contents } .tt b { min-width: 0 }
+  .rh > .tm { grid-column: 2 } .rh .kt { grid-column: 3; margin-left: 6px } .rh .q { grid-column: 4 } .rh .cl { grid-column: 5 }
+  .rh > .rs { grid-column: 6; margin-left: 6px; display: flex; align-items: baseline; gap: 5px } .rh > .du { grid-column: 7 } .rh > .x1 { grid-column: 8; justify-self: end }
+  .dh { padding: 12px 16px 8px }
 }
 @media (max-width: 560px) {
   .rh { grid-template-columns: 40px minmax(0, 1fr) auto 44px 26px; gap: 8px; padding: 10px 12px }

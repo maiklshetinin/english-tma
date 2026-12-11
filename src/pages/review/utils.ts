@@ -132,3 +132,14 @@ export function applyHits(items: Record<string, RItem>, hits: RHit[], ctx: { ex:
   return items
 }
 export const exName = (s: Step) => (s.kind === 'order' && s.by === 'letters' ? 'Собери слово' : KINDS[s.kind]?.t ?? s.kind)
+
+// 11.12.2026: цвет kind упражнения — один на журнал и «Повторение»: kp — серый, card / screen — голубой, остальные — из палитры по названию kind (один kind — всегда один цвет)
+const KIND_PAL = ['#ffd166', '#7ee787', '#ff9ec4', '#5eead4', '#ffb067', '#c4b5fd']
+export const kindColor = (kind?: string): string => {
+  const k = String(kind || 'screen')
+  if (k === 'kp') return '#d5d9e0'
+  if (k === 'card' || k === 'screen') return '#8fdcff'
+  let h = 0
+  for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return KIND_PAL[h % KIND_PAL.length]
+}
