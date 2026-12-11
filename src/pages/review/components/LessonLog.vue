@@ -171,7 +171,7 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
           <p v-else-if="!rows[d.day]" class="dload">Загрузка…</p>
           <div v-for="e in rows[d.day]" :key="e.key" class="run rh">
             <span class="tm">{{ hm(e.at) }}</span>
-            <span class="tt"><i class="kt" :style="{ background: kindColor(e) }" :title="kindName(e)" :aria-label="kindName(e)"></i><b class="q">{{ e.w }}</b><small class="cl" :title="path(e, kindName(e))"><bdi v-if="e.courseTitle" class="pc">{{ e.courseTitle }}</bdi><svg v-if="e.courseTitle && e.unit" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi v-if="e.unit" class="pn">{{ e.unit }}</bdi><svg v-if="pathParts(e).length" class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><span class="kb" :style="{ background: kindColor(e) }">{{ kindTag(e) }}</span></small></span>
+            <span class="tt"><i class="kt" :style="{ background: kindColor(e) }" :title="kindName(e)" :aria-label="kindName(e)"></i><b class="q">{{ e.w }}</b><small class="cl" :title="path(e, kindName(e))"><bdi v-if="e.courseTitle" class="pc">{{ e.courseTitle }}</bdi><svg v-if="e.courseTitle && e.unit" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi v-if="e.unit" class="pn">{{ e.unit }}</bdi><svg v-if="pathParts(e).length" class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><span class="kb" :style="{ background: kindColor(e) }" :title="kindName(e)">{{ kindTag(e) }}</span></small></span>
             <span class="rs" :title="resT(e)"><b :class="[tone(e), { ic: e.sc == null }]">{{ res(e) }}</b></span>
             <span class="du">{{ durExact(e.sec) }}</span>
             <button v-if="canDel" type="button" class="x1" title="Удалить запись" aria-label="Удалить запись" @click="dropOne(e)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
@@ -208,7 +208,7 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 .cl { display: flex; align-items: center; min-width: 0 } .cl .pc, .cl .pn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .cl .ar, .cl .kb { flex: none }          /* курс (pl) — свой элемент и не режется первым; режется Chapter (.pn) */
 .kb { display: inline-block; padding: 0 7px; border-radius: 99px; color: #23262d; font-size: 11.5px; font-weight: 800; line-height: 1.55 }          /* 11.12.2026: kind — подложка в цвет кружка (цвета светлые — текст тёмный) */
 .ar { width: 14px; height: 14px; vertical-align: -3px; margin: 0 1px; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; opacity: .8 }          /* 11.12.2026: разделитель — тонкий шеврон, как в хлебных крошках VS Code */
-.kt { display: block; justify-self: start; align-self: center; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: #3bb3ee }          /* 11.12.2026: тег-кружок: kp — серый, любой другой тип — голубой; название вида — в подсказке */
+.kt { display: block; justify-self: start; align-self: center; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: #3bb3ee }          /* 11.12.2026: кружок kind — цвет по kind (kindColor), название вида — в подсказке */
 .try { font-size: 11.5px; font-weight: 800; color: #1278b0; background: #e6f6fe; border-radius: 8px; padding: 2px 7px; white-space: nowrap }
 .try.no { visibility: hidden }
 .rs { display: grid; justify-items: end; line-height: 1.15 } .rs b { font-size: 14px; font-weight: 900; white-space: nowrap }
@@ -225,12 +225,12 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 /* 11.12.2026: порядок в строке — тег (kind), затем вопрос, затем курс · Chapter */
 /* 11.12.2026: колонки общие у всех строк дня (subgrid): время, кружок, вопрос (по самому длинному, до 40%), подпись, результат, длительность, «×». Длина слова или kind ничего не сдвигает; боковые поля — крайние колонки (2×8px + gap 8px = 16px) */
 @media (min-width: 561px) {
-  .runs { grid-template-columns: 8px auto 8px minmax(0, 1fr) var(--w-pc, auto) 4px var(--w-ch, 130px) 4px var(--w-kb, auto) var(--w-rs, auto) var(--w-du, 52px) 32px 8px; column-gap: 8px }
+  .runs { grid-template-columns: 8px auto 8px minmax(0, 1fr) var(--w-pc, auto) 4px var(--w-ch, 130px) 4px var(--w-kb, auto) var(--w-rs, auto) var(--w-du, 52px) 26px 0; column-gap: 8px }
   .runs > .dload { grid-column: 1 / -1 }
   .rh { grid-template-columns: subgrid; grid-column: 1 / -1; padding: 5px 0; gap: 0 8px }
   .tt { display: contents } .tt b { min-width: 0 }
   .rh > .tm { grid-column: 2 } .rh .kt { grid-column: 3; justify-self: center } .rh .q { grid-column: 4 } .rh .cl { display: contents } .rh .pc { grid-column: 5 } .rh .a1 { grid-column: 6; justify-self: center } .rh .pn { grid-column: 7 } .rh .a2 { grid-column: 8; justify-self: center } .rh .kb { grid-column: 9; justify-self: start }          /* курс | Chapter | тег — фиксированные колонки (Chapter — var(--ch), длинное режется «…»), тег по левому краю: больше — едет вправо; стрелки — узкие колонки, рисунок выступает в зазоры */
-  .rh > .rs b { min-width: var(--w-rb, 0); text-align: right } .rh > .rs b.ic { text-align: center }          /* ✓ / ✗ / • — по центру ячейки, проценты — по правому краю */ .rh > .rs { grid-column: 10; display: flex; align-items: baseline; gap: 5px } .rh > .du { grid-column: 11 } .rh > .x1 { grid-column: 12; justify-self: end }
+  .rh > .rs b { min-width: var(--w-rb, 0); text-align: right } .rh > .rs b.ic { text-align: center }          /* ✓ / ✗ / • — по центру ячейки, проценты — по правому краю */ .rh > .rs { grid-column: 10; display: flex; align-items: baseline; gap: 5px } .rh > .du { grid-column: 11; margin: 0 10px 0 -10px } .rh > .rs { margin-left: -5px }          /* процент ближе к тегу и к длительности (−5px с каждой стороны); крестик — к самому краю */ .rh > .x1 { grid-column: 12; justify-self: end; margin-right: -2px }
   .dh { padding: 12px 16px 8px }
 }
 @media (max-width: 560px) {
