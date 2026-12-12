@@ -3,7 +3,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import ExHead from '../parts/ExHead.vue'
 import ExMedia from '../parts/ExMedia.vue'
-import ExAudio from '../parts/ExAudio.vue'
+import CardWave from './CardWave.vue'
 import ExText from '../parts/ExText.vue'
 import { usePlay } from '../ctx'
 import J from './card.json'
@@ -36,6 +36,7 @@ const can = computed(() => auth.role === 'teacher' && !!props.step.key && !!revi
 const { attach } = useCardMedia(() => ({ id: 'words' }))
 const busy = ref('')          // что сейчас грузится: 'tts' (озвучка) или 'up' (свой файл)
 const picker = ref(null)
+const player = ref(null)
 const tts = ref(false)          // открыто окно озвучки
 async function setAudio(file, how = 'tts') {
   if (!online) { showToast('Звук сохраняется только при подключении к серверу', null, 'bad'); return false }
@@ -44,7 +45,7 @@ async function setAudio(file, how = 'tts') {
     const tmp = reactive({ id: props.step.key })          // attach кладёт файл в хранилище и пишет ссылку в tmp.audio
     if (!(await attach(tmp, 'audio', file))) return false
     editWord(props.step.key, { audio: tmp.audio }); props.step.audio = tmp.audio
-    new Audio(p.src(tmp.audio, 'audio')).play()?.catch(() => {})          // сразу послушать
+    nextTick(() => player.value?.toggle())          // сразу послушать
     return true
   } finally { busy.value = '' }
 }
@@ -80,7 +81,8 @@ const IC = {
       </div>
 
       <ExMedia v-if="p.edit || step.image" :step="step" :kinds="['image']" :audio="true" ph="Фото" />
-      <ExAudio v-else-if="step.audio" :step="step" at="plain" />
+      <CardWave v-else-if="step.audio" ref="player" :src="p.src(step.audio, 'audio')" />
+      <div v-else-if="can" class="slot" />          <!-- место под звук: когда он появится, ничего не сдвинется -->
 
       <!-- @keydown.stop — чтобы горячие клавиши плеера не срабатывали при наборе -->
       <textarea v-if="fix" ref="wordEl" v-model="step.word" class="in word" rows="1" :aria-label="J.fields.word.label" @keydown.stop @keydown.enter.exact.prevent="done" @keydown.esc.stop="cancel" />
@@ -113,6 +115,7 @@ const IC = {
 /* правка: мягкая голубая подсветка */
 .wcd.ed { background: color-mix(in srgb, var(--blue) 10%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--blue) 32%, transparent) }
 
+.slot { height: 44px }
 .bar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px }
 .ib { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--hint); cursor: pointer; transition: background-color .15s, color .15s }
 .ib svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }

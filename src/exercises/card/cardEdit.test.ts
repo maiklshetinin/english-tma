@@ -20,7 +20,7 @@ const host = (step: any, st: any, role = 'teacher') => {
 const btn = (w: any, t: RegExp) => w.findAll('button').find((b: any) => t.test(b.attributes('aria-label') ?? ''))
 
 describe('Card — правка и звук в повторении', () => {
-  beforeEach(() => { editWord.mockClear(); vi.stubGlobal('Audio', class { play() { return Promise.resolve() } }) })
+  beforeEach(() => { editWord.mockClear(); vi.stubGlobal('Audio', class { play() { return Promise.resolve() } }); vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline')))) })
 
   it('ученик и слово не из словаря — кнопок нет', () => {
     const w1 = host({ id: 'c', key: 'kot', word: 'kot', tr: 'x' }, reactive({ done: true }), 'student')
@@ -57,6 +57,7 @@ describe('Card — правка и звук в повторении', () => {
     await btn(w, /^Озвучить/).trigger('click'); await w.find('.tts').trigger('click'); await new Promise((r) => setTimeout(r))
     expect(editWord).toHaveBeenCalledWith('kot', { audio: 'https://api/media/f/t/u/d/words/a.wav' })
     expect(step.audio).toBe('https://api/media/f/t/u/d/words/a.wav')
+    await w.vm.$nextTick(); expect(w.find('.cw').exists()).toBe(true); expect(w.findAll('.cw .bars i').length).toBe(40)          // эквалайзер на месте
     const inp = w.find('input[type=file]'); Object.defineProperty(inp.element, 'files', { value: [new File(['x'], 'my.mp3')] }); await inp.trigger('change')
     await btn(w, /Убрать звук/).trigger('click')
     expect(editWord).toHaveBeenLastCalledWith('kot', { audio: '' }); expect(step.audio).toBeUndefined()
