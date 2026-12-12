@@ -4,9 +4,8 @@ const cache = new Map()          // ссылка → высоты столбик
 
 <script setup>
 // Звук карточки как голосовое сообщение: кнопка ▶, столбики-эквалайзер (пройденные закрашиваются), время, скорость 1× / 0.75×.
-// Высоты — настоящая волна файла (utils/wave); если файл не скачать (чужой домен без CORS), рисуем похожую по ссылке — выглядит так же.
+// Высоты — настоящая волна файла; если файл не скачать (чужой домен без CORS), рисуем похожую по ссылке — выглядит так же.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { waveOf } from '../../utils/wave'
 
 const props = defineProps({ src: { type: String, required: true } })
 const N = 40
@@ -18,11 +17,14 @@ function fake(s) {
   const a = (h % 628) / 100, b = ((h >> 8) % 628) / 100
   return Array.from({ length: N }, (_, i) => Math.max(.16, Math.min(1, .3 + .7 * Math.abs(Math.sin(i * .5 + a) * .62 + Math.sin(i * 1.35 + b) * .38))))
 }
-/** «1.84|abcd…» (48 букв a–p) → N высот 0…1 */
-function parse(w) {
-  const l = w.split('|')[1] ?? '', out = []
-  for (let i = 0; i < N; i++) { const s = Math.floor(i * l.length / N), e = Math.max(s + 1, Math.floor((i + 1) * l.length / N)); let m = 0; for (let j = s; j < e; j++) m = Math.max(m, (l.charCodeAt(j) - 97) / 15); out.push(Math.max(.16, m || 0)) }
-  return out
+/** Настоящая волна файла: N высот 0…1. Декодируем в OfflineAudioContext — он не трогает звуковое устройство,
+ *  а обычный AudioContext во время проигрывания обрывает звук на полуслове (Chrome, Windows). */
+async function peaks(buf) {
+  const a = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100).decodeAudioData(buf)
+  const ch = a.getChannelData(0), step = Math.floor(ch.length / N) || 1, out = []
+  for (let i = 0; i < N; i++) { let m = 0; for (let j = i * step; j < (i + 1) * step && j < ch.length; j += 16) m = Math.max(m, Math.abs(ch[j])); out.push(m) }
+  const top = Math.max(...out) || 1
+  return out.map((v) => Math.max(.16, v / top))
 }
 
 const bars = ref(cache.get(props.src) ?? fake(props.src))
@@ -31,7 +33,7 @@ watch(() => props.src, async (u) => {
   if (cache.has(u)) return
   try {
     const r = await fetch(u); if (!r.ok) throw new Error(r.status)
-    const v = parse(await waveOf(await r.arrayBuffer()))
+    const v = await peaks(await r.arrayBuffer())
     cache.set(u, v); if (u === props.src) bars.value = v
   } catch { cache.set(u, bars.value) }          // не вышло — остаются похожие столбики
 }, { immediate: true })
@@ -63,7 +65,7 @@ defineExpose({ toggle })
 
 <template>
   <div class="cw" @pointerdown.stop @keydown.stop>
-    <audio ref="audio" :src="src" preload="metadata" @loadedmetadata="dur = $event.target.duration" @play="onPlay" @pause="onStop" @ended="onEnd" />
+    <audio ref="audio" :src="src" preload="auto" @loadedmetadata="dur = $event.target.duration" @play="onPlay" @pause="onStop" @ended="onEnd" />
     <button type="button" class="pp" :aria-label="playing ? 'Пауза' : 'Слушать'" @click="toggle">
       <svg v-if="!playing" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg>
       <svg v-else viewBox="0 0 24 24"><rect x="7" y="5.5" width="3.6" height="13" rx="1" /><rect x="13.4" y="5.5" width="3.6" height="13" rx="1" /></svg>
