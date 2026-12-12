@@ -9,7 +9,7 @@ import { askable } from '../../../utils/practice'
 import LessonPlayer from '../../courses/components/LessonPlayer.vue'
 import { ask } from '../../../composables/useDialog'
 import { showToast } from '../../../composables/useToast'
-import { stateOf, replay, LV_DAYS } from '../utils'
+import { stateOf, replay, isHot, LV_DAYS } from '../utils'
 import { algo } from '../store'
 import WordCurve from '../../../components/WordCurve.vue'
 import ReviewChart from './ReviewChart.vue'
@@ -96,22 +96,22 @@ const orphanOf = (x) => {
 }
 const sec = ref((() => { try { return localStorage.getItem('tma.review.sec') || 'words' } catch { return 'words' } })())
 watch(sec, (v) => { try { localStorage.setItem('tma.review.sec', v) } catch { /* приватный режим */ } })
-const list = computed(() => { const now = Date.now(), cfg = { ...algo }; return Object.values(dict.value).map(x => { const st = stateOf(x, now, cfg); return { ...x, st, lv: st.level, orphan: orphanOf(x) } })
-  .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })) })
+const list = computed(() => { const now = Date.now(), cfg = { ...algo }; return Object.values(dict.value).map(x => { const st = stateOf(x, now, cfg); return { ...x, st, lv: st.level, orphan: orphanOf(x), hot: isScreen(x) && isHot(x, now) } })          // 🔥 (12.12.2026): упражнение ещё не закреплено — на шаге изучения или верных < 3 (utils.ts isHot)
+  .sort((a, b) => (b.hot ? 1 : 0) - (a.hot ? 1 : 0) || a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })) })          // 🔥 сверху
 const count = (lv) => list.value.filter(x => x.lv === lv).length
-const shown = computed(() => list.value.filter(x => filter.value === 'all' || (filter.value === 'fav' ? x.fav : filter.value === 'orphan' ? x.orphan : x.kind === filter.value || x.lv === filter.value)))
+const shown = computed(() => list.value.filter(x => filter.value === 'all' || (filter.value === 'fav' ? x.fav : filter.value === 'hot' ? x.hot : filter.value === 'orphan' ? x.orphan : x.kind === filter.value || x.lv === filter.value)))
 const orphans = computed(() => list.value.filter(x => x.orphan))
 // баночки как в Busuu: высота заливки — доля слов этого уровня; нажал — список только их
 const JARS = [['weak', 'слабых', '#e8413c'], ['medium', 'средних', '#ff9600'], ['strong', 'сильных', '#3aa63a']]
-const favN = computed(() => list.value.filter(x => x.fav).length)
+const favN = computed(() => list.value.filter(x => x.fav).length), hotN = computed(() => list.value.filter(x => x.hot).length)
 // «Повторить эти слова»: тренировка из слов, что сейчас в списке (фильтр), — сначала слабые
 const toAsk = computed(() => shown.value.filter(askable).sort((a, b) => (a.st.isNew ? -1 : a.st.recall) - (b.st.isNew ? -1 : b.st.recall)))
 const prSteps = ref(null)
 function practice() { prSteps.value = toAsk.value.slice(0, 10).map((x, n) => ({ id: 'card-' + n, kind: 'card', key: x.key, word: x.text, tr: x.tr, image: x.image, audio: x.audio })) }
 const mem = (step) => { const x = review.items[step.key]; return x && (x.f ?? replay(x, { ...algo })) }          // память слова — под четырьмя кнопками плеера
 const onPrAnswer = (a) => answerWord(a.step.key, a.grade)
-const FILTERS = computed(() => [['all', 'Все'], ['fav', '★ Избранное'], ['word', 'Слова'], ['phrase', 'Фразы'], ['screen', 'Упражнения'], ['weak', 'Слабые'], ['medium', 'Средние'], ['strong', 'Сильные'], ...(orphans.value.length ? [['orphan', 'Нет в курсах']] : [])]
-  .map(([k, t]) => ({ k, t: `${t} (${k === 'all' ? list.value.length : k === 'fav' ? favN.value : k === 'orphan' ? orphans.value.length : list.value.filter(x => x.kind === k || x.lv === k).length})` })))
+const FILTERS = computed(() => [['all', 'Все'], ['fav', '★ Избранное'], ...(hotN.value ? [['hot', '🔥 Не закреплено']] : []), ['word', 'Слова'], ['phrase', 'Фразы'], ['screen', 'Упражнения'], ['weak', 'Слабые'], ['medium', 'Средние'], ['strong', 'Сильные'], ...(orphans.value.length ? [['orphan', 'Нет в курсах']] : [])]
+  .map(([k, t]) => ({ k, t: `${t} (${k === 'all' ? list.value.length : k === 'fav' ? favN.value : k === 'hot' ? hotN.value : k === 'orphan' ? orphans.value.length : list.value.filter(x => x.kind === k || x.lv === k).length})` })))
 let au = null
 const play = (x) => { if (!x.audio) return; au?.pause(); au = new Audio(props.resolve(x.audio, 'audio')); au.play().catch(() => {}) }
 const when = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -190,7 +190,7 @@ async function reset() {
         <template v-for="x in shown" :key="x.key">
           <div class="tr" :data-rk="x.key" :class="{ on: openKey === x.key }" role="button" tabindex="0" @click="openKey = openKey === x.key ? null : x.key">
             <span class="pic"><img v-if="x.image && resolve(x.image, 'image')" :src="resolve(x.image, 'image')" alt="" /><i v-else :class="{ ex: x.kind === 'screen' }">{{ x.kind === 'phrase' ? 'Фр' : x.kind === 'screen' ? 'Уп' : 'Сл' }}</i></span>
-            <span class="w"><button v-if="x.audio" class="pl" title="Послушать" @click.stop="play(x)"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg></button><span class="wt">{{ x.text }}<small v-if="x.orphan" class="orp" :title="'Этого упражнения нет в курсах (' + x.orphan + ')' + (x.course || x.lesson ? ' · было: ' + [x.course, x.lesson].filter(Boolean).join(' → ') : '')">нет в курсах</small><small v-if="x.tr" class="mt">{{ x.tr }}</small></span></span>
+            <span class="w"><button v-if="x.audio" class="pl" title="Послушать" @click.stop="play(x)"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg></button><b v-if="x.hot" class="hotb" title="Упражнение ещё не закреплено: огонёк погаснет после трёх верных ответов">🔥</b><span class="wt">{{ x.text }}<small v-if="x.orphan" class="orp" :title="'Этого упражнения нет в курсах (' + x.orphan + ')' + (x.course || x.lesson ? ' · было: ' + [x.course, x.lesson].filter(Boolean).join(' → ') : '')">нет в курсах</small><small v-if="x.tr" class="mt">{{ x.tr }}</small></span></span>
             <span class="t">{{ x.tr }}</span>
             <span class="str" :class="x.lv"><i v-for="n in 3" :key="n" :class="{ f: !x.st.isNew && n <= LV[x.lv].n }" />{{ x.st.isNew ? 'Новое' : LV[x.lv].t }}</span>
             <button v-if="!readonly" class="star" :class="{ on: x.fav }" :aria-pressed="!!x.fav" :title="x.fav ? 'Убрать из избранного' : 'В избранное'" @click.stop="toggleFav(x.key)">★</button><span v-else class="star ro" :class="{ on: x.fav }" :title="x.fav ? 'В избранном у ученика' : ''">{{ x.fav ? '★' : '' }}</span>
@@ -200,7 +200,7 @@ async function reset() {
             <p v-if="x.st.isNew"><b>Новое</b> — только встречалось; первый ответ в уроке запустит отсчёт · {{ x.kind === 'phrase' ? 'фраза' : x.kind === 'screen' ? 'упражнение' : 'слово' }}</p>
             <WordCurve v-if="!x.st.isNew" :item="x" :cfg="cfgNow" />
             <!-- заголовок истории: счёт ответов (остальное — в показателях над графиком) -->
-            <p v-if="!x.st.isNew" class="sm">верно {{ x.ok }} · ошибок {{ x.bad }}</p>
+            <p v-if="!x.st.isNew" class="sm">верно {{ x.ok }} · ошибок {{ x.bad }}<template v-if="x.hot"> · 🔥 не закреплено: верных {{ Math.min(x.ok, 3) }} из 3</template></p>
             <button v-if="canDel" class="del" @click="delWord(x)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>Удалить из словаря</button>
             <ul><li v-for="(h, k) in x.hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ when(h.t) }}</small></li></ul>
           </div>
@@ -282,4 +282,5 @@ h2 { margin: 0; font-size: 24px; font-weight: 900 }
 .prc { position: fixed; inset: 0; z-index: 3000; display: grid; background: var(--card); overflow: auto }
 @media (max-width: 600px) { .jars { gap: 4px; padding: 10px } .jar { gap: 8px; padding: 6px 4px } .jb { width: 30px; height: 42px; border-radius: 6px } .jt { font-size: 12px; line-height: 1.2 } .jt b { font-size: 20px } }      /* телефон: баночка слева, цифра и подпись справа — три в ряд */
 @media (max-width: 340px) { .jar { flex-direction: column; align-items: flex-start; gap: 4px } }
+.hotb { flex: none; font-size: 14px; font-weight: 400 }          /* 🔥 у упражнения, которое ещё не закреплено */
 </style>

@@ -109,6 +109,16 @@ export function stateOf(x: Pick<RItem, 'f' | 'hist'> & { kind?: RKind }, now = D
   return { level: levelOf(m.s), recall: Math.round(recallAt(m.s, (now - m.last) / DAY) * 100), stab: m.s, due: m.due ?? m.last + ivl * DAY, ivl, isNew: false, failed, learn: m.due != null && (m.st === State.Learning || m.st === State.Relearning) }
 }
 
+/** 🔥 «Горячая» карточка (12.12.2026): экран, которого ученик ещё не закрепил — на шаге изучения / переучивания, либо ответов «верно» меньше HOT_OK и срок уже подошёл.
+ *  Ничего не хранится: считается из памяти экрана (f) и счётчика ok. Огонёк гаснет сам — после HOT_OK верных ответов и выхода из шагов. Нет ответов (isNew) — не горячая. */
+export const HOT_OK = 3
+export function isHot(x: Pick<RItem, 'f' | 'hist' | 'ok'> & { kind?: RKind } | null | undefined, now = Date.now()): boolean {
+  if (!x) return false
+  const s = stateOf(x, now)
+  if (s.isNew) return false
+  return !!s.learn || (x.ok < HOT_OK && (s.due ?? 0) <= now)
+}
+
 /** Записать ответы экрана в словарь (меняет items на месте). ctx — название упражнения, урока, курса */
 export function applyHits(items: Record<string, RItem>, hits: RHit[], ctx: { ex: string; lesson?: string; course?: string }, now = Date.now(), cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT) {
   for (const h of hits) {

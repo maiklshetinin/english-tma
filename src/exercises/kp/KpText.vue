@@ -10,7 +10,7 @@ import { kpPlain } from '../../utils/ai'
 import { reqOf } from '../../utils/overlay'
 import { directCover } from './cover'
 import { kpEn, kpNet, netOf, openLive, txShow as txOpen } from './session'
-const props = defineProps({ step: { type: Object, required: true }, done: Boolean, edit: Boolean, idle: Boolean })
+const props = defineProps({ step: { type: Object, required: true }, done: Boolean, edit: Boolean, idle: Boolean, warm: Boolean })          // warm — разминка: эталон открыт целиком, без размытия (Kp.vue, первый раз)
 
 // что слышит Live и что расслышал Transcribe — две расшифровки, по ним открывается текст
 const lhTxt = computed(() => (kpEn.live ? String(kpNet[props.step.id]?.lh?.text || '') : ''))
@@ -68,8 +68,8 @@ onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
 <template>
   <div class="kptx" :class="{ idle }" @pointerdown.stop>
     <!-- эталон под размытием: открыто — сказано, новое — только что открылось, размыто — не сказано; после «Готово» несказанное — красным -->
-    <section v-if="txOpen || idle || edit" class="kbtx">
-      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd', cov.hit[j] && cov.src?.[j] ? 'sc' + cov.src[j] : '']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-if="cov.hit[j] && cov.tail?.[j]">{{ wSplit(x.w, cov.tail[j])[0] }}<i class="bt" :class="{ pk: done || peek.has('e' + j) }" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ wSplit(x.w, cov.tail[j])[1] }}</i>{{ wSplit(x.w, cov.tail[j])[2] }}</template><template v-else>{{ x.w }}</template></span>{{ ' ' }}</template></p>
+    <section v-if="txOpen || idle || edit || warm" class="kbtx" :class="{ warm }">
+      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><span :class="[warm ? 'wu' : cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd', cov.hit[j] && cov.src?.[j] ? 'sc' + cov.src[j] : '']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-if="cov.hit[j] && cov.tail?.[j]">{{ wSplit(x.w, cov.tail[j])[0] }}<i class="bt" :class="{ pk: done || peek.has('e' + j) }" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ wSplit(x.w, cov.tail[j])[1] }}</i>{{ wSplit(x.w, cov.tail[j])[2] }}</template><template v-else>{{ x.w }}</template></span>{{ ' ' }}</template></p>
     </section>
     <!-- что слышит Live и что расслышал Transcribe — две расшифровки, по ним открывается текст выше; у каждой свой переключатель -->
     <section v-if="!edit && !idle" class="kbhr" aria-live="polite">
@@ -106,6 +106,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
 /* цвета «кто угадал»: Live — розовый, Transcribe — жёлтый, оба — переход */
 .kbtxq .sc1 { background: #f9c9de; border-radius: 3px } .kbtxq .sc2 { background: #fde68a; border-radius: 3px } .kbtxq .sc3 { background: linear-gradient(90deg, #f9c9de 50%, #fde68a 50%); border-radius: 3px } .kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #7b4224; background: #fff3dc; border-radius: 3px } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
 .kbtxq .ms { color: #b3261e; opacity: .8; text-decoration: underline dashed rgba(179, 38, 30, .45); text-underline-offset: 4px }
+.kbtx.warm { border-color: #f5c46b; box-shadow: 0 0 0 3px rgba(245, 196, 107, .35) } .kbtxq .wu { color: #351a05 }          /* разминка: слова открыты, без размытия */
 .kbtxq .pk { background: #fff3dc; border-radius: 4px; box-shadow: 0 0 0 1px #e9c99c; color: #7b4224 } .kbtxq .hd { cursor: pointer }
 @media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 16px } }
 /* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */

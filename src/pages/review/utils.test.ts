@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, rate, previewOf, type RItem } from './utils'
+import { hitsOf, applyHits, isHot, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, rate, previewOf, type RItem } from './utils'
 import type { Step } from '../../utils/lesson'
 
 const DAY = 86_400_000
@@ -102,6 +102,22 @@ describe('review: шаги изучения у экранов (как в кар�
     applyHits(a, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: false, g: 1 }], ctx, t)
     const st = stateOf(a['screen:c:l:s'], t + MIN)
     expect(st.learn).toBe(true); expect(st.due).toBe(t + MIN)          // Снова на новом — 1 мин
+  })
+  it('isHot: новый — нет; на шаге — да; «Легко» сразу в дни — нет до срока; 3 верных и выход из шагов — гаснет', () => {
+    expect(isHot(undefined, t)).toBe(false)
+    const a: Record<string, RItem> = {}
+    applyHits(a, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: null }], ctx, t)
+    expect(isHot(a['screen:c:l:s'], t)).toBe(false)                       // ещё не отвечали
+    applyHits(a, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: false, g: 1 }], ctx, t)
+    expect(isHot(a['screen:c:l:s'], t + MIN)).toBe(true)                  // «Снова» — на шаге
+    const b: Record<string, RItem> = {}
+    applyHits(b, [{ key: 'screen:c:l:e', kind: 'screen', text: 'x', ok: true, g: 4 }], ctx, t)
+    expect(isHot(b['screen:c:l:e'], t)).toBe(false)                       // «Легко» — сразу в дни, срок не подошёл
+    expect(isHot(b['screen:c:l:e'], t + 400 * DAY)).toBe(true)            // подошёл срок, верных меньше 3 — снова горячая
+    const c: Record<string, RItem> = {}
+    let at = t
+    for (const g of [3, 3, 3] as const) { applyHits(c, [{ key: 'screen:c:l:c', kind: 'screen', text: 'x', ok: true, g }], ctx, at); at = c['screen:c:l:c'].f!.due! }
+    expect(c['screen:c:l:c'].ok).toBe(3); expect(isHot(c['screen:c:l:c'], at - 1)).toBe(false)      // выпущена, 3 верных — огонька нет
   })
   it('после выпуска из шагов экран ведётся в днях; due совпадает с подписью кнопки', () => {
     let m = rate(undefined, 4, t, undefined, true)                      // Легко — сразу в дни

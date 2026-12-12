@@ -392,6 +392,7 @@ providePlay(reactive({
   edit: computed(() => props.edit), idle: computed(() => props.idle), mini: computed(() => props.mini),          // mini — миниатюра в меню (шаблон может показать себя «в работе», 24.11.2026)
   single: computed(() => props.single), embedded: computed(() => props.embedded), track: computed(() => props.track),
   favKey, favOn, favToggle,
+  fresh: (s) => !!props.track && !!props.mem && !props.mem(s),          // экран ещё ни разу не отвечали (в Review нет памяти) — «Ответ по смыслу» (kp) на первый раз открывает эталон: разминка (12.12.2026)
 }))
 </script>
 

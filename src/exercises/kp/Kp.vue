@@ -24,6 +24,11 @@ const pass = computed(() => kpCfg(props.step).pass)
 // экран не выбран на холсте редактора (p.idle) — Live не включается, микрофон выключен
 const idle = computed(() => !!p?.idle)
 const net = computed(() => kpNet[props.step.id] ?? null)          // читаем, не создавая запись
+// ---------- Разминка (12.12.2026): на новом экране (ещё не отвечали) эталон открыт целиком — прочитай вслух, потом «Готов отвечать»; микрофон до этого выключен ----------
+// Первый раз — только у ученика в уроке (p.fresh есть в плеере с track); повтор после ошибки и «Повторение» — уже с памятью экрана, сразу с размытием.
+const warm = ref(false)
+watch(() => props.step.id, () => { warm.value = !p.edit && !idle.value && !p.st.done && !!p.fresh?.(props.step) }, { immediate: true })
+const warmGo = () => { warm.value = false }
 
 // ---------- Микрофон ----------
 // «рация»: нажал — микрофон включён (держать не надо), нажал ещё раз — выключен. Речь уходит в Live-сессию экрана (session.js, startDictate);
@@ -49,6 +54,7 @@ function waveRun(on) {
 const waveH = (v) => 3 + Math.min(1, Math.sqrt(Math.max(0, v)) * 1.5) * 21
 const micOffSnd = () => { if (micOn) { micOn = false; sfxMicOff() } }
 function dictate() {
+  if (warm.value) return
   if (dic.value === 'live' || dic.value === 'connecting') { dicS?.stop(); return }
   if (!firstKey()) { dicErr.value = 'Нужен ключ Gemini в профиле'; return }
   dicErr.value = ''; dic.value = 'connecting'; sfxMicOn(); micOn = true
@@ -66,7 +72,7 @@ function dictate() {
     level: (v) => { dicLvl.value = dicLvl.value * 0.6 + v * 0.4 },
   } })
 }
-const pttTap = () => { if (dic.value === 'live' || dic.value === 'connecting') dicS?.stop(); else if (dic.value === 'idle' && !idle.value) dictate() }
+const pttTap = () => { if (warm.value) return; if (dic.value === 'live' || dic.value === 'connecting') dicS?.stop(); else if (dic.value === 'idle' && !idle.value) dictate() }
 watch(() => p.st.done, (v) => { if (v) dicS?.stop() })
 onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); clearInterval(lvTm); cancelAnimationFrame(waveRaf); clearInterval(waveTm) })
 
@@ -164,7 +170,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
       </div>
     </div>
 
-    <KpText :step="step" :edit="!!p.edit" :done="!!p.st.done" :idle="idle" />
+    <KpText :step="step" :edit="!!p.edit" :done="!!p.st.done" :idle="idle" :warm="warm" />
     <div class="kth">
       <div v-if="p.edit" class="kl pdf"><label>Ваш ответ</label><span>{{ p.edit ? `зачёт от ${pass}%` : '' }}</span></div>
       <div v-if="p.edit" class="ka ro" title="Тут ученик отвечает голосом по-польски">Mikołajki obchodzimy…</div>
@@ -176,6 +182,13 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   </template>
   <template v-else-if="part === 'fb' && p.st.done && r">
     <small>{{ tierT[tier] }}</small><span class="fs">{{ r.feedback }}</span>
+  </template>
+  <!-- разминка: эталон открыт — читаем вслух; «Готов отвечать» закрывает его размытием и включает микрофон -->
+  <template v-else-if="part === 'fb' && !p.st.done && !p.edit && warm">
+    <div class="kpt kpw" @pointerdown.stop>
+      <div class="kpwt"><b>Разминка</b> · прочитайте эталон вслух, запомните опорные слова. Дальше он скроется — отвечайте по памяти.</div>
+      <div class="kpr"><button type="button" class="kpdone kpgo" :disabled="idle" @click="warmGo">Готов отвечать</button></div>
+    </div>
   </template>
   <!-- строка ввода в подвале: «рация» (нажал — говоришь, нажал ещё раз — выключил) и «Готово»; под ней — тихо: состояние Live и расшифровки -->
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
@@ -295,6 +308,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   .knt { white-space: normal; flex-wrap: wrap; row-gap: 2px }
   .krb.kx { width: 40px; height: 40px; padding: 0; justify-content: center } .krb.kx .kxl { display: none }
 }
+.kpw { display: grid; gap: 8px } .kpwt { font-size: 14px; line-height: 1.4; color: #5a3a14 } .kpwt b { color: #b07a33 } .kpgo { width: 100%; background: #f5a623 } .kpgo:hover:not(:disabled) { background: #e09615 }          /* разминка */
 .kpdone { flex: none; min-height: 46px; padding: 0 18px; border: 0; border-radius: 14px; background: #58cc02; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer } .kpdone:hover:not(:disabled) { background: #4fb802 } .kpdone:disabled { background: #e8e8e8; color: #b0b0b0; cursor: default }
 .kcwv { flex: none; width: 157px; height: 34px; margin-right: 6px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px); mask-image: linear-gradient(90deg, transparent, #000 28px) }          /* слева лента тает */
 .kcwvs { display: flex; align-items: center; gap: 4px; height: 100%; will-change: transform } .kcwv i { flex: none; width: 3px; min-height: 3px; border-radius: 2px; background: #6f6f6f }

@@ -7,7 +7,7 @@
 //    строка «go ahead · верно → повтор завтра», карточка падает в свою стопку и подсвечивается.
 //  • Фильтр: все / слова / фразы / один урок. Слова без ответов («новые») — в стопки не попадают, их число — снизу.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { stateOf } from '../utils'
+import { stateOf, isHot } from '../utils'
 import PileChart from '../../../components/PileChart.vue'
 import WordCurve from '../../../components/WordCurve.vue'
 
@@ -36,11 +36,12 @@ const whenOf = (t) => { if (t <= now.value) return 'пора'; const r = rel(t);
 const states = computed(() => Object.values(props.items).filter(pass).map(x => ({ x, st: stateOf(x, now.value, props.cfg) })))
 const fresh = computed(() => states.value.filter(r => r.st.isNew).length)
 const rows = computed(() => states.value.filter(r => !r.st.isNew).map(({ x, st }) => ({
-  id: x.key, front: x.text, back: x.kind === 'screen' && x.course ? [x.course, x.tr || x.lesson].filter(Boolean).join(' · ') : x.tr, hint: [x.course, x.lesson].filter(Boolean).join(' › '), image: x.image, unit: x.kind, k: st.failed ? 'weak' : st.level, at: st.due,          // 30.11.2026: у упражнений в подсказке — «курс · урок», чтобы было видно, из какого они курса
+  id: x.key, front: (x.kind === 'screen' && isHot(x, now.value) ? '🔥 ' : '') + x.text, back: x.kind === 'screen' && x.course ? [x.course, x.tr || x.lesson].filter(Boolean).join(' · ') : x.tr, hint: [x.course, x.lesson].filter(Boolean).join(' › '), image: x.image, unit: x.kind, k: st.failed ? 'weak' : st.level, at: st.due,          // 30.11.2026: у упражнений в подсказке — «курс · урок», чтобы было видно, из какого они курса
   when: st.failed ? 'ошибка' : `${st.recall}% · ${whenOf(st.due)}`,
 })))
 const count = computed(() => { const o = { weak: 0, medium: 0, strong: 0 }; for (const r of rows.value) o[r.k]++; return o })
 
+// 🔥 (12.12.2026): у упражнения, которое ещё не закреплено, перед названием — огонёк (и на карточке в стопке, и в плашке «Сегодня — и всё, что уже пора»)
 // ── в реальном времени: какое слово только что получило ответ ──
 const flash = ref(null), hotId = ref(null); let flashT = null
 const sig = () => Object.fromEntries(Object.values(props.items).map(x => [x.key, x.hist[0]?.t ?? 0]))

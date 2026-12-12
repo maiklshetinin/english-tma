@@ -17,7 +17,7 @@ import { topicById, detectTopic, wordsOnly, screenKey } from '../../../utils/ski
 import WordNow from './WordNow.vue'
 import MemoryChart from '../../../components/MemoryChart.vue'
 import { recordStep, addWord, answerWord, syncReview, review, algo } from '../../review/store'
-import { hitsOf, keyOf, memOf, stateOf, levelOf, exName, replay, gradeName } from '../../review/utils'
+import { hitsOf, keyOf, memOf, stateOf, levelOf, exName, replay, gradeName, isHot } from '../../review/utils'
 import { askable } from '../../../utils/practice'
 import { useAuthStore } from '../../../stores/auth'
 import { ask } from '../../../composables/useDialog'
@@ -212,8 +212,8 @@ function skillsReview(x) {
   const now = Date.now(), cfg = { retention: algo.retention, maxDays: algo.maxDays }, miss = new Set(missOf(x.id))
   const scr = okSteps(x).filter(st => isGraded(st.kind)).map((st) => {
     const m = cid.value ? review.items[screenKey(cid.value, x.id, st.id)] : null, s = m ? stateOf(m, now, cfg) : null
-    return { st, due: miss.has(st.id) || !!(s && !s.isNew && ((s.failed && !s.learn) || s.due <= now)), r: s && !s.isNew ? (s.failed ? -1 : s.recall) : -1 }
-  }).filter(o => o.due).sort((a, b) => a.r - b.r).map(o => o.st)
+    return { st, due: miss.has(st.id) || !!(s && !s.isNew && ((s.failed && !s.learn) || s.due <= now)), r: s && !s.isNew ? (s.failed ? -1 : s.recall) : -1, hot: isHot(m, now) }
+  }).filter(o => o.due).sort((a, b) => (b.hot ? 1 : 0) - (a.hot ? 1 : 0) || a.r - b.r).map(o => o.st)
   const keys = new Set(okSteps(x).flatMap(st => hitsOf(st).map(h => keyOf(h.text))))
   const rOf = (w) => { const s = stateOf(w, now, cfg); return s.isNew ? -1 : s.failed ? -1 : s.recall }
   const ws = [...keys].map(k => review.items[k]).filter(w => w && (w.kind === 'word' || w.kind === 'phrase')).sort((a, b) => rOf(a) - rOf(b))
@@ -272,10 +272,13 @@ function ltDay(u) {
 const ltTotal = computed(() => (props.of ? 0 : allLT(lt.value)))          // всего за сегодня по курсу: уроки + все повторения (в т.ч. «Повторить сейчас» по всему курсу)
 const ltTotalTip = 'Время выполнения упражнений за сегодня по всем главам курса. Считается в этом браузере и обнуляется каждый день'
 const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // до 8 кружков — один ряд, больше — два ряда поровну: кружки остаются крупными, как на макете
+// 🔥 (12.12.2026): экран «горячий», пока он на шаге изучения или верных ответов меньше трёх (review/utils.ts isHot). Ничего не хранится — считается из памяти экрана.
+const hotStep = (x, s) => !!cid.value && isHot(review.items[screenKey(cid.value, x.id, s.id)], tick.value)
+const hotOf = (x) => (props.of || x.type === 'repeat' || x.type === 'checkpoint' ? 0 : stepsOf(x).filter((s) => isGraded(s.kind) && hotStep(x, s)).length)
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
   const cols = ltCols(stepsOf(x).length), rsAt = resumeOf(x, u)?.at ?? -1
-  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { k, f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done && k !== rsAt, rs: k === rsAt, x: e?.n ?? 0, t: e?.done ? durExact(e.sec) : '' } })          // x — сколько раз прошли экран (08.12.2026): «×2» на кружке, как в плеере
+  return stepsOf(x).map((s, k) => { const e = v.steps[s.id], n = Number(s?.n); return { k, f: k % cols === 0, id: s.id, q: u?.qn !== 'off' && Number.isFinite(n) && n > 0 ? n : k + 1, done: !!e?.done && k !== rsAt, rs: k === rsAt, x: e?.n ?? 0, t: e?.done ? durExact(e.sec) : '', hot: hotStep(x, s) } })          // hot — 🔥 экран ещё не закреплён; x — сколько раз прошли экран (08.12.2026): «×2» на кружке, как в плеере
 }
 // Тап по кружку в карточке урока → сразу на этот вопрос (в т.ч. в непройденном уроке). Закрытые «по порядку» уроки и просмотр у преподавателя — не открываем.
 const canGo = (x) => !props.of && ready(x) && state(x) !== 'todo'
@@ -354,7 +357,7 @@ function repeatOf(u) {
   for (const p of pool) {                                   // упражнения, которым пора
     const st = mem(review.items[cid.value ? screenKey(cid.value, p.t.id, p.st.id) : '']); if (!st) continue
     started = true
-    if (isDue(st)) { list.push({ st: p.st, t: p.t, kind: 'screen', w: stepWord(p.st), pct: st.failed ? null : st.recall }); used.add(p.st.id) } else next = Math.min(next, st.due)
+    if (isDue(st)) { list.push({ st: p.st, t: p.t, kind: 'screen', w: stepWord(p.st), pct: st.failed ? null : st.recall, hot: isHot(review.items[screenKey(cid.value, p.t.id, p.st.id)], now) }); used.add(p.st.id) } else next = Math.min(next, st.due)
   }
   for (const p of pool) for (const h of hitsOf(p.st, { ok: true })) {          // слова, которым пора, — экраном их урока
     const k = keyOf(h.text); if (words.has(k)) continue
@@ -373,8 +376,9 @@ function repeatOf(u) {
     words.add(x.key)
     list.push({ st: { id: wordStepId(x.key), kind: 'card', key: x.key, word: x.text, tr: x.tr }, t: u.tasks.find(t => t.id === x.lessonId), kind: 'word', w: x.text, pct: st.isNew || st.failed ? null : st.recall, isNew: st.isNew })
   }
+  list.sort((a, b) => (b.hot ? 1 : 0) - (a.hot ? 1 : 0))          // 🔥 сначала: свежие экраны добиваем раньше остальных (сортировка устойчивая — порядок внутри групп сохраняется)
   const packed = packByKind(list)
-  return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list: packed, steps: sessionOf(packed).map(o => o.st), words: words.size, screens: packed.filter(o => o.kind === 'screen').length, next: next === Infinity ? null : next, started }
+  return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list: packed, steps: sessionOf(packed).map(o => o.st), words: words.size, screens: packed.filter(o => o.kind === 'screen').length, hot: packed.filter(o => o.hot).length, next: next === Infinity ? null : next, started }
 }
 const repeats = computed(() => Object.fromEntries(units.value.map(u => [u.id, repeatOf(u)])))
 // 30.11.2026: «сегодня в 18:30» / «завтра в 09:15» — когда подойдёт следующее повторение (дальше — «через N дн»)
@@ -386,7 +390,7 @@ const relDay = (t) => { if (!t) return ''; const d = Math.round((new Date(t).set
 const repeatAll = computed(() => {
   const rs = units.value.map(u => repeats.value[u.id]).filter(Boolean), seen = new Set()
   const list = packByKind(rs.flatMap(r => r.list).filter(o => (seen.has(o.st.id) ? false : (seen.add(o.st.id), true)))
-    .sort((a, b) => (a.pct ?? -1) - (b.pct ?? -1)))
+    .sort((a, b) => (b.hot ? 1 : 0) - (a.hot ? 1 : 0) || (a.pct ?? -1) - (b.pct ?? -1)))          // 🔥 сначала, дальше — самые забытые
   const nexts = rs.map(r => r.next).filter(Boolean)
   return { id: 'rv-all', type: 'repeat', title: 'Повторение', virtual: true, list, steps: sessionOf(list).map(o => o.st), started: rs.some(r => r.started),
     words: rs.reduce((a, r) => a + (r.words || 0), 0), screens: list.filter(o => o.kind === 'screen').length, next: nexts.length ? Math.min(...nexts) : null }
@@ -407,7 +411,7 @@ const ckMap = computed(() => units.value.filter(u => u.tasks.some(t => t.type ==
   lessons: u.tasks.filter(t => t.type !== 'checkpoint' && INTERACTIVE.includes(t.type)).map(t => ({ id: t.id, title: t.title || (T[t.type] ?? T.lesson).t, state: state(t), miss: missOf(t.id).length, live: open.value?.id === t.id })),
   cks: u.tasks.filter(t => t.type === 'checkpoint').map(c => { const p = ckParts(c); return { id: c.id, title: c.title || 'Чекпоинт', state: state(c), fromErrors: p.fromErrors, own: p.own.length,
     items: p.autoFrom.map(a => ({ id: a.s.id, ex: exName(a.s), w: stepWord(a.s), from: titleOf(a.from) })) } }),
-  rv: (() => { const r = repeats.value[u.id]; return r?.started ? { n: r.steps.length, words: r.words, screens: r.screens, next: r.next ? relWhen(r.next) : '', items: r.list.map(o => ({ isNew: o.isNew, id: o.st.id, kind: o.kind, ex: exName(o.st), w: o.w, from: o.t.title, pct: o.pct })) } : null })(),
+  rv: (() => { const r = repeats.value[u.id]; return r?.started ? { n: r.steps.length, words: r.words, screens: r.screens, hot: r.hot, next: r.next ? relWhen(r.next) : '', items: r.list.map(o => ({ hot: !!o.hot, isNew: o.isNew, id: o.st.id, kind: o.kind, ex: exName(o.st), w: o.w, from: o.t.title, pct: o.pct })) } : null })(),
 })))
 // вкладка панели запоминается на устройстве: после обновления страницы открыта та же, а не первая
 const DOCK_TABS = ['mem', 'curve', 'words', 'ck']
@@ -558,7 +562,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
       </div>
       <div v-if="peek === 'rv-all'" class="pv rpv" style="--c: #9747ff; --d: #6b3fd1" @click.stop>
         <div class="pth"><small>Повторение · весь курс</small><small v-if="repeatAll.steps.length">≈ {{ lessonMin(repeatAll.steps) }} мин</small></div>
-        <ul v-if="repeatAll.list.length" class="rpl"><li v-for="(o, k) in repeatAll.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(repeatAll, k)" @keydown.enter="goRepeatAt(repeatAll, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
+        <ul v-if="repeatAll.list.length" class="rpl"><li v-for="(o, k) in repeatAll.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(repeatAll, k)" @keydown.enter="goRepeatAt(repeatAll, k)"><i v-if="o.hot" class="hot" title="Ещё не закреплено — огонёк погаснет после трёх верных ответов">🔥</i><i v-else :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
         <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }} одного типа.</p>
         <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(repeatAll)">Повторить</button>
         <p v-else-if="!repeatAll.steps.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
@@ -577,8 +581,8 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-else viewBox="0 0 24 24" class="ic" v-html="(T[x.type] ?? T.lesson).ic" />
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
-          <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ltOf(x) ? '' : qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span></div>
-          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f, go: canGo(x) }" :role="canGo(x) ? 'button' : null" :tabindex="canGo(x) ? 0 : null" :title="`Упражнение ${c.q}${c.x > 1 ? ` · проходили ×${c.x}` : ''}${canGo(x) ? ' · нажмите, чтобы открыть' : ''}`" @click.stop="goQ(x, c.k)" @keydown.enter.stop="goQ(x, c.k)"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ltOf(x) ? '' : qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span><span v-if="hotOf(x)" class="hotn" :title="`Ещё не закреплено: ${hotOf(x)}. Огонёк гаснет после трёх верных ответов`">🔥 {{ hotOf(x) }}</span></div>
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f, hot: c.hot, go: canGo(x) }" :role="canGo(x) ? 'button' : null" :tabindex="canGo(x) ? 0 : null" :title="`Упражнение ${c.q}${c.x > 1 ? ` · проходили ×${c.x}` : ''}${canGo(x) ? ' · нажмите, чтобы открыть' : ''}`" @click.stop="goQ(x, c.k)" @keydown.enter.stop="goQ(x, c.k)"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em><s v-if="c.hot" class="hotc" title="Ещё не закреплено">🔥</s></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
           <div v-if="resumeOf(x, u)" class="rsr"><span v-if="resumeOf(x, u)" class="rsm" :title="`Остановились: упражнение ${resumeOf(x, u).at + 1} из ${resumeOf(x, u).n}`"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>          <!-- «Остановились: упражнение N из M» — отдельной строкой под уроком, как раньше -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
@@ -681,9 +685,9 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
                 </section>
                 <div v-if="rvInfo(u.id)" class="vrow rvr">
                   <span class="rpi" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v5h-5" /><path d="M9 12.5l2 2 4-4.5" /></svg></span>
-                  <div class="cap">Повторение<small>{{ rvInfo(u.id).n ? `пора: ${rvInfo(u.id).words} сл. · ${rvInfo(u.id).screens} упр.` : 'пока нечего' + (rvInfo(u.id).next ? ' · следующее ' + rvInfo(u.id).next : '') }}</small></div>
+                  <div class="cap">Повторение<small>{{ rvInfo(u.id).n ? `пора: ${rvInfo(u.id).words} сл. · ${rvInfo(u.id).screens} упр.` + (rvInfo(u.id).hot ? ` · 🔥 ${rvInfo(u.id).hot}` : '') : 'пока нечего' + (rvInfo(u.id).next ? ' · следующее ' + rvInfo(u.id).next : '') }}</small></div>
                   <div class="sd"><div v-if="rvInfo(u.id).items.length" class="sbx rv"><h4>По FSRS · пора повторить</h4>
-                    <div class="chs"><span v-for="i in rvInfo(u.id).items" :key="i.id" class="chp" :class="i.kind === 'screen' ? 'sc' : 'wd'" :title="i.ex + ' · ' + i.from">{{ i.w || i.ex }}<i>{{ i.pct == null ? (i.isNew ? 'новое' : 'ошибка') : i.pct + '%' }}</i></span></div></div></div>
+                    <div class="chs"><span v-for="i in rvInfo(u.id).items" :key="i.id" class="chp" :class="i.kind === 'screen' ? 'sc' : 'wd'" :title="i.ex + ' · ' + i.from">{{ i.hot ? '🔥 ' : '' }}{{ i.w || i.ex }}<i>{{ i.pct == null ? (i.isNew ? 'новое' : 'ошибка') : i.pct + '%' }}</i></span></div></div></div>
                 </div>
               </template>
             </div>
@@ -846,6 +850,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .rpl li.pick { cursor: pointer; transition: background .12s } .rpl li.pick:hover, .rpl li.pick:focus-visible { background: rgba(255, 255, 255, .32); outline: none } .rpl li.pick:active { background: rgba(255, 255, 255, .42) }
 .rpl li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 7px 0; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 13px } .rpl i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8fdcff }
 .rpl .ar { width: 14px; height: 14px; vertical-align: -3px; margin: 0; justify-self: center; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; opacity: .8 } .rpl .kb { display: inline-block; justify-self: start; font: inherit; font-size: 11.5px; font-weight: 800; line-height: 1.55; padding: 0 7px; border-radius: 99px; background: rgba(255, 255, 255, .2) }          /* боковые поля строки — две узкие крайние колонки (2px + gap 8px = 10px): у subgrid свой padding «съедает» фиксированную колонку, и кружок наезжал на слово */
+.rpl i.hot { width: auto; height: auto; justify-self: start; margin-left: -3px; border-radius: 0; background: none; font-size: 12px; font-style: normal; line-height: 1 }          /* 🔥 вместо кружка у ещё не закреплённого упражнения */
 .rpl li > i { grid-column: 2 } .rpl li > b { grid-column: 3 } .rpl .pc { grid-column: 4 } .rpl .a1 { grid-column: 5 } .rpl .pn { grid-column: 6 } .rpl .a2 { grid-column: 7 } .rpl .kb { grid-column: 8 } .rpl li > em { grid-column: 9 }          /* та же схема, что в журнале: вопрос | глава (режется «…») | урок | тег по левому краю | результат; колонки общие у всех строк списка (subgrid), группа прижата вправо */
 /* 11.12.2026: подпись — Chapter › урок › kind; kind на подложке в цвет кружка и всегда виден (обрезается только путь). Колонки общие у всех строк (subgrid): слово — по самому длинному, но не шире 40%, дальше подпись и процент — ничего не плывёт */
 @supports not (grid-template-columns: subgrid) { .rpl { grid-template-columns: minmax(0, 1fr) } .rpl li { display: flex; align-items: center; gap: 8px; padding: 7px 10px } .rpl li > b { flex: 1 } .rpl li > em { margin-left: auto } }
@@ -938,6 +943,9 @@ html.sim-mobile nav.nav { display: none }
 .cap > .ct, .cap > small, .cap > .csub { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ltt, .rsm { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ltt i { margin-left: 8px }
+.hotn { display: block; width: fit-content; margin-top: 2px; padding: 2px 10px; border-radius: 999px; background: #fff0d9; color: #b25a00; font-size: 12px; font-weight: 800 }          /* 🔥 N — сколько экранов урока ещё не закреплено */
+.lc .hotc { position: absolute; top: -9px; left: -8px; z-index: 2; font-size: 12px; line-height: 1; text-decoration: none }          /* 🔥 на кружке вопроса */
+html[data-theme='dark'] .hotn { background: #3a2a10; color: #ffb866 }
 .rsm svg { display: inline-block; margin-right: 6px; vertical-align: -2px }
 .ckp .lt, .ckp .ltt, .ckp .ltd { display: none }
 html[data-theme='dark'] .ltt { background: #17251e; color: #5fd49a } html[data-theme='dark'] .ltt i { color: var(--hint) } html[data-theme='dark'] .ltd { color: #5fd49a }
