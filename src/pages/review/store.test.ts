@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiRequest = vi.fn()
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('../../composables/useToast', () => ({ showToast: toast }))
 vi.mock('../../firebase', () => ({ isDemo: false, API: 'https://api', fb: 'key', apiRequest: (...a: unknown[]) => apiRequest(...a) }))
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body } as Response)
 const choice = { id: 's1', kind: 'choice', opts: [{ w: 'no problem', t: 'без проблем' }, { w: 'go ahead' }], ans: 0 } as any
@@ -78,5 +80,67 @@ describe('pages/review/store', () => {
     await syncReview(1, { force: true }); expect(gets()).toBe(2)
     await vi.advanceTimersByTimeAsync(61_000)
     await syncReview(1); expect(gets()).toBe(3)
+  })
+})
+
+describe('pages/review/store — правка слова и звук', () => {
+  beforeEach(() => { vi.resetModules(); localStorage.clear(); apiRequest.mockReset(); vi.useFakeTimers() })
+  const mine = 'https://api/media/f/t/tg_1/d/words/a1.wav', fromCourse = 't/tg_1/c/k1/v.mp3'
+  const seed = async (audio: string) => {
+    apiRequest.mockImplementation(() => ok({ items: {} }))
+    const st = await import('./store')
+    st.review.items.cat = { key: 'cat', kind: 'word', text: 'kot', tr: 'кошка', audio, s: 0, due: 0, seen: 0, ok: 0, bad: 0, hist: [] } as any
+    return st
+  }
+  const deletes = () => apiRequest.mock.calls.filter((c) => c[0] === '/media/delete').map((c) => JSON.parse(c[1].body).key)
+
+  it('editWord: текст и перевод меняются, ключ остаётся, запись уходит на сервер', async () => {
+    const { editWord, review } = await seed('')
+    expect(editWord('cat', { text: ' kota ', tr: 'кошку' })).toBe(true)
+    expect(review.items.cat).toMatchObject({ key: 'cat', text: 'kota', tr: 'кошку' })
+    await vi.advanceTimersByTimeAsync(1000)
+    const post = apiRequest.mock.calls.find((c) => c[0] === '/review' && c[1]?.method === 'POST')
+    expect(JSON.parse(post![1].body).items.cat.text).toBe('kota')
+  })
+  it('замена звука удаляет старый файл (наш), звук из курса не трогает', async () => {
+    const a = await seed(mine)
+    a.editWord('cat', { audio: 'https://api/media/f/t/tg_1/d/words/b2.wav' })
+    expect(deletes()).toEqual(['t/tg_1/d/words/a1.wav'])
+    apiRequest.mockClear()
+    const b = await seed(fromCourse)
+    b.editWord('cat', { audio: '' })
+    expect(deletes()).toEqual([])
+  })
+  it('удаление слова из словаря — после ответа сервера удаляется и его звук', async () => {
+    const { removeReview } = await seed(mine)
+    apiRequest.mockImplementation(() => ok({ count: 0 }))
+    expect(await removeReview(['cat'])).toBe(true)
+    expect(deletes()).toEqual(['t/tg_1/d/words/a1.wav'])
+  })
+  it('сервер отказал — звук остаётся', async () => {
+    const { removeReview } = await seed(mine)
+    apiRequest.mockImplementation(() => Promise.resolve({ ok: false, status: 500 } as Response))
+    expect(await removeReview(['cat'])).toBe(false)
+    expect(deletes()).toEqual([])
+  })
+  it('после удаления файла — тост «Звук удалён»; не удалился — тост с ошибкой', async () => {
+    toast.mockClear()
+    const a = await seed(mine)
+    a.editWord('cat', { audio: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(toast).toHaveBeenCalledWith('Звук удалён')
+    toast.mockClear(); apiRequest.mockClear()
+    const b = await seed(mine)
+    apiRequest.mockImplementation((u: string) => (u === '/media/delete' ? Promise.resolve({ ok: false, status: 500 } as Response) : ok({ items: {} })))
+    b.editWord('cat', { audio: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('не удалился'), null, 'bad')
+    expect(toast).not.toHaveBeenCalledWith('Звук удалён')
+  })
+  it('«Очистить» удаляет звук всех слов', async () => {
+    const { resetReview } = await seed(mine)
+    apiRequest.mockImplementation(() => ok({ ok: true }))
+    expect(await resetReview()).toBe(true)
+    expect(deletes()).toEqual(['t/tg_1/d/words/a1.wav'])
   })
 })

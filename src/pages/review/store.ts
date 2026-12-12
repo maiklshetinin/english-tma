@@ -10,6 +10,8 @@ export { algo }
 import type { Step } from '../../utils/lesson'
 import { apiRequest, isDemo, API, fb } from '../../firebase'
 import { FRESH_MS } from '../../stores/lazy'
+import { ourKey } from '../../composables/useCardMedia'
+import { showToast } from '../../composables/useToast'
 
 const KEY = 'tma.review.v1', PEND = 'tma.review.pending.v1', OWNER = 'tma.review.owner.v1'
 const BATCH = 200                                     // как REVIEW_LIMITS.batch на сервере
@@ -118,20 +120,48 @@ export function toggleFav(key: string, from?: { step: Step; lesson?: string; cou
   return !!x.fav
 }
 
+/** Звук слов, который мы сами загрузили в хранилище (папка d/words). Звук из уроков (t/…/c/…) и чужие ссылки — не наши, их не трогаем. */
+const ownAudio = (u?: string) => { const k = ourKey(u); return !!k && /^t\/[^/]+\/d\/words\//.test(k) }
+/** Удалить файлы звука из хранилища и сказать об этом: «Звук удалён» / «Удалено звуков: N» / ошибка. Не бросает — ошибки только в тосте. */
+export async function dropAudio(urls: (string | undefined)[]): Promise<void> {
+  const own = [...new Set(urls)].filter((u): u is string => !!u && ownAudio(u))
+  if (!own.length || !online()) return
+  const done = await Promise.all(own.map(async (u) => {
+    try { return (await apiRequest('/media/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: ourKey(u) }) })).ok } catch { return false }
+  }))
+  const n = done.filter(Boolean).length
+  if (n) showToast(n === 1 ? 'Звук удалён' : `Удалено звуков: ${n}`)
+  if (n < own.length) showToast('Файл звука не удалился с сервера — он остался в хранилище', null, 'bad')
+}
+
+/** Поправить слово прямо на карточке: текст, перевод, звук (audio: '' — убрать). Ключ записи не меняется — история и сила остаются. */
+export function editWord(key: string, patch: { text?: string; tr?: string; audio?: string }): boolean {
+  const x = review.items[key]; if (!x) return false
+  const text = patch.text?.trim(), old = x.audio
+  if (text) x.text = text.slice(0, 200)
+  if (patch.tr != null) x.tr = patch.tr.trim().slice(0, 200)
+  if (patch.audio != null) { if (patch.audio) x.audio = patch.audio; else delete x.audio }
+  if (old && old !== x.audio) void dropAudio([old])          // заменили или убрали звук — старый файл не нужен
+  pending.add(key); save(); if (online()) later(800)
+  return true
+}
+
 /** «Очистить» — свой словарь целиком, и на сервере. Сначала ждём отправку, которая уже в пути, — иначе она вернула бы слова на сервер.
  *  true — очищено (без сервера — только в этом браузере), false — сервер не ответил. */
 export async function resetReview(): Promise<boolean> {
   clearTimeout(timer); await inflight.catch(() => {})
+  const files = Object.values(review.items).map((x) => x.audio)
   review.items = {}; pending.clear(); save(); pulledAt = 0
   if (!online()) return true
-  try { const r = await apiRequest('/review/reset', { method: 'POST', body: '{}' }); return r.ok } catch { return false }
+  try { const r = await apiRequest('/review/reset', { method: 'POST', body: '{}' }); if (r.ok) void dropAudio(files); return r.ok } catch { return false }
 }
 
 /** Преподаватель: удалить отдельные слова из своего словаря — и в браузере, и на сервере. false — сервер не ответил. */
 export async function removeReview(keys: string[]): Promise<boolean> {
   clearTimeout(timer); await inflight.catch(() => {})
+  const files = keys.map((k) => review.items[k]?.audio)          // звук слов — удалим из хранилища, когда сервер подтвердит
   for (const k of keys) { delete review.items[k]; pending.delete(k) }
   save()
   if (!online()) return true
-  try { const r = await apiRequest('/review/remove', { method: 'POST', body: JSON.stringify({ keys }) }); return r.ok } catch { return false }
+  try { const r = await apiRequest('/review/remove', { method: 'POST', body: JSON.stringify({ keys }) }); if (r.ok) void dropAudio(files); return r.ok } catch { return false }
 }

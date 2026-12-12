@@ -165,7 +165,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); clea
 </template>
 
 <style scoped>
-.tts-bg { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; background: rgba(10, 14, 20, .5); backdrop-filter: blur(2px) }
+.tts-bg { position: fixed; inset: 0; z-index: 3100; display: grid; place-items: center; padding: 16px; background: rgba(10, 14, 20, .5); backdrop-filter: blur(2px) }
 .tts { width: min(680px, 100%); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; padding: 18px 20px 16px; border-radius: 18px; background: var(--card, #fff); color: var(--text, #1a1a1a); box-shadow: 0 20px 60px rgba(0, 0, 0, .3); font-family: var(--font, system-ui) }
 header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px }
 header img { width: 22px; height: 22px }
