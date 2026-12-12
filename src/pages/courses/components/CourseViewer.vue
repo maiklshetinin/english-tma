@@ -281,6 +281,8 @@ function ltCells(x, u) {
 const canGo = (x) => !props.of && ready(x) && state(x) !== 'todo'
 function goQ(x, k) { if (canGo(x)) go(x, k) }
 let rlog = null
+// 12.12.2026: карточки слов (kind card и свои слова из «Повторения») в журнал заходов не пишем — только остальные упражнения
+const logged = (s) => s?.kind !== 'card' && !s?.key
 let tooks = {}          // 09.12.2026: время выполнения по экранам этого захода — то же, что уходит в журнал
 function startLog(x) {
   rlog?.close(); rlog = null
@@ -312,8 +314,8 @@ const screenMem = (step) => { if (step.key) { const x = review.items[step.key]; 
 const onWord = (w) => addWord(w, { lesson: homeOf(curStep.value)?.title, course: course.value?.title, lessonId: homeOf(curStep.value)?.id, courseId: cid.value })
 const onAnswer = (a) => {
   if (a.took != null) (tooks[a.step.id] ??= {})[a.pos ?? 0] = a.took
-  if (a.step.key) { answerWord(a.step.key, a.grade); rlog?.answer(a.step.id, { ok: a.ok, text: `${a.step.word} · ${gradeName(a.grade)}`, took: a.took }); return }          // своё слово — оценка в словарь, ответ в журнал
-  rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
+  if (a.step.key) { answerWord(a.step.key, a.grade); return }          // своё слово — оценка в словарь; в журнал не пишем
+  if (logged(a.step)) rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
   { const x = open.value; if (x && !x.virtual && !props.of && (a.ok != null || a.text || a.score != null)) { const k = steps.value.findIndex((s) => s.id === a.step.id); if (k >= 0) rsMax(x, a.ok === false ? k : k + 1) } }          // ответил, но не нажал «Продолжить» — следующий экран уже «с места»; ошибся — экран вернётся, остаёмся на нём (09.12.2026)
   if (String(a.step.id).startsWith('pr-')) { recordStep(a.step, a, { lesson: open.value?.home?.title, course: course.value?.title, noTags: true }); return }          // «Как это по-английски?» — только слова
   if (a.ok === false) misses.add(a.step.id)
@@ -689,7 +691,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; if (logged($event)) rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>
