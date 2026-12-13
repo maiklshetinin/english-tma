@@ -1,4 +1,4 @@
-// «Ответ по смыслу» — всё, что приложение должно знать про этот тип, кроме вида (Kp.vue), настроек стенографа (defaults.ts) и проверки (check.js).
+// «Ответ по смыслу» — всё, что приложение должно знать про этот тип, кроме вида (Kp.vue), порога зачёта (defaults.ts) и проверки (check.js).
 // Один тип — одна плитка (kpblurtext5, бывшее «Live · текст под блюром»); язык зашит в тип — польский (pl-kpblurtext5).
 // Эталон показан под размытием, ученик отвечает голосом, слова открываются по ходу речи; «Готово» — итог в процентах, от порога — верно.
 import { defineExercise } from '../_core/define'
@@ -11,7 +11,7 @@ declare module '../../utils/lesson' {
   interface Step {
     ideal?: string                                                // эталон; оформление как в домашке: **жирный**, ==оранжевый термин==, _курсив_, «• » — пункт (модели уходит без разметки)
     star?: boolean; n?: number; autoplay?: boolean                // красная звезда (знать обязательно), номер вопроса, как в домашке, звук вопроса сам играет
-    pass?: number; ballPrompt?: string; ballTool?: string; topic?: string          // порог зачёта, % и свои настройки поверх умолчаний (defaults.ts); request — общее с разговором, в lesson.ts
+    pass?: number          // порог зачёта, % — поверх умолчания (defaults.ts)
   }
 }
 
@@ -43,7 +43,7 @@ export default defineExercise({
   },
 
   templates: [
-    { id: 'kpblurtext5', t: 'Ответ по смыслу', d: 'Эталон под размытием — слова открываются по мере речи (Live + Transcribe Live)', lang: 'pl', tab: 'kp',
+    { id: 'kpblurtext5', t: 'Ответ по смыслу', d: 'Эталон под размытием — слова открываются по мере речи (Transcribe Live)', lang: 'pl', tab: 'kp',
       group: { t: 'Ответ по смыслу', d: 'эталон под размытием — слова открываются по мере речи' }, make: () => ({ ...FISH }) },
   ],
   blank: () => ({ text: '', ideal: '' }),
@@ -55,9 +55,9 @@ export default defineExercise({
   issue: (s) => (!s.text?.trim() ? 'Нет вопроса' : !s.ideal?.trim() ? 'Нет эталона' : ''),
   // words нет: слова в Review «Ответ по смыслу» не кладёт
 
-  // загрузка JSON: пресет, звезда и номер — как у разговора (_core/util.ts); настройки стенографа — только отличия от умолчаний (defaults.ts)
+  // загрузка JSON: пресет, звезда и номер — как у разговора (_core/util.ts); порог зачёта — только если отличается от умолчания (defaults.ts)
   sanitize: (o, s) => {
-    delete s.prompt          // общая часть кладёт prompt как строку; у kp промпт стенографа — ballPrompt (kpFields)
+    delete s.prompt          // общая часть кладёт prompt как строку; у kp промптов нет — моделям уходит только звук (kpFields: остался один pass)
     const ideal = str(o.ideal); if (ideal) s.ideal = ideal
     presetNo(o, s)
     if (o.autoplay === true) s.autoplay = true

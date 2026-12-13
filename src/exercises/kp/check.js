@@ -13,5 +13,5 @@ export function kpGrade(pct, pass) {
 /** Итог ответа: { score, ok, grade, missed, feedback } — кладётся в st.kp плеера; grade — какая из 4 кнопок подсвечена */
 export function kpResult(s) {
   const b = kpNet[s.id]?.res ?? { pct: 0, missed: [], total: 0, ok: 0 }, need = kpCfg(s).pass
-  return { score: b.pct, ok: b.pct >= need, grade: kpGrade(b.pct, need), missed: b.missed, feedback: b.note || 'Live ещё ничего не засчитал' }
+  return { score: b.pct, ok: b.pct >= need, grade: kpGrade(b.pct, need), missed: b.missed, feedback: b.note || 'Пока ничего не засчитано' }
 }

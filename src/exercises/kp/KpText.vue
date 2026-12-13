@@ -1,33 +1,28 @@
 <script setup>
 // Эталон под размытием (бывшее «Live · текст под блюром · прямое совпадение»). Эталона ученик не видит: слова проявляются, только когда он их сказал.
-// Слова эталона ищем прямо в двух расшифровках его речи — что «слышит» Live (kpNet[id].lh) и что расслышал Transcribe Live (kpNet[id].tr) — и открываем слово
-// по совпадению (cover.js, directCover). Процент и «не прозвучало» считаются отсюда же и уходят в «Готово» (kpNet[id].res).
-// Live-сессия экрана открывается здесь (session.js, openLive); голос в неё — микрофоном упражнения (Kp.vue → startDictate).
+// Слова эталона ищем прямо в расшифровке его речи (Transcribe Live, kpNet[id].tr) и открываем слово по совпадению (cover.js, directCover).
+// Процент и «не прозвучало» считаются отсюда же и уходят в «Готово» (kpNet[id].res). Сессия экрана открывается здесь (session.js, openSession);
+// голос в неё — микрофоном упражнения (Kp.vue → startDictate).
 // Размытое слово можно нажать — покажется на 3 с (в процент не идёт). Весь текст эталона сворачивается кнопкой «Эталон» у вопроса.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { kpCfg, kpReady, fill as fillT } from './defaults'
-import { kpPlain } from '../../utils/ai'
-import { reqOf } from '../../utils/overlay'
 import { directCover } from './cover'
-import { kpEn, kpNet, netOf, openLive, txShow as txOpen } from './session'
+import { kpNet, netOf, openSession, txShow as txOpen } from './session'
 const props = defineProps({ step: { type: Object, required: true }, done: Boolean, edit: Boolean, idle: Boolean })
 
-// что слышит Live и что расслышал Transcribe — две расшифровки, по ним открывается текст
-const lhTxt = computed(() => (kpEn.live ? String(kpNet[props.step.id]?.lh?.text || '') : ''))
+// что расслышал Transcribe — по этому тексту открывается эталон
 const trN = computed(() => kpNet[props.step.id]?.tr ?? null)          // читаем, не создавая запись (netOf создал бы её посреди отрисовки)
-const trTxt = computed(() => { const t = kpEn.tr ? trN.value : null; return t ? ((t.text || '') + ' ' + (t.interim || '')).trim() : '' })
+const trTxt = computed(() => { const t = trN.value; return t ? ((t.text || '') + ' ' + (t.interim || '')).trim() : '' })
 const tail = (t, n = 260) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? '… ' + x.slice(-n) : x }
-const lhTail = computed(() => tail(lhTxt.value)), trTail = computed(() => tail(trTxt.value))
-// в чате подкрашиваем слова речи, по которым открыто слово эталона (cov.marks[0] — Live, [1] — Transcribe); показываем хвост ~260 символов
-const marked = (k) => { const m = cov.value.marks?.[k] ?? []; let n = 0, i = m.length; while (i > 0 && n + m[i - 1].w.length + 1 <= 260) { i--; n += m[i].w.length + 1 } return { cut: i > 0, w: m.slice(i) } }
-const lhM = computed(() => marked(0)), trM = computed(() => marked(1))
+const trTail = computed(() => tail(trTxt.value))
+// в чате подкрашиваем слова речи, по которым открыто слово эталона; показываем хвост ~260 символов
+const trM = computed(() => { const m = cov.value.marks ?? []; let n = 0, i = m.length; while (i > 0 && n + m[i - 1].w.length + 1 <= 260) { i--; n += m[i].w.length + 1 } return { cut: i > 0, w: m.slice(i) } })
 /** слово → [начало, размытые последние n букв, хвост со знаками препинания] */
 function wSplit(w, n) { const L = [...w].map((c, i) => (/[\p{L}\p{N}]/u.test(c) ? i : -1)).filter((i) => i >= 0); if (!L.length) return [w, '', '']; const a = L[Math.max(0, L.length - n)], z = L.at(-1) + 1; const ch = [...w]; return [ch.slice(0, a).join(''), ch.slice(a, z).join(''), ch.slice(z).join('')] }
-let dKeep = [], dKeepT = [], dKeepS = []          // открытое слово назад не закрывается — запоминаем открытые (сбрасывается в resetSay)
+let dKeep = [], dKeepT = []          // открытое слово назад не закрывается — запоминаем открытые (сбрасывается в resetSay)
 let dKeepFor = ''          // для какого упражнения (id + эталон) эти открытые слова: плеер не пересоздаёт экран при переходе дальше, и память прошлого упражнения ложилась по номерам слов на новый эталон
 const cov = computed(() => {
-  const kf = props.step.id + '\n' + (props.step.ideal || ''); if (kf !== dKeepFor) { dKeep = []; dKeepT = []; dKeepS = []; dKeepFor = kf }
-  const r = directCover(props.step.ideal || '', [lhTxt.value, trTxt.value], dKeep, dKeepT, dKeepS, { uniq: [true, false] }); dKeep = r.hit.slice(); dKeepT = r.tail.slice(); dKeepS = r.src.slice(); return r
+  const kf = props.step.id + '\n' + (props.step.ideal || ''); if (kf !== dKeepFor) { dKeep = []; dKeepT = []; dKeepFor = kf }
+  const r = directCover(props.step.ideal || '', trTxt.value, dKeep, dKeepT); dKeep = r.hit.slice(); dKeepT = r.tail.slice(); return r
 })
 // подсмотреть размытое слово: нажали — видно 3 с, в процент не идёт
 const peek = ref(new Set())
@@ -44,24 +39,21 @@ watch(() => cov.value.hit, (h) => {
   liveRes()
 })
 
-// ---------- Live-сессия: одна на экран — session.js (openLive). Голос — микрофоном упражнения (Kp.vue → startDictate) ----------
+// ---------- Сессия: одна на экран — session.js (openSession). Голос — микрофоном упражнения (Kp.vue → startDictate) ----------
 let lv = null
-function resetSay() { dKeep = []; dKeepT = []; dKeepS = []; dPrev = new Set(); dNew.value = new Set() }
-function startLive() {
+function resetSay() { dKeep = []; dKeepT = []; dPrev = new Set(); dNew.value = new Set() }
+function startSession() {
   lv?.stop(); resetSay()
-  const id = props.step.id, q = props.step.text || '', ideal = props.step.ideal || ''
-  try {
-    const c = kpReady(kpCfg(props.step))          // промпт и функция — из JSON экрана (ballPrompt, ballTool)
-    lv = openLive({ id, system: fillT(c.ballPrompt, { question: q, reference: kpPlain(ideal) }), tool: c.ballTool, extra: reqOf(c, 'ballLive') })
-  } catch (e) { netOf(id).cover = { st: 'err', txt: String(e.message || e) }; return }
+  const id = props.step.id
+  try { lv = openSession({ id }) } catch (e) { netOf(id).cover = { st: 'err', txt: String(e.message || e) }; return }
   liveRes()
 }
-watch(() => props.idle, (v) => { if (!v && !props.edit && !lv) startLive() })          // экран выбрали на холсте — Live включается
+watch(() => props.idle, (v) => { if (!v && !props.edit && !lv) startSession() })          // экран выбрали на холсте — сессия открывается
 watch(() => props.done, (d) => {
-  if (d) return          // «Готово» нажато: Live дослушивает хвост, итог — в kpNet[id].res
-  resetSay(); netOf(props.step.id).cover = { st: 'off', txt: 'ждёт речь' }; if (!props.idle && !props.edit) startLive()          // экран открыт заново (повтор вопроса) — новая сессия
+  if (d) return          // «Готово» нажато: итог — в kpNet[id].res
+  resetSay(); netOf(props.step.id).cover = { st: 'off', txt: 'ждёт речь' }; if (!props.idle && !props.edit) startSession()          // экран открыт заново (повтор вопроса) — новая сессия
 })
-onMounted(() => { if (!props.idle && !props.edit) { netOf(props.step.id); startLive() } })
+onMounted(() => { if (!props.idle && !props.edit) { netOf(props.step.id); startSession() } })
 onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
 </script>
 
@@ -69,12 +61,11 @@ onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
   <div class="kptx" :class="{ idle }" @pointerdown.stop>
     <!-- эталон под размытием: открыто — сказано, новое — только что открылось, размыто — не сказано; после «Готово» несказанное — красным -->
     <section v-if="txOpen || idle || edit" class="kbtx">
-      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd', cov.hit[j] && cov.src?.[j] ? 'sc' + cov.src[j] : '']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-if="cov.hit[j] && cov.tail?.[j]">{{ wSplit(x.w, cov.tail[j])[0] }}<i class="bt" :class="{ pk: done || peek.has('e' + j) }" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ wSplit(x.w, cov.tail[j])[1] }}</i>{{ wSplit(x.w, cov.tail[j])[2] }}</template><template v-else>{{ x.w }}</template></span>{{ ' ' }}</template></p>
+      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-if="cov.hit[j] && cov.tail?.[j]">{{ wSplit(x.w, cov.tail[j])[0] }}<i class="bt" :class="{ pk: done || peek.has('e' + j) }" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ wSplit(x.w, cov.tail[j])[1] }}</i>{{ wSplit(x.w, cov.tail[j])[2] }}</template><template v-else>{{ x.w }}</template></span>{{ ' ' }}</template></p>
     </section>
-    <!-- что слышит Live и что расслышал Transcribe — две расшифровки, по ним открывается текст выше; у каждой свой переключатель -->
+    <!-- что расслышал Transcribe — по этому тексту открывается текст выше -->
     <section v-if="!edit && !idle" class="kbhr" aria-live="polite">
-      <div class="kbhl" :class="{ off: !kpEn.live }" :title="lhTxt"><button type="button" class="ksb" :class="{ on: kpEn.live }" role="switch" :aria-checked="kpEn.live" title="Live: польская запись услышанного. Выключен — связь с Live закрыта совсем, слушает только Transcribe (со своего микрофона)" @click="kpEn.live = !kpEn.live"><i /><em>Live</em></button><span :class="{ em: !lhTail }"><template v-if="lhM.w.length"><template v-if="lhM.cut">… </template><template v-for="(m, k) in lhM.w" :key="k"><mark v-if="m.on" class="kbhm l">{{ m.w }}</mark><span v-else :class="{ kbhe: m.echo }">{{ m.w }}</span>{{ ' ' }}</template></template><template v-else>{{ kpEn.live ? 'Live слышит — пока тишина' : 'Live выключен' }}</template></span></div>
-      <div class="kbhl" :class="{ off: !kpEn.tr }" :title="trTxt"><button type="button" class="ksb" :class="{ on: kpEn.tr }" role="switch" :aria-checked="kpEn.tr" title="Transcribe Live: вторая расшифровка. Выключен — не подключается, текст берётся только от Live" @click="kpEn.tr = !kpEn.tr"><i /><em>Transcribe</em></button><span :class="{ em: !trTail }"><template v-if="trM.w.length"><template v-if="trM.cut">… </template><template v-for="(m, k) in trM.w" :key="k"><mark v-if="m.on" class="kbhm t">{{ m.w }}</mark><span v-else :class="{ kbhe: m.echo }">{{ m.w }}</span>{{ ' ' }}</template></template><template v-else>{{ !kpEn.tr ? 'Transcribe выключен' : trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Transcribe — пока тишина' }}</template></span></div>
+      <div class="kbhl" :title="trTxt"><span :class="{ em: !trTail }"><template v-if="trM.w.length"><template v-if="trM.cut">… </template><template v-for="(m, k) in trM.w" :key="k"><mark v-if="m.on" class="kbhm t">{{ m.w }}</mark><span v-else :class="{ kbhe: m.echo }">{{ m.w }}</span>{{ ' ' }}</template></template><template v-else>{{ trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Пока тишина' }}</template></span></div>
     </section>
   </div>
 </template>
@@ -89,7 +80,8 @@ onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
 @media (min-width: 561px) { :global(.lp:has(.kptx) .kpt), :global(.lp:has(.kptx) .kcst) { max-width: 916px; margin-left: auto !important; margin-right: auto !important } }
 :global(.lp:has(.kptx) .fb) { min-width: 0; grid-template-columns: minmax(0, 1fr) }          /* на телефоне подвал уезжал за правый край (auto-поля в сетке) — ширина подвала только на компьютере */
 /* подвал компактнее — без линии сверху (сообщения обрываются прямо у белой карточки с микрофоном), меньше отступы и до края экрана */
-:global(.lp:has(.kptx) .foot:not(.good):not(.bad)) { border-top: 0; padding-top: 0; padding-bottom: 2px }
+:global(.lp:has(.kptx) .foot:not(.good):not(.bad)) { border-top: 0; padding-top: 0 }
+:global(.lp:has(.kptx) .foot) { padding-bottom: 0 !important }          /* 13.12.2026: снизу подвала отступа нет совсем, в любом состоянии (!important — на общий .foot плеера, где 18px) */
 :global(.lp:has(.kptx) .kpt) { padding: 8px 10px }
 :global(.lp:has(.kptx) .kptt), :global(.lp:has(.kptx) .kpdone) { min-height: 42px }
 :global(.lp:has(.kptx) .kcst) { margin-top: 0; min-height: 24px; gap: 0 14px }
@@ -103,23 +95,18 @@ onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
 /* выделение должно работать, даже если внешняя оболочка (плеер, холст редактора) запретила его на всём окне */
 .kptx .kbtxq, .kptx .kbtxq * { user-select: text !important; -webkit-user-select: text !important }
 .kbtxq ::selection { background: #f5c46b; color: #351a05 }          /* выделение слов эталона */
-/* цвета «кто угадал»: Live — розовый, Transcribe — жёлтый, оба — переход */
-.kbtxq .sc1 { background: #f9c9de; border-radius: 3px } .kbtxq .sc2 { background: #fde68a; border-radius: 3px } .kbtxq .sc3 { background: linear-gradient(90deg, #f9c9de 50%, #fde68a 50%); border-radius: 3px } .kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #7b4224; background: #fff3dc; border-radius: 3px } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
+/* слова эталона: размыто — не сказано, открыто — сказано */
+.kbtxq .kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #7b4224; background: #fff3dc; border-radius: 3px } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
 .kbtxq .ms { color: #b3261e; opacity: .8; text-decoration: underline dashed rgba(179, 38, 30, .45); text-underline-offset: 4px }
 .kbtxq .pk { background: #fff3dc; border-radius: 4px; box-shadow: 0 0 0 1px #e9c99c; color: #7b4224 } .kbtxq .hd { cursor: pointer }
 @media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 16px } }
 /* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
 @container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 16px } }
-/* две расшифровки — у каждой свой переключатель */
+/* расшифровка Transcribe */
 .kbhr { display: flex; flex-direction: column; margin: 0 0 10px; padding: 4px 16px; border-radius: 16px; background: #fff6e8; border: 1px solid #f1dcbc }
 .kbhr .kbhe { opacity: .45 }          /* эхо (повтор уже сказанного) — в банке не участвует */
-.kbhr .kbhm { color: #351a05; border-radius: 3px; padding: 0 2px; font-weight: 700 } .kbhm.l { background: #f9c9de } .kbhm.t { background: #fde68a }
-.kbhl { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 0 14px; align-items: center; padding: 9px 0; font-size: 15px; font-weight: 600; color: #5c4632; line-height: 1.4; word-break: break-word }
+.kbhr .kbhm { color: #351a05; border-radius: 3px; padding: 0 2px; font-weight: 700 } .kbhm.t { background: #fde68a }
+.kbhl { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding: 9px 0; font-size: 15px; font-weight: 600; color: #5c4632; line-height: 1.4; word-break: break-word }
 .kbhl + .kbhl { border-top: 1px solid #f1dcbc }
-.kbhl .em { color: #b9a58d; font-weight: 500 } .kbhl.off > span { opacity: .45 }
-.ksb { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: #9a8268; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; white-space: nowrap }
-.ksb em { font-style: normal }
-.ksb i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: #e3d3ba; transition: background .2s } .ksb i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(60, 30, 0, .3); transition: transform .2s }
-.ksb.on { color: #7b4224 } .ksb.on i { background: #cd8a30 } .ksb.on i::after { transform: translateX(14px) }
-@media (max-width: 560px) { .kbhl { grid-template-columns: 1fr; gap: 4px 0 } }
+.kbhl .em { color: #b9a58d; font-weight: 500 }
 </style>

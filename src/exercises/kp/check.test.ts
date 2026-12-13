@@ -6,7 +6,7 @@ import { PASS } from './defaults'
 describe('«Готово» у «Ответа по смыслу»: итог сразу, без ожидания', () => {
   it('ничего не сказано — 0 %, не зачтено', () => {
     const r = kpResult({ kind: 'kp', id: 'k-none' })
-    expect(r.score).toBe(0); expect(r.ok).toBe(false); expect(r.feedback).toBe('Live ещё ничего не засчитал')
+    expect(r.score).toBe(0); expect(r.ok).toBe(false); expect(r.feedback).toBe('Пока ничего не засчитано')
   })
   it('зачёт — от порога', () => {
     netOf('k-a').res = { pct: PASS, missed: [], total: 10, ok: 6 }

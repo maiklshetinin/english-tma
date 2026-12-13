@@ -1,6 +1,6 @@
 <script setup>
 // «Ответ по смыслу» (kind: 'kp', Karta Polaka) — единственное упражнение этого типа. Ученик отвечает голосом на вопрос; эталон лежит под размытием
-// (KpText.vue), слова проявляются по мере речи (kp/session.js — Live-стенографист, kp/cover.js — сверка слов). «Готово» подводит итог.
+// (KpText.vue), слова проявляются по мере речи (kp/session.js — расшифровка Transcribe Live, kp/cover.js — сверка слов). «Готово» подводит итог.
 // Здесь — рамка экрана: вопрос (номер, звезда, озвучка, «Эталон»), спидометр процента, «рация» микрофона и «Готово» в подвале, журнал нейросети колонкой,
 // кнопки правки. Вид — как домашка курса: кремовый фон, шрифт PT Serif.
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
@@ -15,18 +15,18 @@ import { modelName } from '../../utils/tts'
 import { firstKey, liveName } from '../../utils/live'
 import KpText from './KpText.vue'
 import '../../assets/fonts/pt-serif.css'          // шрифт домашки
-import { kpEn, kpNet, startDictate, txShow } from './session'
+import { kpNet, startDictate, txShow } from './session'
 import { kpCfg } from './defaults'
 import J from './kp.json'
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
 const p = usePlay(), ed = useEdit()
 const pass = computed(() => kpCfg(props.step).pass)
-// экран не выбран на холсте редактора (p.idle) — Live не включается, микрофон выключен
+// экран не выбран на холсте редактора (p.idle) — сессия не открывается, микрофон выключен
 const idle = computed(() => !!p?.idle)
 const net = computed(() => kpNet[props.step.id] ?? null)          // читаем, не создавая запись
 
 // ---------- Микрофон ----------
-// «рация»: нажал — микрофон включён (держать не надо), нажал ещё раз — выключен. Речь уходит в Live-сессию экрана (session.js, startDictate);
+// «рация»: нажал — микрофон включён (держать не надо), нажал ещё раз — выключен. Речь уходит в сессию экрана (session.js, startDictate; состояние 'live' — микрофон включён);
 // продиктованное дописывается в p.st.text — по нему плеер понимает, что ответ есть («Готово» доступна)
 const dic = ref('idle'), dicDraft = ref(''), dicErr = ref(''), dicLvl = ref(0), dicT0 = ref(0), dicNow = ref(0)
 let dicS = null, dicTm = 0
@@ -68,34 +68,25 @@ function dictate() {
 }
 const pttTap = () => { if (dic.value === 'live' || dic.value === 'connecting') dicS?.stop(); else if (dic.value === 'idle' && !idle.value) dictate() }
 watch(() => p.st.done, (v) => { if (v) dicS?.stop() })
-onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); clearInterval(lvTm); cancelAnimationFrame(waveRaf); clearInterval(waveTm) })
+onBeforeUnmount(() => { dicS?.stop(); clearInterval(dicTm); cancelAnimationFrame(waveRaf); clearInterval(waveTm) })
 
-// ---------- Вторая расшифровка (Transcribe Live): что она слышит, пока микрофон включён ----------
+// ---------- Расшифровка (Transcribe Live): что она слышит, пока микрофон включён ----------
 const trSt = computed(() => net.value?.tr ?? null)
-const trTag = computed(() => { const t = trSt.value; const nm = t?.model ? liveName(t.model) : 'Transcribe Live'; return !t ? '' : t.st === 'err' ? nm + ': ' + t.err : t.st === 'on' ? nm + ' ✓' : nm + ': подключаюсь…' })
-const trName = computed(() => { const m = trSt.value?.model; return m ? liveName(m) : 'Transcribe Live' })          // подпись над строкой Transcribe, напр. «Gemini 3.5 Transcribe Live»
-const lvName = computed(() => String(net.value?.model || 'Gemini Live').replace(/ · Live$/, ''))          // подпись над строкой Live
-const liveDraft = computed(() => (kpEn.live ? dicDraft.value : ''))          // Live выключен — в dicDraft идёт черновик Transcribe (session.js: hearH.interim), он уже показан в строке Transcribe
+const trName = computed(() => { const m = trSt.value?.model; return m ? liveName(m) : 'Transcribe Live' })          // подпись над строкой, напр. «Gemini 3.5 Transcribe Live»
 const trMark = ref(0)
 watch(dic, (v) => { if (v === 'live') trMark.value = (trSt.value?.text || '').length })          // окно прячется сразу, как микрофон выключили
 const trShow = computed(() => { const t = trSt.value; if (!t || dic.value !== 'live') return ''; const x = ((t.text || '').slice(trMark.value) + ' ' + (t.interim || '')).trim(); if (!x) return ''; return x.length > 140 ? '…' + x.slice(-140) : x })
 
-// ---------- Строка состояния Live в подвале ----------
-const lvNow = ref(Date.now()); let lvTm = 0
-const sec1 = (ms) => (Math.max(0, ms) / 1000).toFixed(1).replace('.', ',')
-watch(() => net.value?.lv?.ph || (dic.value === 'live' ? 'rec' : ''), (ph) => { clearInterval(lvTm); lvTm = 0; if (ph) lvTm = setInterval(() => { lvNow.value = Date.now() }, 100) }, { immediate: true })
-const liveLine = computed(() => { const x = liveLine0(); return x && x.st !== 'error' && trTag.value ? { ...x, t: x.t + ' · ' + trTag.value } : x })
-function liveLine0() {
+// ---------- Строка состояния в подвале ----------
+const liveLine = computed(() => {
   const n = net.value; if (!n) return null
-  const name = String(n.model || 'Gemini Live').replace(/ · Live$/, '')
-  if (!kpEn.live && n.cover.st !== 'err') return { st: dic.value === 'live' ? 'rec' : 'open', t: name + ' выключен · ' + (kpEn.tr ? 'слушает только Transcribe' : 'обе нейросети выключены') }
-  if (n.cover.st === 'err') return { st: 'error', t: name + ' · ' + n.cover.txt }
-  const L = n.lv, last = L?.last ? (L.last.n ? `засчитано ${L.last.n}` : 'нового нет') + ' за ' + sec1(L.last.ms) + ' с' : ''
-  if (L?.ph === 'think') return { st: 'connecting', t: name + ' · Gemini ищет совпадения… ' + sec1(lvNow.value - L.at) + ' с' }
-  if (dic.value === 'live') return { st: 'rec', t: name + ' · слушает · засчитывает по паузам — говорите подряд', s: last }
-  if (last) return { st: 'open', t: name + ' · ' + last }
-  return { st: n.cover.st === 'busy' ? 'connecting' : n.cover.st === 'on' ? 'open' : '', t: name + ' · ' + (n.cover.st === 'busy' ? 'сверяет речь' : n.cover.txt || 'ждёт речь') }
-}
+  if (n.cover.st === 'err') return { st: 'error', t: n.cover.txt }
+  const T = n.tr, nm = trName.value
+  if (T?.st === 'err') return { st: 'error', t: nm + ': ' + T.err }
+  if (dic.value === 'live') return { st: 'rec', t: nm + ' · слушает — говорите подряд' }
+  if (T?.st === 'busy') return { st: 'connecting', t: nm + ' · подключаюсь' }
+  return { st: T?.st === 'on' ? 'open' : '', t: nm + ' · ' + (T?.st === 'on' ? 'на связи' : 'ждёт речь') }
+})
 
 // ---------- Вопрос: «Эталон» и спидометр (в шапке урока — на телефоне) ----------
 const txToggle = () => { txShow.value = !txShow.value }
@@ -177,13 +168,13 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   <template v-else-if="part === 'fb' && p.st.done && r">
     <small>{{ tierT[tier] }}</small><span class="fs">{{ r.feedback }}</span>
   </template>
-  <!-- строка ввода в подвале: «рация» (нажал — говоришь, нажал ещё раз — выключил) и «Готово»; под ней — тихо: состояние Live и расшифровки -->
+  <!-- строка ввода в подвале: «рация» (нажал — говоришь, нажал ещё раз — выключил) и «Готово»; под ней — тихо: состояние и расшифровка -->
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
     <div class="kpt" :class="[dic, { off: idle }]" @pointerdown.stop>
       <div v-if="trShow" class="kcd kct" aria-live="polite"><small class="kcl">{{ trName }} слышит</small>{{ trShow }}</div>
-      <div v-if="liveDraft || dicErr" class="kcd" :class="{ er: dicErr && !liveDraft }" aria-live="polite"><small v-if="liveDraft" class="kcl">{{ lvName }} слышит</small>{{ liveDraft || dicErr }}</div>
+      <div v-if="dicErr" class="kcd er" aria-live="polite">{{ dicErr }}</div>
       <div class="kpr">
-        <button type="button" class="kptt" :class="dic" :disabled="idle" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, Live сразу засчитает слова' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
+        <button type="button" class="kptt" :class="dic" :disabled="idle" :title="dic === 'live' ? 'Нажмите ещё раз — микрофон выключится, слова сразу засчитаются' : 'Нажмите и говорите — нажмите ещё раз, когда закончите'" :aria-label="dic === 'live' ? 'Выключить микрофон' : 'Включить микрофон'" :aria-pressed="dic === 'live'" @click="pttTap">
           <svg v-if="dic === 'live'" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
           <svg v-else viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
           <span v-if="dic === 'live'" class="kcwv" aria-hidden="true"><span class="kcwvs" :style="{ transform: `translateX(${-waveOff}px)` }"><i v-for="(v, i) in wave" :key="i" :style="{ height: waveH(v) + 'px' }" /></span></span>
