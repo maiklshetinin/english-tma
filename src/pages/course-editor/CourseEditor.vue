@@ -14,7 +14,7 @@
 // Только для преподавателя. Хранение: на сервере (Firestore, курс целиком; кружки — в S3 через сервер), а в браузере —
 // копия на случай, когда сети нет (localStorage; видео до загрузки — IndexedDB). Без сервера (демо) — только в браузере.
 import { ask, say, askText, dialog } from '../../composables/useDialog'
-import { setPresets, presetTpls, splitKey, variantsOf } from '../../exercises/presets'
+import { setPresets, renameKeys, presetTpls, splitKey, variantsOf } from '../../exercises/presets'
 import { presetJson, presetFromJson, presetKeys, presetForm } from '../../exercises/presetJson'
 import { assemble } from '../../exercises/assemble'
 import { requests } from '../../exercises/requests'
@@ -87,7 +87,8 @@ const doc = reactive(load())
 // ---------- Настройки упражнений курса («{ }» на плитке меню Exercise, 21.11.2026) ----------
 // Общие промпты и настройки «Ответа по смыслу» и «Разговора» на весь курс: действуют на все экраны этого упражнения без своих полей и на новые.
 // В курсе — только отличия от умолчаний кода (src/exercises/presetJson.ts); экраны берут их через src/exercises/presets.ts
-watch(() => doc.presets, (p) => setPresets(p), { deep: true, immediate: true })
+watch(() => doc.presets, (p) => { const r = renameKeys(p); if (r !== p) doc.presets = r; setPresets(r) }, { deep: true, immediate: true })          // прежние ID плиток → нынешние
+watch(() => doc.thumbs, (t) => { const r = renameKeys(t); if (r !== t) doc.thumbs = r }, { immediate: true })          // свои превью плиток — тоже
 const PRESET_SET = new Set(presetTpls())
 const preT = ref(null), preText = ref(''), preErr = ref(''), preK = ref(0)          // preK — окно заново (после «Вернуть умолчания»)
 const preName = (id) => { const k = splitKey(id), b = TEMPLATES.find(t => t.id === (k?.base ?? id))?.t ?? id; return k?.n ? `${b} · ${pvList(k.base).find(v => v.n === k.n)?.name ?? 'пресет ' + k.n}` : b }

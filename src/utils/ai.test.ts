@@ -51,11 +51,16 @@ describe('«Ответ по смыслу» в уроке', () => {
 })
 
 describe('Единственное упражнение kind kp', () => {
-  it('тип «pl-kpblurtext5» собирает экран без флагов; старые варианты (pl-kp, pl-kpball…) не распознаются', async () => {
+  it('тип «kp» собирает экран без флагов; прежнее pl-kpblurtext5 читается, чужие варианты (pl-kpball, en-kp) — нет', async () => {
     const { tplOf } = await import('./lesson')
-    const r = stepsFromJson(JSON.stringify([{ type: 'pl-kpblurtext5', text: 'Pytanie?', ideal: 'Odpowiedź' }]))!
+    const r = stepsFromJson(JSON.stringify([{ type: 'kp', text: 'Pytanie?', ideal: 'Odpowiedź' }]))!
     expect(r.steps[0]).toMatchObject({ kind: 'kp', text: 'Pytanie?', ideal: 'Odpowiedź' }); expect(Object.keys(r.steps[0]).filter((k) => /^ball|^engine$|^dic$/.test(k))).toEqual([])
-    expect(tplOf(r.steps[0])).toBe('kpblurtext5')
+    expect(tplOf(r.steps[0])).toBe('kp')
+    const { typeId, tplFromType } = await import('./lesson')
+    expect(typeId('kp')).toBe('kp')
+    for (const t of ['kp', 'pl-kp', 'kpblurtext5', 'pl-kpblurtext5']) expect(tplFromType(t)).toBe('kp')
+    expect(tplFromType('en-kp')).toBeNull()
+    for (const [type, pv] of [['kp-2', 2], ['pl-kpblurtext5-3', 3]] as const) expect(stepsFromJson(JSON.stringify([{ type, text: 'x' }]))!.steps[0]).toMatchObject({ kind: 'kp', pv })
     const old = stepsFromJson(JSON.stringify([{ type: 'pl-kpball', text: 'x', ideal: 'y' }]))
     expect(!old || old.steps.length === 0).toBe(true)
   })

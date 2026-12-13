@@ -140,10 +140,10 @@ ok('свои упражнения курса: сохраняются, пусто
 ok('свои упражнения — отдаются вместе с курсом', (await C.get('k19')).templates?.length === 2)
 ok('кривое упражнение — 400', await code(C.put(me, 'k19', { ...course, templates: [{ id: 'my1', step: { id: 'x', kind: 'nope' } }] })) === 400)
 // настройки упражнений курса («{ }» на плитке меню, 21.11.2026)
-await C.put(me, 'k20', { ...course, presets: { kpblurtext5: { ballPrompt: 'Общий промпт', ballTool: '', text: 'не берём', ideal: 'тоже', engine: 'api', pass: 70 }, kpapi: { pass: 1 }, talkptt: { guard: '', lock: 'L', voice: 'Puck' }, talkptt2: { guard: 'Busuu', busuu: true }, nope: { prompt: 'x' } } })
+await C.put(me, 'k20', { ...course, presets: { kp: { ballPrompt: 'Общий промпт', ballTool: '', text: 'не берём', ideal: 'тоже', engine: 'api', pass: 70 }, kpapi: { pass: 1 }, talkptt: { guard: '', lock: 'L', voice: 'Puck' }, talkptt2: { guard: 'Busuu', busuu: true }, nope: { prompt: 'x' } } })
 { const p = (await C.get('k20')).presets as any
   ok('настройки упражнений курса: промпт и описание heard (и пустое), порог; вопрос и эталон не берём; чужой и убранный шаблон — нет',
-    p.kpblurtext5.ballPrompt === 'Общий промпт' && p.kpblurtext5.ballTool === '' && p.kpblurtext5.pass === 70 && !('text' in p.kpblurtext5) && !('ideal' in p.kpblurtext5) && !('engine' in p.kpblurtext5) && !p.kpapi
+    p.kp.ballPrompt === 'Общий промпт' && p.kp.ballTool === '' && p.kp.pass === 70 && !('text' in p.kp) && !('ideal' in p.kp) && !('engine' in p.kp) && !p.kpapi
     && p.talkptt.guard === '' && p.talkptt.lock === 'L' && p.talkptt.voice === 'Puck' && !('ptt' in p.talkptt) && !p.nope) }
 { const p = (await C.get('k20')).presets as any
   ok('рация en: свои настройки курса, не мешают pl-рации; старый talkptt2 читается как en_talkptt; служебные флаги не хранятся', p.en_talkptt.guard === 'Busuu' && !('talkptt2' in p) && !('busuu' in p.en_talkptt) && !('ptt' in p.en_talkptt) && p.talkptt.guard === '') }

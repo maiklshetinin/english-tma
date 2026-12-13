@@ -1,7 +1,7 @@
 // Настройки упражнений курса (21.11.2026): «{ }» на плитке меню Exercise — промпты и настройки этого упражнения для всего курса.
 // Экран хранит только свои отличия, поэтому настройки курса сразу действуют на все его экраны этого упражнения, где поле не меняли
 // вручную, и на новые. Порядок: умолчания в коде (их видно в JSON) ← настройки курса ← свои поля экрана. Других текстов нет.
-// Ключ — id шаблона (src/utils/lesson.ts TEMPLATES): все плитки типов с `ai` в def.ts (сейчас «Ответ по смыслу» — kpblurtext5, «Разговор» и «Рация с персонажем»: talk / en_talk / es_talk, talkptt / …)
+// Ключ — id шаблона (src/utils/lesson.ts TEMPLATES): все плитки типов с `ai` в def.ts (сейчас «Ответ по смыслу» — kp, «Разговор» и «Рация с персонажем»: talk / en_talk / es_talk, talkptt / …)
 import { reactive } from 'vue'
 import { DEFS } from './defs'
 
@@ -19,12 +19,18 @@ const keyRe = () => new RegExp('^(' + presetTpls().join('|') + ')(?:-([1-9]\\d?)
 /** «talkptt-2» → { base: talkptt, n: 2 }; не пресет — null */
 export function splitKey(k: string): { base: PresetTpl; n: number } | null { const m = keyRe().exec(String(k)); return m ? { base: m[1] as PresetTpl, n: m[2] ? +m[2] : 0 } : null }
 export const presetKey = (base: string, n?: number) => (n ? `${base}-${n}` : base)
+/** ключи по ID плиток: прежние имена → нынешние (def.ai.legacyKey); менять нечего — тот же объект. Есть и новое имя, и старое — главнее новое */
+export function renameKeys<T>(all: T): T {
+  if (!all || typeof all !== 'object') return all
+  const now = (k: string) => DEFS.reduce((a, d) => d.ai?.legacyKey?.(a) ?? a, k)
+  const list = Object.entries(all as object)
+  if (list.every(([k]) => now(k) === k)) return all
+  return Object.fromEntries(list.filter(([k]) => now(k) === k || !(now(k) in (all as object))).map(([k, v]) => [now(k), v])) as T
+}
 export function setPresets(p: unknown) {
   for (const k of Object.keys(presets)) delete (presets as any)[k]
   if (!p || typeof p !== 'object') return
-  // старое имя настройки → нынешнее (def.ai.legacyKey: «Рация Busuu» talkptt2 → en_talkptt); если у курса уже есть своя под новым именем — она главнее
-  const renamed = (k: string) => DEFS.reduce((a, d) => d.ai?.legacyKey?.(a) ?? a, k)
-  for (const [k0, v] of Object.entries(p as object)) { const k = renamed(k0); if (k !== k0 && k in (p as object)) continue; if (splitKey(k) && v && typeof v === 'object') (presets as any)[k] = { ...v } }
+  for (const [k, v] of Object.entries(renameKeys(p) as object)) { if (splitKey(k) && v && typeof v === 'object') (presets as any)[k] = { ...v } }
 }
 /** настройки типа для экрана: базовые, поверх — пресет pv (без имени) */
 export function presetFor(tpl: string, pv?: unknown): Record<string, unknown> {

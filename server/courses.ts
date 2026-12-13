@@ -28,7 +28,7 @@ export interface Ink { id: string; c: string; w: number; p: number[] }
 export interface Course { id: string; title: string; mode: 'wave' | 'line'; progress: number; items: CourseItem[]; loose: CourseItem[]; notes: Note[]; ink: Ink[]; templates?: { id: string; t: string; d: string; step: Step }[]; thumbs?: Record<string, string>; cover?: string; presets?: Record<string, Record<string, unknown>>; updatedAt?: number; assigned?: string[] }
 // Настройки упражнений курса (21.11.2026, «{ }» на плитке меню Exercise; src/exercises/presets.ts): промпты и настройки «Ответа по
 // смыслу» и «Разговора» на весь курс. Хранятся как поля экрана своего шаблона — те же проверки, что у экрана, без вопроса и эталона
-export const PRESET_TPLS: Record<string, Record<string, unknown>> = { kpblurtext5: { kind: 'kp' },          // «Ответ по смыслу» — единственное упражнение kind kp (08.12.2026)
+export const PRESET_TPLS: Record<string, Record<string, unknown>> = { kp: { kind: 'kp' },          // «Ответ по смыслу» — единственное упражнение kind kp (08.12.2026)
   talk: { kind: 'talk' }, en_talk: { kind: 'talk', lang: 'en-US' }, es_talk: { kind: 'talk', lang: 'es-ES' },          // 9.12.2026: «Разговор» — по языку (pl- / en- / es- в типе)
   talkptt: { kind: 'talk', ptt: true }, en_talkptt: { kind: 'talk', ptt: true, lang: 'en-US' }, es_talkptt: { kind: 'talk', ptt: true, lang: 'es-ES' } }          // «Рация с персонажем»
 const PRESET_DROP = ['id', 'kind', 'text', 'ideal', 'head', 'star', 'n', 'autoplay', 'pv', 'ptt', 'image', 'audio', 'video', 'exAudio', 'audioBy', 'skills', 'min', 'topic', 'lang', 'lock', 'guard']          // язык и замок — из типа, в настройках не хранятся (24.11.2026)
@@ -261,8 +261,8 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       const nOf = (k: string) => { const m = /^(.+)-([1-9]\d?)$/.exec(k); return m && PRESET_TPLS[m[1]] ? { tpl: m[1], n: +m[2] } : PRESET_TPLS[k] ? { tpl: k, n: 0 } : null }
       const per: Record<string, number> = {}
       if (bp && typeof bp === 'object' && !Array.isArray(bp)) for (const [key0, raw] of Object.entries(bp as Record<string, unknown>)) {
-        const key = key0.replace(/^talkptt2(?=-|$)/, 'en_talkptt')          // старая «Рация Busuu» (talkptt2) — теперь en_talkptt
-        if (key !== key0 && key in (bp as object)) continue          // свой en_talkptt главнее
+        const key = key0.replace(/^talkptt2(?=-|$)/, 'en_talkptt').replace(/^kpblurtext5(?=-|$)/, 'kp')          // старая «Рация Busuu» (talkptt2) — теперь en_talkptt
+        if (key !== key0 && key in (bp as object)) continue          // есть настройки под новым именем — они главнее
         const kn = nOf(key); if (!kn) continue
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
         if (kn.n && (per[kn.tpl] = (per[kn.tpl] ?? 0) + 1) > 20) continue

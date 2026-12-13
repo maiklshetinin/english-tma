@@ -11,10 +11,10 @@ import { same } from '../../utils/overlay'
 import { presetFor } from '../presets'
 
 export const PASS = 60                                    // зачёт — от 60 % (рекомендация курса: 60–70 % «идеального» ответа — уже хорошо)
-/** язык упражнения — польский, зашит в тип (pl-kpblurtext5); в JSON его нет */
+/** язык упражнения — польский; в JSON его нет */
 export const LANG = 'pl-PL'
-/** id шаблона упражнения (src/utils/lesson.ts TEMPLATES, настройки курса, тип «pl-kpblurtext5») */
-export const KP_TPL = 'kpblurtext5'
+/** id шаблона упражнения (src/utils/lesson.ts TEMPLATES, настройки курса, тип «kp») */
+export const KP_TPL = 'kp'
 
 export interface KpCfg {
   pass: number
@@ -31,7 +31,7 @@ function kpCode(s: any): KpCfg {
 export function kpCfg(s: any): KpCfg {
   const mine: any = {}
   for (const [k, v] of Object.entries(s ?? {})) if (v !== undefined && v !== null) mine[k] = v
-  return kpCode({ ...presetFor(KP_TPL, s?.pv), ...mine })          // pv — пресет типа (kpblurtext5-2)
+  return kpCode({ ...presetFor(KP_TPL, s?.pv), ...mine })          // pv — пресет типа (kp-2)
 }
 
 /** Что показывать в JSON экрана — ровно то, что настраивается */

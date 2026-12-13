@@ -20,9 +20,9 @@ describe('«Ответ по смыслу»: настройки в JSON экра�
   it('в JSON показан порог зачёта — и ничего больше', () => {
     expect(Object.keys(kpShown({ kind: 'kp' }))).toEqual(['pass'])
   })
-  it('шаблон один; экран kind kp — всегда kpblurtext5', () => {
-    expect(TEMPLATES.filter((t) => t.kind === 'kp').map((t) => t.id)).toEqual(['kpblurtext5'])
-    expect(tplOf({ id: 'a', kind: 'kp' } as any)).toBe('kpblurtext5')
+  it('шаблон один; экран kind kp — всегда kp', () => {
+    expect(TEMPLATES.filter((t) => t.kind === 'kp').map((t) => t.id)).toEqual(['kp'])
+    expect(tplOf({ id: 'a', kind: 'kp' } as any)).toBe('kp')
   })
   it('JSON экрана: применили без правок — ничего лишнего; неизвестный ключ (старый флаг) не проходит', () => {
     const s: any = { id: 'k1', kind: 'kp', text: 'Pytanie?', ideal: 'Odpowiedź' }

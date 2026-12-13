@@ -180,19 +180,22 @@ export const SKILLS: Record<string, string[]> = { ...Object.assign({}, ...DEFS.m
 for (const id of BOOK_TPL) SKILLS['pg_' + id] = SKILLS[id]
 for (const id of MF_IDS) SKILLS[id] = id === 'mfinfo' || id === 'mf314' ? ['R'] : ['W']          // «Учебник 1:1» — те же навыки
 /** Какой это шаблон из меню «Exercise» (TEMPLATES) — по типу экрана и его настройкам: для миниатюры и тегов на ветке урока */
-// Язык — в самом типе (24.11.2026), только у упражнений с ИИ: «pl-kpblurtext5», «en-talkptt», «es-talk». Язык берётся только из типа, менять его нельзя.
+// Язык — в самом типе (24.11.2026), только у упражнений с ИИ: «pl-talk», «en-talkptt», «es-talk». Язык берётся только из типа, менять его нельзя.
 // pl- — польский (Ответ по смыслу, разговор, рация), en_… — английский, es_… — испанский. Остальные (choice, pairs…) — без языка, как были.
 // Внутри (экраны в курсах, пресеты в базе) — прежние ID без языка (kp, talkptt-1): старые курсы и JSON читаются как раньше.
 export type TplLang = 'pl' | 'en' | 'es' | ''
 const PL_TPL = new Set([...DEFS.flatMap((d) => d.templates.filter((x) => x.lang === 'pl').map((x) => x.id))])          // польские — по описанию типа (templates[].lang)
 export const tplLang = (id: string): TplLang => (id.startsWith('es_') ? 'es' : id.startsWith('en_') ? 'en' : PL_TPL.has(id) ? 'pl' : '')
-/** ID шаблона → ID с языком: kpblurtext5 → pl-kpblurtext5, es_talk → es-talk, en_talkptt → en-talkptt; без ИИ — как есть (choice) */
-export const typeId = (id: string) => (id.startsWith('es_') ? 'es-' + id.slice(3) : id.startsWith('en_') ? 'en-' + id.slice(3) : tplLang(id) ? tplLang(id) + '-' + id : id)
-/** «pl-kpblurtext5», «es-talkptt» → ID шаблона; язык не тот — null */
+// Плитки без приставки языка в имени типа (bare: «kp») и прежние ID плиток (was) — по описанию типа
+const BARE = new Set(DEFS.flatMap((d) => d.templates.filter((x) => x.bare).map((x) => x.id)))
+const WAS: Record<string, string> = Object.fromEntries(DEFS.flatMap((d) => d.templates.flatMap((x) => (x.was ?? []).map((o) => [o, x.id]))))
+/** ID шаблона → ID с языком: talk → pl-talk, es_talk → es-talk, en_talkptt → en-talkptt; без ИИ — как есть (choice) */
+export const typeId = (id: string) => (id.startsWith('es_') ? 'es-' + id.slice(3) : id.startsWith('en_') ? 'en-' + id.slice(3) : tplLang(id) && !BARE.has(id) ? tplLang(id) + '-' + id : id)
+/** «kp», «es-talkptt» (и прежнее «pl-kpblurtext5») → ID шаблона; язык не тот — null */
 export function tplFromType(t: string): string | null {
   const m = /^(pl|en|es)-(.+)$/.exec(String(t))
-  if (!m) return TEMPLATES.some((x) => x.id === t) ? t : null
-  const id = m[1] === 'es' ? 'es_' + m[2] : m[1] === 'en' && TEMPLATES.some((x) => x.id === 'en_' + m[2]) ? 'en_' + m[2] : m[2]          // en-talk → en_talk, en-talkptt → en_talkptt
+  if (!m) { const id = WAS[t] ?? t; return TEMPLATES.some((x) => x.id === id) ? id : null }
+  const id = m[1] === 'es' ? 'es_' + m[2] : m[1] === 'en' && TEMPLATES.some((x) => x.id === 'en_' + m[2]) ? 'en_' + m[2] : WAS[m[2]] ?? m[2]          // en-talk → en_talk, en-talkptt → en_talkptt
   return TEMPLATES.some((x) => x.id === id) && tplLang(id) === m[1] ? id : null
 }
 export function tplOf(s: Step): string {
@@ -390,7 +393,7 @@ export function stepsFromJson(text: string): { steps: Step[]; bad: number } | nu
   }
   // чужой формат JSON (например, вопросы Karta Polaka от Gemini) → экраны: узнаёт и разбирает сам тип (parseJson в def.ts)
   for (const d of DEFS) { const r = d.parseJson?.(v); if (r) { v = r; break } }
-  const root = typeof v?.type === 'string' && Array.isArray(v?.steps) ? v.type : ''          // { type: kpblurtext5, steps: [{ text, ideal }] } — тип на все экраны
+  const root = typeof v?.type === 'string' && Array.isArray(v?.steps) ? v.type : ''          // { type: kp, steps: [{ text, ideal }] } — тип на все экраны
   const list0 = Array.isArray(v) ? v : Array.isArray(v?.steps) ? v.steps : v?.kind || v?.type ? [v] : null
   const list = list0?.map((o: any) => (root && o && typeof o === 'object' && !o.kind && !o.type ? { ...o, type: root } : o))
   if (!list?.length || !list.some((o: any) => o?.kind || o?.type)) return null

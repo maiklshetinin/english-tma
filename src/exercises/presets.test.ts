@@ -8,12 +8,12 @@ import { stepJson, applyStepJson } from '../utils/lesson'
 afterEach(() => setPresets({}))
 describe('настройки упражнения курса («{ }» на плитке меню)', () => {
   it('общие настройки курса — у всех экранов без своих; свои у экрана главнее', () => {
-    setPresets({ kpblurtext5: { ballTool: 'Общий', pass: 70 } })
+    setPresets({ kp: { ballTool: 'Общий', pass: 70 } })
     expect(kpCfg({}).ballTool).toBe('Общий'); expect(kpCfg({}).pass).toBe(70)
     expect(kpCfg({ ballTool: 'Свой', pass: 80 })).toMatchObject({ ballTool: 'Свой', pass: 80 })
   })
   it('JSON экрана без изменений — экран не отрывается от общих; совпало с общим — не хранится', () => {
-    setPresets({ kpblurtext5: { ballTool: 'Общий' } })
+    setPresets({ kp: { ballTool: 'Общий' } })
     const s: any = { id: 'a', kind: 'kp', text: 'Q', ideal: 'A' }
     expect(applyStepJson(s, JSON.stringify({ ...stepJson(s), ballTool: 'Общий' }))).toBe('')
     expect(s).toEqual({ id: 'a', kind: 'kp', text: 'Q', ideal: 'A' })
@@ -23,10 +23,10 @@ describe('настройки упражнения курса («{ }» на пл�
     expect(presetJson('talkptt')).toMatchObject({ voice: 'Puck' })
     for (const k of ['lang', 'lock', 'guard']) expect(presetJson('talkptt')).not.toHaveProperty(k)          // 24.11.2026: язык зашит в тип
     expect(talkCfg({ ptt: true })).toMatchObject({ lang: 'pl-PL', guard: 'Odpowiadaj wyłącznie po polsku.' })
-    const j = { ...presetJson('kpblurtext5'), ballTool: 'Моя функция', pass: 60 }
-    expect(presetFromJson('kpblurtext5', JSON.stringify(j)).fields).toEqual({ ballTool: 'Моя функция' })
+    const j = { ...presetJson('kp'), ballTool: 'Моя функция', pass: 60 }
+    expect(presetFromJson('kp', JSON.stringify(j)).fields).toEqual({ ballTool: 'Моя функция' })
     expect(presetFromJson('talk', JSON.stringify({ lock: '', lang: 'en-US', voice: 'Puck' })).fields).toEqual({ voice: 'Puck' })
-    expect(presetKeys('kpblurtext5')).toEqual(expect.arrayContaining(['ballPrompt', 'ballTool']))
+    expect(presetKeys('kp')).toEqual(expect.arrayContaining(['ballPrompt', 'ballTool']))
   })
   it('рация pl и en — общие настройки курса у каждой свои (talkptt, en_talkptt); старый talkptt2 читается как en_talkptt', () => {
     setPresets({ talkptt: { voice: 'KP' }, en_talkptt: { voice: 'EN' } })
@@ -48,5 +48,14 @@ describe('настройки упражнения курса («{ }» на пл�
     setPresets({ es_talkptt: { voice: 'Puck' }, talkptt: { lang: 'es-ES' } })
     expect(talkCfg({ ptt: true, lang: 'es-ES' })).toMatchObject({ lang: 'es-ES', voice: 'Puck', guard: 'Responde solo en español.' })
     expect(talkCfg({ ptt: true }).lang).toBe('pl-PL')
+  })
+})
+
+describe('прежний ID плитки kpblurtext5', () => {
+  it('настройки и пресеты курса переезжают под kp; новое имя главнее старого', async () => {
+    const { renameKeys } = await import('./presets')
+    expect(renameKeys({ kpblurtext5: { pass: 70 }, 'kpblurtext5-2': { name: 'A' } })).toEqual({ kp: { pass: 70 }, 'kp-2': { name: 'A' } })
+    expect(renameKeys({ kpblurtext5: { pass: 70 }, kp: { pass: 80 } })).toEqual({ kp: { pass: 80 } })
+    const same = { kp: {} }; expect(renameKeys(same)).toBe(same)
   })
 })

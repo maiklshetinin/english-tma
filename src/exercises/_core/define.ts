@@ -12,7 +12,7 @@ import type { RHit } from '../../pages/review/utils'          // тоже тол
 export interface BookDef { n: number; en: string; also?: string; pic?: boolean }
 
 /** Плитка в меню «Exercise». make() — «рыба»: готовый к прохождению экран БЕЗ id и kind (их добавит lesson.ts) */
-export interface TemplateDef { id: string; t: string; d: string; make: () => Record<string, any>; book?: BookDef; lang?: 'pl' | 'en' | 'es'; tab?: string; group?: { t: string; d: string } }          // tab — вкладка меню редактора, если не основная «Как в Busuu» («kp», «es»); group — заголовок группы плитки на такой вкладке (там у каждой плитки своя группа; нет — название и описание плитки); lang — язык плитки (для имени типа в JSON «pl-talk», «es-talk»); нет — без языка
+export interface TemplateDef { id: string; t: string; d: string; make: () => Record<string, any>; book?: BookDef; lang?: 'pl' | 'en' | 'es'; bare?: boolean; was?: string[]; tab?: string; group?: { t: string; d: string } }          // tab — вкладка меню редактора, если не основная «Как в Busuu» («kp», «es»); group — заголовок группы плитки на такой вкладке (там у каждой плитки своя группа; нет — название и описание плитки); lang — язык плитки (для имени типа в JSON «pl-talk», «es-talk»); нет — без языка
 
 /** Что плеер говорит упражнению про текущий показ */
 export interface PlayEnv {

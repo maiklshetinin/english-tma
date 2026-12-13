@@ -11,7 +11,7 @@ function legacyTplOf(s: any): string {
   if (s.kind === 'choice') return s.show === 'text' ? 'audiotest' : 'choice'
   // «Собери слово» (по буквам) и «Повтори за диктором» убраны из меню как дубли (17.11.2026): старые такие экраны работают как раньше,
   // а в меню и на ветке — «Собери фразу» и «Повтори слово»
-  if (s.kind === 'kp') return 'kpblurtext5'          // «Ответ по смыслу» — единственная плитка типа
+  if (s.kind === 'kp') return 'kp'          // «Ответ по смыслу» — единственная плитка типа
   if (s.kind === 'order') return 'order'
   if (s.kind === 'speak') return 'sayword'
   if (s.kind === 'gap') return s.opts?.length ? 'fill' : isWhole(s.phrase) ? 'translate' : hasHint(s.phrase) ? 'brackets' : 'type'
