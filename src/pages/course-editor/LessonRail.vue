@@ -18,6 +18,7 @@ import { assemble } from '../../exercises/assemble'
 import { defOf } from '../../exercises/defs'
 import { requests } from '../../exercises/requests'
 import JsonModal from './JsonModal.vue'
+import { presetFor } from '../../exercises/presets'
 import { stepSchema } from '../../exercises/schema'          // «Что принимает» в окне JSON экрана (23.11.2026)          // правка JSON — большое окно «как в VS Code» (21.11.2026)
 import { KINDS, FINAL, STEPS_MAX, OPTS_MAX, PAIRS_MAX, stepIssue, stepRefs, cardToIntro, cardToOpt, cardToPair, stepMin, fmtMin, MIN_CHOICES, KIND_MIN, RAIL_X0, PHONE_W, SCR_SCALE, SCR_W, SCR_GAP, SCR_MIN_H } from '../../utils/lesson'
 
@@ -280,8 +281,17 @@ const copied = ref(null)
 const jsonEdit = reactive({}), jsonErr = reactive({})
 function jsonStart(s) { for (const k in jsonEdit) delete jsonEdit[k]; jsonEdit[s.id] = JSON.stringify(stepJson(s), null, 2); jsonErr[s.id] = '' }          // окно — одно на всех
 function jsonStop(s) { delete jsonEdit[s.id]; delete jsonErr[s.id] }
+// Настройки курса / пресета экрана: в окне JSON они видны, но своими у экрана не становятся
+const presetOf = (s) => presetFor(tplOf(s), s.pv) ?? {}
+function withoutPreset(s, text) {          // значение как в пресете — убираем: экран и дальше берёт его из пресета
+  let o; try { o = JSON.parse(text) } catch { return text }          // не разбирается — ошибку покажет applyStepJson
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return text
+  const norm = (v) => JSON.stringify(typeof v === 'string' ? v.trim() : v)
+  for (const [k, v] of Object.entries(presetOf(s))) if (k !== 'name' && k in o && norm(o[k]) === norm(v)) delete o[k]
+  return JSON.stringify(o)
+}
 function jsonApply(s) {
-  const e = applyStepJson(s, jsonEdit[s.id] ?? ''); if (e) { jsonErr[s.id] = e; return }
+  const e = applyStepJson(s, withoutPreset(s, jsonEdit[s.id] ?? '')); if (e) { jsonErr[s.id] = e; return }
   jsonStop(s); rk[s.id] = (rk[s.id] ?? 0) + 1; changed()          // экран пересобрать с новыми полями
 }
 // «Как собирается» (21.11.2026): что из этого JSON уйдёт в модели — у «Ответа по смыслу» и «Разговора»; при правке — по тексту в поле
@@ -339,7 +349,7 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
         </div>
       </div>
       <!-- JSON экрана (кнопка «{ }», 21.11.2026) — сразу большое окно: посмотреть, править, «Как собирается», скопировать -->
-      <JsonModal v-if="jsonEdit[s.id] != null" v-model="jsonEdit[s.id]" :source="s.src ?? null" :schema="stepSchema(s)" :reqs="hasHow(s) ? reqsOf(s) : null" :kind="s.kind" :tpl="tplOf(s)" :readonly="readonly" :title="'JSON экрана · ' + tplTitle(s)" :sub="readonly ? 'Экран другого курса — только посмотреть и скопировать' : 'Все настройки — с текущими значениями. Поменяете — только у этого экрана; не трогали — берётся из курса («{ }» на плитке)'" :how="hasHow(s) ? howOf(s) : null" :note="hasHow(s) ? ownNote(s) : ''" :error="jsonErr[s.id]" @apply="jsonApply(s)" @close="jsonStop(s)">
+      <JsonModal v-if="jsonEdit[s.id] != null" v-model="jsonEdit[s.id]" :source="s.src ?? null" :pinned="Object.keys(presetOf(s))" :schema="stepSchema(s)" :reqs="hasHow(s) ? reqsOf(s) : null" :kind="s.kind" :tpl="tplOf(s)" :readonly="readonly" :title="'JSON экрана · ' + tplTitle(s)" :sub="readonly ? 'Экран другого курса — только посмотреть и скопировать' : 'Все настройки — с текущими значениями. Поменяете — только у этого экрана; не трогали — берётся из курса («{ }» на плитке)'" :how="hasHow(s) ? howOf(s) : null" :note="hasHow(s) ? ownNote(s) : ''" :error="jsonErr[s.id]" @apply="jsonApply(s)" @close="jsonStop(s)">
         <template #actions><button class="mcp" :class="{ ok: copied === s.id }" title="Скопировать экран — потом Ctrl+V на холсте или «Вставить» на ветке; JSON — образец для ИИ" @click="copyJson(s)">{{ copied === s.id ? 'Скопировано ✓' : 'Скопировать экран' }}</button></template>
       </JsonModal>
       <div :ref="watchCard" class="card" :class="[s.kind, { book: !!(s.bk && BOOK[s.bk]), bkpg: !!(s.bk && BOOK[s.bk]) && s.bs === 'page', bkqa: s.bk === 'bkqa' && s.bs === 'page', on: sel === s.id, editing: isEdit(s), now: !isEdit(s) && i === run.at, fixh: isEdit(s) }]" :data-id="s.id" :data-view="isEdit(s) ? 0 : 1" :data-edit="isEdit(s) ? 1 : 0" :style="fixH(s)" @pointerdown.stop="emit('select', s.id); cardDown($event, s)" @wheel="ownWheel">

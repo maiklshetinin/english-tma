@@ -22,6 +22,7 @@ const props = defineProps({
   schema: { type: Array, default: null }, kind: { type: String, default: '' },
   tpl: { type: String, default: '' },          // ID шаблона (24.11.2026): строка «тип: talkptt · Разговор · рация · по полям: kind, ptt…» под заголовком
   source: { type: Object, default: null },          // «Исходник» (26.11.2026): JSON экрана ровно как его перетащили на доску (step.src)
+  pinned: { type: Array, default: () => [] },          // ключи из настроек курса / пресета экрана — слева не прячем
   reqs: { type: Array, default: null },          // «Запрос в API» (24.11.2026, exercises/requests.ts): [{ to, via, body, note?, own? }] — по тексту в поле          // что принимает упражнение (schema.ts)
 })
 const emit = defineEmits(['update:modelValue', 'apply', 'close'])
@@ -39,7 +40,7 @@ function prune(t) {
   if (props.readonly || !props.schema) return t
   let o; try { o = JSON.parse(t) } catch { return t }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return t
-  const keep = new Set(['kind', 'text', 'ideal', 'star', 'n', ...Object.keys(props.source ?? {})]), def = new Map(props.schema.map((x) => [x.key, x.def]))
+  const keep = new Set(['kind', 'text', 'ideal', 'star', 'n', ...Object.keys(props.source ?? {}), ...props.pinned]), def = new Map(props.schema.map((x) => [x.key, x.def]))
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   for (const k of Object.keys(o)) {
     if (keep.has(k)) continue
