@@ -168,6 +168,22 @@ function pickKey(s) {
 }
 function apply() { if (props.readonly || !parsed.value.ok || issues.value.length) return; const f = softNl(text.value); if (f !== text.value) text.value = f; emit('apply') }          // переносы внутри строк — в \n перед сохранением
 
+// Кнопка в углу поля: копируем JSON как есть в окне; надпись показывает, получилось или нет
+const copiedAll = ref('')          // '' | 'ok' | 'err'
+let copiedT = 0
+async function copyAll() {
+  const v = softNl(text.value)
+  let ok = false
+  try { await navigator.clipboard.writeText(v); ok = true } catch {
+    const t = document.createElement('textarea'); t.value = v; t.style.position = 'fixed'; t.style.opacity = '0'
+    document.body.appendChild(t); t.select()
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    t.remove()
+  }
+  copiedAll.value = ok ? 'ok' : 'err'
+  clearTimeout(copiedT); copiedT = setTimeout(() => { copiedAll.value = '' }, 1800)
+}
+
 function fmt() { if (props.readonly) return; if (!parsed.value.ok) { if (parsed.value.line) ed.value?.goLine(parsed.value.line); return } text.value = JSON.stringify(JSON.parse(softNl(text.value)), null, 2) }
 function flipWrap() { wrap.value = !wrap.value; keep('tma.jsonWrap', wrap.value) }
 function flipHow() { howOn.value = !howOn.value; keep('tma.jsonHow', howOn.value) }
@@ -203,7 +219,14 @@ onMounted(() => nextTick(() => ed.value?.focus()))
           <slot name="actions" />
         </div>
         <div class="jm-body" :class="{ split: !!sideOf }">
-          <JsonEdit ref="ed" v-model="text" box="jm-ed" :theme="jsonTheme" :wrap="wrap" :bad="parsed.ok ? 0 : parsed.line" :readonly="readonly" aria-label="JSON" @caret="pos = $event" />
+          <div class="jm-code">
+            <JsonEdit ref="ed" v-model="text" box="jm-ed" :theme="jsonTheme" :wrap="wrap" :bad="parsed.ok ? 0 : parsed.line" :readonly="readonly" aria-label="JSON" @caret="pos = $event" />
+            <button type="button" class="jm-copy" :class="copiedAll" :title="copiedAll === 'ok' ? 'Скопировано' : copiedAll === 'err' ? 'Не скопировалось' : 'Скопировать весь JSON'" :aria-label="copiedAll === 'ok' ? 'Скопировано' : copiedAll === 'err' ? 'Не скопировалось' : 'Скопировать весь JSON'" @click="copyAll">
+              <svg v-if="!copiedAll" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2" /><path d="M15.5 8.5V6.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v6.6a2.2 2.2 0 0 0 2.2 2.2h1.8" /></svg>
+              <svg v-else-if="copiedAll === 'ok'" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
           <aside v-if="sideOf === 'keys'" class="jm-how jm-keys">
             <p class="n">Такой объект принимает это упражнение. <b class="kin">Подсвечено</b> — есть в вашем JSON; <span class="kout">серое</span> — можно добавить (нажмите — вставится с текущим значением); <code>?</code> — необязательный.</p>
             <p v-for="x in issues" :key="x.key + x.msg" class="w">✕ {{ x.msg }}</p>
@@ -287,6 +310,12 @@ header { display: flex; align-items: center; gap: 8px } .jm-t { display: grid; g
 .jm-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 10px }
 .jm-body.split { grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr) }
 .jm-body :deep(.jm-ed) { min-height: 0; height: 100% }
+.jm-code { position: relative; display: grid; min-width: 0; min-height: 0 }
+.jm-copy { position: absolute; top: 6px; right: 6px; z-index: 2; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; padding: 0; background: #fff; color: #4b4b4b; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer }
+.jm-copy svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.jm-copy:hover { background: #f0f1f3 }
+.jm.vs .jm-copy { background: #fdf6e3; color: #586e75 } .jm.vs .jm-copy:hover { background: #efe7d3 } .jm.dark .jm-copy { background: #1e1e1e; color: #bbb } .jm.dark .jm-copy:hover { background: #3a3d41 }
+.jm .jm-copy.ok, .jm .jm-copy.ok:hover { background: #3b8a11; color: #fff } .jm .jm-copy.err, .jm .jm-copy.err:hover { background: #d92d20; color: #fff }
 .jm-how { min-height: 0; overflow: auto; display: grid; align-content: start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #f7f8fa; font-size: 12px }
 .jm.dark .jm-how { background: #1e1e1e }
 .jm-how section { display: grid; gap: 3px } .jm-how b { font-size: 11.5px; font-weight: 900; color: #777 }
