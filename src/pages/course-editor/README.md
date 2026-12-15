@@ -8,6 +8,7 @@
 | `LessonRail.vue` | ветка урока: экраны и их правка на месте |
 | `ExerciseMini.vue` | миниатюра экрана (значки в меню «Exercise» и на ветке) |
 | `JsonModal.vue`, `JsonEdit.vue`, `jsonTheme.js` | окно JSON экрана / урока / настроек, редактор кода и тема |
+| `lessonJson.js` | «Скачать JSON» у урока: массив упражнений, собранный с экранов (type, text, ideal, star, n), имя файла — Chapter-первый-последний n |
 
 Общее с остальным приложением остаётся снаружи: `pages/courses/components/LessonPlayer.vue` (его же использует ученик),
 `utils/lesson.ts`, `utils/shrink.ts` (им пользуется и упражнение `talk`), `exercises/` (свой раздел),

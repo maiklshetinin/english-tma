@@ -24,6 +24,7 @@ import BackButton from '../../components/BackButton.vue'
 import { useRouter, useRoute } from 'vue-router'
 import { API, apiRequest, fb, isDemo } from '../../firebase'
 import { showToast } from '../../composables/useToast'
+import { downloadLessonJson } from './lessonJson.js'
 import { live, liveSend, setWhere, onLive } from '../../composables/useLive'
 import PresenceBar from '../../components/PresenceBar.vue'
 import LessonRail from './LessonRail.vue'
@@ -1966,6 +1967,13 @@ function onWinWheel(e) { if ((e.ctrlKey || e.metaKey) && board.value && !board.v
 onMounted(() => { addEventListener('keydown', onKey); addEventListener('keyup', onKeyUp); addEventListener('wheel', onWinWheel, { passive: false }); addEventListener('paste', onPaste); addEventListener('dragover', keepPage); addEventListener('drop', keepPage) })
 onUnmounted(() => { removeEventListener('keydown', onKey); removeEventListener('keyup', onKeyUp); removeEventListener('wheel', onWinWheel); removeEventListener('paste', onPaste); removeEventListener('dragover', keepPage); removeEventListener('drop', keepPage) })
 
+// Скачать упражнения урока одним файлом — массив JSON (формат tools/json: type, text, ideal, n…)
+function downloadLesson(x) {
+  const i = doc.items.findIndex(v => v.id === x.id)          // глава урока — ближайшая «unit» выше него на рельсе
+  let ch = ''; for (let k = i - 1; k >= 0 && i >= 0; k--) if (doc.items[k].type === 'unit') { ch = doc.items[k].title; break }
+  const name = downloadLessonJson(x, ch)
+  showToast(name ? `Скачано: ${name}` : 'В уроке нет упражнений — скачивать нечего')
+}
 function exportJson() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })); a.download = 'course.json'; a.click()
 }
@@ -2107,7 +2115,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
               <i class="cvs" />
               <button title="Фото на кружок урока (обрежем по кругу и сожмём)" @click="pickFile(x, 'photo')"><svg viewBox="0 0 24 24" v-html="T.photo.ic" /></button>
               <button title="Кружок (видео) на кружок урока" @click="pickFile(x, 'video')"><svg viewBox="0 0 24 24" v-html="T.video.ic" /></button>
-              <button v-if="x.ck" class="rm" title="Убрать обложку" @click="dropCover(x)">✕</button><i class="cvs" /><button class="rm" :class="{ off: lastLesson(x) }" :title="lastLesson(x) ? 'Единственный урок в Chapter — удалить нельзя' : x.type === 'checkpoint' ? 'Удалить чекпоинт (Delete)' : 'Удалить урок (Delete)'" @click="remove()"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg></button>
+              <button v-if="x.ck" class="rm" title="Убрать обложку" @click="dropCover(x)">✕</button><button :disabled="!x.steps?.length" :title="x.steps?.length ? 'Скачать упражнения урока — один файл, массив JSON' : 'В уроке пока нет упражнений'" @click="downloadLesson(x)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" /></svg></button><i class="cvs" /><button class="rm" :class="{ off: lastLesson(x) }" :title="lastLesson(x) ? 'Единственный урок в Chapter — удалить нельзя' : x.type === 'checkpoint' ? 'Удалить чекпоинт (Delete)' : 'Удалить урок (Delete)'" @click="remove()"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg></button>
             </div>
             <!-- карточка урока, как её увидит ученик (как в Busuu): тип, примерное время, «Поехали!» — пройти урок целиком -->
             <div v-if="peekOf(x)" class="lpv" @pointerdown.stop @dblclick.stop>
@@ -2657,7 +2665,7 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .ts small { display: grid; gap: 1px; font-size: 11.5px; font-weight: 600; color: var(--hint); text-align: center; line-height: 1.25 } .ts small b { font-size: 14px; font-weight: 800; color: #2c2c2c }
 .cov { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #1e1e1e; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); z-index: 31 }
 .cov button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: #fff; cursor: pointer; font: inherit; font-size: 13px } .cov button:hover { background: #3a3a3a }
-.cov svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .cov .rm { color: #ff8f8f } .cov .rm.off { opacity: .35; cursor: not-allowed } .cvs { width: 1px; margin: 6px 2px; background: #444 }
+.cov svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .cov .rm { color: #ff8f8f } .cov .rm.off { opacity: .35; cursor: not-allowed } .cov button:disabled { opacity: .35; cursor: not-allowed } .cov button:disabled:hover { background: none } .cvs { width: 1px; margin: 6px 2px; background: #444 }
 .rin.lin { width: 100%; box-sizing: border-box; padding: 4px 8px; border: 2px solid rgba(255, 255, 255, .75); border-radius: 8px; background: rgba(255, 255, 255, .18); color: #fff; font-size: 18px; font-weight: 900 }
 .rin.lin::placeholder { color: rgba(255, 255, 255, .7) } .rin.lin:focus { border-color: #fff; background: rgba(255, 255, 255, .26) }
 .rin.lin.sub { font-size: 14px; font-weight: 500 } 

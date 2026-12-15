@@ -21,7 +21,6 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },          // только посмотреть: без «Применить», поле не правится
   schema: { type: Array, default: null }, kind: { type: String, default: '' },
   tpl: { type: String, default: '' },          // ID шаблона (24.11.2026): строка «тип: talkptt · Разговор · рация · по полям: kind, ptt…» под заголовком
-  source: { type: Object, default: null },          // «Исходник» (26.11.2026): JSON экрана ровно как его перетащили на доску (step.src)
   pinned: { type: Array, default: () => [] },          // ключи из настроек курса / пресета экрана — слева не прячем
   reqs: { type: Array, default: null },          // «Запрос в API» (24.11.2026, exercises/requests.ts): [{ to, via, body, note?, own? }] — по тексту в поле          // что принимает упражнение (schema.ts)
 })
@@ -35,12 +34,12 @@ const tplInfo = computed(() => {
   return { id: typeId(t.id), t: t.t, keys: TPL_KEYS.filter((k) => s[k] !== undefined && s[k] !== false).map((k) => (s[k] === true ? k : `${k}: "${s[k]}"`)) }
 })
 // 13.12.2026: при открытии слева — только то, что задано у этого экрана: ключи, чьё значение равно умолчанию шаблона/курса (промпты, pass, topic,
-// пустой request…), убираем — они берутся из курса сами и видны в «Что принимает» (нажать — вставить обратно). kind/text/ideal/star/n и всё, что было в исходнике, остаются.
+// пустой request…), убираем — они берутся из курса сами и видны в «Что принимает» (нажать — вставить обратно). kind/text/ideal/star/n остаются.
 function prune(t) {
   if (props.readonly || !props.schema) return t
   let o; try { o = JSON.parse(t) } catch { return t }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return t
-  const keep = new Set(['kind', 'text', 'ideal', 'star', 'n', ...Object.keys(props.source ?? {}), ...props.pinned]), def = new Map(props.schema.map((x) => [x.key, x.def]))
+  const keep = new Set(['kind', 'text', 'ideal', 'star', 'n', ...props.pinned]), def = new Map(props.schema.map((x) => [x.key, x.def]))
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   for (const k of Object.keys(o)) {
     if (keep.has(k)) continue
@@ -125,24 +124,22 @@ function ownReq(name) {
 let first = {}; try { first = JSON.parse(start) ?? {} } catch { /* */ }
 const known = computed(() => { if (!props.schema) return null; const s = [...props.schema]; for (const k of Object.keys(first)) if (!s.some((x) => x.key === k)) s.push({ key: k, type: 'any', label: 'было в JSON при открытии' }); return s })
 // «Исходник» (26.11.2026): из чего собран экран — как он приходит из tools/json (make-json.py): тип + данные вопроса, с комментариями
-// Показываем ровно тот объект, что перетащили (props.source): свои поля не добавляем; комментарии — только подписи к ним
+// Собирается по экрану, как он сейчас в окне: свои поля не добавляем; комментарии — только подписи к ним
 const SRC = { type: 'ID упражнения — серый тег на плитке в меню Exercise; шаблон, промпты и настройки — из него и «{ }» курса', kind: 'вид экрана', text: 'вопрос — его видит ученик',
   ideal: 'эталон: ==…== выделение, **…** жирное', star: 'обязательный вопрос — красная ★', n: 'номер в домашке → на ветке и «вопросы 1–5» на пути' }
-// 13.12.2026: у экранов без запомненного исходника (talk, kp и другие, собранные в редакторе или до 26.11) вкладка не пустая:
-// собираем файл в том виде, как он лежит в tools/json — { type, text, ideal, star, n, …свои поля }. Берём только то, что задаёт автор:
+// 13.12.2026: собираем файл в том виде, как он лежит в tools/json — { type, text, ideal, star, n, …свои поля }. Берём только то, что задаёт автор:
 // text / ideal / star / n и ключи, чьё значение отличается от шаблона и от умолчаний курса (промпты, голос, модель — из шаблона, не из файла).
-// Это восстановление по экрану на момент открытия окна, а не настоящий файл: так и подписано. Настоящий исходник (s.src) всегда главнее.
+// Это сборка по экрану на момент открытия окна (запоминания «как перетащили» больше нет).
 const SRC_FIRST = ['text', 'ideal', 'star', 'n']
 // минимум, как приходит файл: type + вопрос (text, ideal, star, n). Всё остальное — из шаблона и «{ }» курса, в файле его нет
 const rebuilt = computed(() => {
-  if (props.source || !tplInfo.value || !first || typeof first !== 'object' || Array.isArray(first)) return null
+  if (!tplInfo.value || !first || typeof first !== 'object' || Array.isArray(first)) return null
   const o = { type: tplInfo.value.id }
   for (const k of SRC_FIRST) { const v = first[k]; if (v != null && v !== '' && v !== false && v !== 0) o[k] = v }
   return o
 })
-const srcObj = computed(() => props.source ?? rebuilt.value ?? null)
-const srcRebuilt = computed(() => !props.source && !!rebuilt.value)
-const srcTab = computed(() => !!props.source || !!tplInfo.value)
+const srcObj = computed(() => rebuilt.value)
+const srcTab = computed(() => !!tplInfo.value)
 const srcNote = (k) => SRC[k] ?? (props.schema ?? []).find((x) => x.key === k)?.label ?? ''
 const srcHtml = computed(() => { const o = srcObj.value; if (!o) return ''
   const ks = Object.keys(o), val = (v) => { const j = JSON.stringify(v, null, 2).replace(/\n/g, '\n  '); return `<span class="${typeof v === 'string' ? 'hs' : typeof v === 'number' ? 'hn' : 'hl'}">${esc(j)}</span>` }
@@ -241,12 +238,11 @@ onMounted(() => nextTick(() => ed.value?.focus()))
           <aside v-else-if="sideOf === 'src'" class="jm-how jm-src">
             <p class="n">Из чего собран этот экран — как он приходит из <code>tools/json/…</code> (Сделать JSON.bat). Только данные вопроса; всё остальное — промпты, флаги, модели — из шаблона упражнения и «{ }» курса.</p>
             <template v-if="srcObj">
-              <div class="rqh"><b>{{ srcRebuilt ? 'Исходник — собран по экрану' : 'Исходник — как перетащили на доску' }}</b><button type="button" class="rqc" title="Ровно этот JSON, без комментариев — как файл в tools/json" @click="copySrc">{{ copiedSrc ? '✓' : 'Копировать' }}</button></div>
+              <div class="rqh"><b>Исходник — собран по экрану</b><button type="button" class="rqc" title="Ровно этот JSON, без комментариев — как файл в tools/json" @click="copySrc">{{ copiedSrc ? '✓' : 'Копировать' }}</button></div>
               <pre class="rqb" v-html="srcHtml" />
-              <p v-if="srcRebuilt" class="n">Настоящего файла у этого экрана нет (собран в редакторе или перетащен до 26.11.2026), поэтому показан минимум: <code>type</code> и данные вопроса. Это восстановление по JSON на момент открытия окна. Перетащите файл на доску заново — у нового экрана будет настоящий исходник.</p>
-              <p v-else class="n">Поля — ровно те, что были в файле, ничего не добавлено. Комментарии — только подписи, в JSON их нет. Правка JSON слева исходник не меняет.</p>
+              <p class="n">Показан минимум: <code>type</code> и данные вопроса — то, что попадёт в файл при скачивании урока. Собрано по JSON слева на момент открытия окна.</p>
             </template>
-            <p v-else class="w">Исходника нет: экран собран в редакторе или перетащен до 26.11.2026, когда исходник ещё не запоминался. Перетащите JSON-файл на доску заново — у нового экрана он будет.</p>
+            <p v-else class="w">Для этого экрана исходник не собирается: шаблон не опознан.</p>
           </aside>
           <aside v-else-if="sideOf === 'req'" class="jm-how jm-req">
             <p class="n">Ровно эти объекты уходят по сети — собраны из JSON слева. Свои поля — в <code>"request": {{ '{' }} "имя": {{ '{' }} … } }</code>: лягут поверх (вложенное сливается, <code>null</code> — убрать поле). Имя — у каждого запроса справа.</p>
