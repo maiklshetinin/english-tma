@@ -24,7 +24,7 @@ import BackButton from '../../components/BackButton.vue'
 import { useRouter, useRoute } from 'vue-router'
 import { API, apiRequest, fb, isDemo } from '../../firebase'
 import { showToast } from '../../composables/useToast'
-import { downloadLessonJson } from './lessonJson.js'
+import { downloadLessonJson, downloadChapterJson } from './lessonJson.js'
 import { live, liveSend, setWhere, onLive } from '../../composables/useLive'
 import PresenceBar from '../../components/PresenceBar.vue'
 import LessonRail from './LessonRail.vue'
@@ -1974,6 +1974,13 @@ function downloadLesson(x) {
   const name = downloadLessonJson(x, ch)
   showToast(name ? `Скачано: ${name}` : 'В уроке нет упражнений — скачивать нечего')
 }
+// Скачать все упражнения Chapter одним файлом (уроки по порядку; на рельсе и на доске)
+const chapDlKids = (u) => (doc.items.includes(u) ? railKids(u) : kidsOf(u)) ?? []
+const chapDlHas = (u) => chapDlKids(u).some(v => v.steps?.length)
+function downloadChapter(u) {
+  const name = downloadChapterJson(u, chapDlKids(u))
+  showToast(name ? `Скачано: ${name}` : 'В Chapter нет упражнений — скачивать нечего')
+}
 function exportJson() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })); a.download = 'course.json'; a.click()
 }
@@ -2077,6 +2084,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
             <!-- меню главы, как в Figma: подсветка блока главы -->
             <div v-if="sel === x.id && !drag.on && renaming !== x.id" class="nbar chbar" :style="{ transform: `scale(${1 / view.z})` }" @pointerdown.stop @dblclick.stop>
               <button class="nb-i" title="Переименовать Chapter (Enter или двойной щелчок)" @click="rename(x)"><svg viewBox="0 0 24 24"><path d="M14.6 6.1l3.3 3.3" /><path d="M4.5 19.5l.8-3.9 10.4-10.4a2 2 0 0 1 2.9 0l.2.2a2 2 0 0 1 0 2.9L8.4 18.7z" /></svg></button>
+              <button class="nb-i" :disabled="!chapDlHas(x)" :title="chapDlHas(x) ? 'Скачать упражнения всей Chapter — один файл, массив JSON' : 'В Chapter пока нет упражнений'" @click="downloadChapter(x)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" /></svg></button>
               <i class="nb-s" />
               <div class="nb-g"><button class="nb-c" :class="{ open: chMenu === 'color' }" title="Цвет Chapter" @click="chMenu = chMenu === 'color' ? null : 'color'"><i :style="{ background: x.hlc ?? HL_DEF }" /><svg viewBox="0 0 24 24" class="dd"><path d="M7 10l5 5 5-5" /></svg></button>
                 <div v-if="chMenu === 'color'" class="nb-pop sw hlsw"><button v-for="c in HL_COLORS" :key="c" :style="{ background: c }" :class="{ on: (x.hlc ?? HL_DEF) === c }" @click="setHlc(x, c)" /></div></div>
@@ -2141,6 +2149,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
             <!-- меню главы, как в Figma: подсветка блока главы -->
             <div v-if="sel === x.id && !drag.on && renaming !== x.id" class="nbar chbar" :style="{ transform: `scale(${1 / view.z})` }" @pointerdown.stop @dblclick.stop>
               <button class="nb-i" title="Переименовать Chapter (Enter или двойной щелчок)" @click="rename(x)"><svg viewBox="0 0 24 24"><path d="M14.6 6.1l3.3 3.3" /><path d="M4.5 19.5l.8-3.9 10.4-10.4a2 2 0 0 1 2.9 0l.2.2a2 2 0 0 1 0 2.9L8.4 18.7z" /></svg></button>
+              <button class="nb-i" :disabled="!chapDlHas(x)" :title="chapDlHas(x) ? 'Скачать упражнения всей Chapter — один файл, массив JSON' : 'В Chapter пока нет упражнений'" @click="downloadChapter(x)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" /></svg></button>
               <i class="nb-s" />
               <div class="nb-g"><button class="nb-c" :class="{ open: chMenu === 'color' }" title="Цвет Chapter" @click="chMenu = chMenu === 'color' ? null : 'color'"><i :style="{ background: x.hlc ?? HL_DEF }" /><svg viewBox="0 0 24 24" class="dd"><path d="M7 10l5 5 5-5" /></svg></button>
                 <div v-if="chMenu === 'color'" class="nb-pop sw hlsw"><button v-for="c in HL_COLORS" :key="c" :style="{ background: c }" :class="{ on: (x.hlc ?? HL_DEF) === c }" @click="setHlc(x, c)" /></div></div>
@@ -2629,7 +2638,7 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .nb-s { width: 1px; height: 28px; margin: 0 6px; background: #3d3d3d }
 .nb-i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px } .nb-i.on:not(.au) { background: #383838 }
 .nb-i svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round }
-.nb-i.au { color: #bbb } .nb-i.au.on { background: #9747ff; color: #fff }
+.nb-i:disabled { opacity: .35; cursor: not-allowed } .nb-i:disabled:hover { background: none } .nb-i.au { color: #bbb } .nb-i.au.on { background: #9747ff; color: #fff }
 .nb-pop { position: absolute; left: 0; top: calc(100% + 8px); display: grid; gap: 2px; min-width: 150px; padding: 6px; border-radius: 10px; background: #1e1e1e; box-shadow: 0 6px 18px rgba(0, 0, 0, .3) }
 .nb-pop button { padding: 8px 10px; border-radius: 6px; text-align: left; font-size: 14px; font-weight: 600 } .nb-pop button:hover { background: #383838 } .nb-pop button.on { background: #0d99ff }
 .nb-pop.sw { top: auto; bottom: calc(100% + 14px); left: -12px; width: max-content; height: 58px; box-sizing: border-box; align-items: center; grid-template-columns: repeat(10, 32px); min-width: 0; gap: 8px; padding: 12px 14px; border-radius: 14px }

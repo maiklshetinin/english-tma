@@ -32,13 +32,31 @@ export function lessonFileName(chapterTitle, lesson, list = lessonSources(lesson
   return `${base}-${a === b ? a : a + '-' + b}.json`
 }
 
+/** Отдать браузеру массив как файл .json */
+function saveJson(list, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }))
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
 /** Скачать массив упражнений урока. Возвращает имя файла (пусто — упражнений нет) */
 export function downloadLessonJson(lesson, chapterTitle = '') {
   const list = lessonSources(lesson)
   if (!list.length) return ''
   const name = lessonFileName(chapterTitle, lesson, list)
-  const url = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }))
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 2000)
+  saveJson(list, name)
+  return name
+}
+
+/** Упражнения всей Chapter: уроки (и чекпоинт, если в нём свои экраны) по порядку — один общий массив */
+export const chapterSources = (lessons) => (lessons ?? []).flatMap(lessonSources)
+
+/** Скачать все упражнения Chapter одним файлом. Имя — название Chapter и диапазон номеров n: «Chapter 1-1-12.json».
+ *  Возвращает имя файла (пусто — во всех уроках нет упражнений) */
+export function downloadChapterJson(chapter, lessons) {
+  const list = chapterSources(lessons)
+  if (!list.length) return ''
+  const name = lessonFileName(chapter?.title, null, list)
+  saveJson(list, name)
   return name
 }
