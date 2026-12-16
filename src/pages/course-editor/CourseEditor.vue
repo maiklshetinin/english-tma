@@ -1221,7 +1221,7 @@ onUnmounted(() => removeEventListener('resize', onResize))
 const dots = computed(() => { let s = 20 * view.z; while (s < 10) s *= 4; return { backgroundSize: `${s}px ${s}px`, backgroundPosition: `${view.x}px ${view.y}px` } })
 
 // ---------- Раскладка рельса (в координатах холста; центр линии — x = 0) ----------
-const G = { step: 116, unitGap: 160 }
+const G = { step: 150, unitGap: 160 }
 const MINI_UP = 40          // 04.12.2026: плитки без живой миниатюры (только номер, название, навыки) — было 180. Над линией урока — плитки экранов (LessonRail → .rmi), им нужно место под экранами урока выше          // рельс всегда прямой («Волну» убрали)
 // за курсором мимо рельса: элементы структуры и где они лягут (в координатах холста)
 const flyTree = computed(() => {
@@ -1997,7 +1997,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
         <!-- Рисунки маркером -->
         <svg class="ink"><path v-for="k in doc.ink ?? []" :key="k.id" :d="inkD(k.p)" :stroke="k.c" :stroke-width="k.w" :class="{ on: isM(k.id) }" /><path ref="liveInk" stroke-width="4" /></svg>
         <!-- Наверху — название курса-шаблона и прогресс, как в Busuu; от них вниз идёт рельс -->
-        <div class="chead" :style="{ left: (layout[0]?.x ?? 0) + CH_X0 + 'px', top: railTail.y0 - 116 + 'px' }" @pointerdown.stop>
+        <div class="chead" :style="{ left: (layout[0]?.x ?? 0) + CH_X0 + 'px', top: railTail.y0 - 164 + 'px' }" @pointerdown.stop>
           <div class="cht"><input v-if="titleEdit" v-model="doc.title" class="rin big" data-ctitle @keydown.enter="titleEdit = false; save()" @keydown.esc="titleEdit = false" @blur="titleEdit = false; save()" /><b v-else title="Нажмите, чтобы переименовать курс" @click="editTitle">{{ doc.title || 'Курс' }}</b><small>шаблон</small></div>
           <div class="cpill"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg><b>{{ doc.progress }} из {{ tasksCount }}</b><span>·</span><b>{{ pct }}%</b></div>
         </div>
@@ -2497,7 +2497,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .lsel i:nth-child(1) { left: calc(-7px * var(--k)); top: calc(-7px * var(--k)) } .lsel i:nth-child(2) { right: calc(-7px * var(--k)); top: calc(-7px * var(--k)) } .lsel i:nth-child(3) { left: calc(-7px * var(--k)); bottom: calc(-7px * var(--k)) } .lsel i:nth-child(4) { right: calc(-7px * var(--k)); bottom: calc(-7px * var(--k)) }
 .chead { position: absolute; z-index: 2; display: grid; gap: 12px; cursor: default }
 .chead { transform: scale(2.5); transform-origin: 0 100% }          /* название курса и прогресс — крупно (в 2,5 раза), читаются и при «Весь курс» */
-.cht { display: flex; align-items: center; gap: 10px; white-space: nowrap } .cht b { font-size: 34px; font-weight: 900; cursor: text } .cht .rin.big { width: 380px; font-size: 30px }
+.cht { display: flex; align-items: center; gap: 10px; white-space: nowrap } .cht b { font-size: 68px; line-height: 1.2; font-weight: 900; cursor: text } .cht .rin.big { width: 560px; font-size: 60px }
 .cht small { padding: 2px 8px; border-radius: 7px; background: var(--border); color: #7a7f87; font-size: 12px; font-weight: 800 }
 .cpill { display: flex; align-items: center; gap: 8px; width: 380px; box-sizing: border-box; padding: 11px 14px; border: 1.5px solid #e2e2e2; border-radius: 14px; background: var(--card); font-size: 16px }
 .cpill svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round } .cpill span { color: var(--hint) }
@@ -2534,11 +2534,12 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .upen { background: rgba(0, 0, 0, .05) } .upen:hover { background: rgba(0, 0, 0, .06); color: var(--text) }
 .uh.ren { display: grid; gap: 2px } .rrow { display: flex; align-items: center; gap: 8px }
 .uh.ren .rin { width: 100%; border: 0; border-radius: 6px; background: rgba(13, 153, 255, .07); padding: 1px 4px; margin: 0 -4px; outline: none; caret-color: #0d99ff; box-shadow: none }
-.uh.ren .rin:focus { background: rgba(13, 153, 255, .12) } .uh.ren .rin.big { font-size: 20px; font-weight: 900 } .uh.ren .rin:not(.big) { font-size: 14px; font-weight: 600; color: #4b5563 }
+.uh.ren .rin:focus { background: rgba(13, 153, 255, .12) } .uh.ren .rin.big { font-size: 34px; font-weight: 900 } .uh.ren .rin:not(.big) { font-size: 14px; font-weight: 600; color: #4b5563 }
 .bead.ren { z-index: 10001 } .bead.on { z-index: 10000 } .upen { pointer-events: auto } .rrow .rin { flex: 1; min-width: 0 }
 .ctl { display: inline-flex; align-items: center; gap: 6px } .ctl .upen { width: 24px; height: 24px } .ctl .upen svg { width: 15px; height: 15px }      /* карандаш у названия урока — переименовать только по нему */
 .bead.s-l .ctl { flex-direction: row } .cap .rrow.lren { width: 100%; gap: 6px } .cap .rrow.lren .upen { width: 24px; height: 24px }
 .cap .rin.lren, .cap .lren .rin { border: 0; border-radius: 6px; background: rgba(13, 153, 255, .07); padding: 1px 4px; margin: 0 -4px; caret-color: #0d99ff; box-shadow: none }
+.cap .rrow.lren .rin { font-size: 28px; font-weight: 900 }
 .cap .rin.lren:focus, .cap .lren .rin:focus { background: rgba(13, 153, 255, .12) }
 .upen.fin-ok { opacity: 1; background: #0d99ff; color: #fff } .upen.fin-ok:hover { background: #0b85e0; color: #fff }
 .opi { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 1.8 } .opi path { fill: #fff; stroke: none } .opv { font-size: 13px; font-weight: 700; color: #fff; min-width: 34px; text-align: left }
@@ -2558,21 +2559,21 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .ic { width: 26px; height: 26px; stroke-width: 2 }
 .ok { position: absolute; left: 50%; bottom: -12px; width: 22px; height: 22px; margin-left: -11px; pointer-events: none; z-index: 2 }
 .ok circle { fill: #1fbe78; stroke: #fff; stroke-width: 2 } .ok path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
-.cap { left: calc(100% + 22px); width: 190px; gap: 2px; font-size: 15px; font-weight: 800; color: var(--text) }
-.cap small { font-size: 12.5px; font-weight: 600; color: var(--hint) }
+.cap { left: calc(100% + 22px); width: 270px; gap: 3px; font-size: 28px; font-weight: 900; color: var(--text) }
+.cap small { font-size: 16px; font-weight: 600; color: var(--hint) }
 /* 05.12.2026: плашка «Остановились» (только показ, как в курсе у ученика) */
-.rsm { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 6px; padding: 4px 9px; border-radius: 9px; background: #fff4e5; color: #b25e00; font-size: 12px; font-weight: 800; line-height: 1.3 }
+.rsm { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 6px; padding: 4px 9px; border-radius: 9px; background: #fff4e5; color: #b25e00; font-size: 14px; font-weight: 800; line-height: 1.3 }
 .rsm svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6 }
 html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb347 }
-.csub { font-size: 13.5px; font-weight: 500; color: #3b4048; line-height: 1.3 }      /* описание урока — как в Busuu: под жирным названием обычным шрифтом */
+.csub { font-size: 17px; font-weight: 500; color: #3b4048; line-height: 1.3 }      /* описание урока — как в Busuu: под жирным названием обычным шрифтом */
 .rin.sub { font-size: 13px; font-weight: 500 } .rin.tsel { font-size: 12.5px; font-weight: 700; max-width: 100%; padding: 4px 6px; border-radius: 8px; cursor: pointer } .lpv .lps { margin: -2px 0 0; font-size: 15px; font-weight: 500; opacity: 1 }
 .bead.s-l .cap { right: calc(100% + 22px) }
-.start { margin-bottom: 4px; padding: 2px 8px; border-radius: 6px; background: var(--c); color: #fff; font-size: 10px; box-shadow: none }
+.start { margin-bottom: 4px; padding: 2px 8px; border-radius: 6px; background: var(--c); color: #fff; font-size: 13px; box-shadow: none }
 /* юнит: заголовок главы и полоска прогресса */
 .bead.unit { width: auto; height: auto; margin: -40px 0 0 -46px; display: grid; gap: 10px; place-items: stretch; padding: 0; border-radius: 0; background: none !important; box-shadow: none !important; color: var(--text); cursor: grab; outline-offset: 10px }
 .bead.unit.todo { box-shadow: none } .bead.unit .sign, .bead.unit .no { display: none }
-.uh { display: flex; align-items: center; gap: 8px; width: 360px; white-space: nowrap }
-.uh b { font-size: 20px; font-weight: 900; overflow: hidden; text-overflow: ellipsis }
+.uh { display: flex; align-items: center; gap: 8px; width: 372px }
+.uh b { font-size: 34px; font-weight: 900; line-height: 1.15; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
 .uok { flex: none; width: 22px; height: 22px } .uok circle { fill: #1fbe78 } .uok path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
 .ubar { position: relative; width: 370px; height: 10px; border-radius: 6px; background: var(--border) } .ubar i { display: block; height: 100%; border-radius: 6px; background: #1fbe78; transition: width .25s }
 .ubar em { position: absolute; top: 50%; transform: translate(-50%, -50%); padding: 1px 7px; border-radius: 8px; background: #1fbe78; color: #fff; font-size: 11px; font-weight: 900; font-style: normal }
@@ -2774,7 +2775,7 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
   .tools { left: 8px; right: 8px; transform: none; height: 72px; justify-content: center } .tb { width: 64px } .tb svg { width: 26px; height: 26px } .tb small { font-size: 11px } .sticky { width: 72px } .sk { left: 12px; width: 48px; height: 48px } .sk.back { left: 17px } .tray { bottom: 92px } .tsep { display: none }
 }
 .rin { pointer-events: auto; width: 100%; margin: 0; padding: 2px 6px; border: 2px solid #0d99ff; border-radius: 6px; background: var(--card); font: inherit; font-size: 15px; font-weight: 800; color: var(--text); outline: none; user-select: text }
-.uh.ren { display: grid; gap: 4px } .rin.big { font-size: 20px; font-weight: 900 }
+.uh.ren { display: grid; gap: 4px } .rin.big { font-size: 34px; font-weight: 900 }
 .tray.inter .mi { position: relative }
 .fl.tray, .fl.tools { z-index: 21 }          /* меню и нижняя панель — поверх рамки выделения (.selbox 19), иначе рамка экрана залезала на меню */
 .xexp { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: #ffe7a8; color: #8a5a00; font-size: 10px; font-style: normal; font-weight: 800; vertical-align: 1px }
