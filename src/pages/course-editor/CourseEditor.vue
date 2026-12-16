@@ -2551,7 +2551,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .chap.full { border-color: #1fbe78; background: #f2fbf7 }
 .bead { width: 56px; height: 56px; margin: -28px 0 0 -28px; color: #fff; background: var(--c); box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1fbe78 }
 .bead:hover { transform: none; filter: brightness(1.04) }
-.bead.todo { background: var(--surface); color: #b7b7b7; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #e2e2e2 } .bead.todo .cap { color: var(--text) }
+.bead.todo { background: var(--surface); color: #b7b7b7; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #e2e2e2 } .bead.todo .cap { color: #8b929b }
 .bead.current { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c), 0 0 0 12px color-mix(in srgb, var(--c) 18%, transparent); animation: softpulse 2.4s ease-in-out infinite }
 /* текущий урок — мягко «дышит», как в Busuu */
 @keyframes softpulse { 0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c), 0 0 0 9px color-mix(in srgb, var(--c) 24%, transparent) } 50% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--c), 0 0 0 17px color-mix(in srgb, var(--c) 7%, transparent) } }
@@ -2559,8 +2559,8 @@ async function reset() { if (!(await ask('Вернуть пример курса
 .ic { width: 26px; height: 26px; stroke-width: 2 }
 .ok { position: absolute; left: 50%; bottom: -12px; width: 22px; height: 22px; margin-left: -11px; pointer-events: none; z-index: 2 }
 .ok circle { fill: #1fbe78; stroke: #fff; stroke-width: 2 } .ok path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
-.cap { left: calc(100% + 22px); width: 270px; gap: 3px; font-size: 28px; font-weight: 900; color: var(--text) }
-.cap small { font-size: 16px; font-weight: 600; color: var(--hint) }
+.cap { left: calc(100% + 22px); width: 270px; gap: 3px; font-size: 26px; font-weight: 700; color: #8b929b }          /* Урок / Чекпоинт — приглушённо серым, чтобы не спорить с названием Chapter */
+.cap small { font-size: 15px; font-weight: 500; color: #b3b8bf }
 /* 05.12.2026: плашка «Остановились» (только показ, как в курсе у ученика) */
 .rsm { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 6px; padding: 4px 9px; border-radius: 9px; background: #fff4e5; color: #b25e00; font-size: 14px; font-weight: 800; line-height: 1.3 }
 .rsm svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6 }
@@ -2573,7 +2573,7 @@ html[data-theme='dark'] .rsm { background: rgba(255, 150, 0, .16); color: #ffb34
 .bead.unit { width: auto; height: auto; margin: -40px 0 0 -46px; display: grid; gap: 10px; place-items: stretch; padding: 0; border-radius: 0; background: none !important; box-shadow: none !important; color: var(--text); cursor: grab; outline-offset: 10px }
 .bead.unit.todo { box-shadow: none } .bead.unit .sign, .bead.unit .no { display: none }
 .uh { display: flex; align-items: center; gap: 8px; width: 372px }
-.uh b { font-size: 34px; font-weight: 900; line-height: 1.15; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
+.uh b { font-size: 34px; font-weight: 900; color: #1f1f1f; line-height: 1.15; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
 .uok { flex: none; width: 22px; height: 22px } .uok circle { fill: #1fbe78 } .uok path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
 .ubar { position: relative; width: 370px; height: 10px; border-radius: 6px; background: var(--border) } .ubar i { display: block; height: 100%; border-radius: 6px; background: #1fbe78; transition: width .25s }
 .ubar em { position: absolute; top: 50%; transform: translate(-50%, -50%); padding: 1px 7px; border-radius: 8px; background: #1fbe78; color: #fff; font-size: 11px; font-weight: 900; font-style: normal }
