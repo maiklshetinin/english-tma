@@ -253,3 +253,35 @@ describe('Картинка в разговор (5.12.2026)', () => {
     expect(LANGS['pl-PL'].image).toMatch(/zdjęcie/)
   })
 })
+
+describe('JSON и PDF в разговор (16.12.2026)', () => {
+  it('у каждого языка есть подсказка к файлу', () => {
+    for (const l of Object.values(LANGS)) expect(l.file.length).toBeGreaterThan(10)
+  })
+  it('файлы узнаются по типу или по расширению', async () => {
+    const { isJsonFile, isPdfFile } = await import('./docfile')
+    expect(isJsonFile({ name: 'a.JSON', type: '' })).toBe(true)
+    expect(isJsonFile({ name: 'a', type: 'application/json' })).toBe(true)
+    expect(isPdfFile({ name: 'x.pdf', type: '' })).toBe(true)
+    expect(isPdfFile({ name: 'x', type: 'application/pdf' })).toBe(true)
+    expect(isPdfFile({ name: 'x.png', type: 'image/png' })).toBe(false)
+  })
+  it('JSON сжимается в строку, битый — как есть, BOM убирается', async () => {
+    const { jsonDoc } = await import('./docfile')
+    expect(jsonDoc('\uFEFF{ "a": 1,\n "b": [1, 2] }').text).toBe('{"a":1,"b":[1,2]}')
+    expect(jsonDoc('{не json').text).toBe('{не json')
+  })
+  it('длинный текст обрезается до 40 000 знаков и это видно', async () => {
+    const { pdfDoc, MAX_CHARS } = await import('./docfile')
+    const d = pdfDoc('а'.repeat(MAX_CHARS + 500))
+    expect(d.cut).toBe(true); expect(d.text.length).toBe(MAX_CHARS); expect(d.chars).toBe(MAX_CHARS + 500)
+    expect(pdfDoc('коротко\n\n\n\nтекст').text).toBe('коротко\n\nтекст')
+  })
+  it('в Live уходит файл, потом подпись; обрезка отмечена', async () => {
+    const { docMsg } = await import('./docfile')
+    const m = docMsg({ kind: 'pdf', text: 'TEXT', chars: 4, cut: false }, 'plan.pdf', 'Что скажешь?')
+    expect(m).toBe('Attached file "plan.pdf" (PDF):\nTEXT\n[end of file]\n\nЧто скажешь?')
+    expect(docMsg({ kind: 'json', text: 'ab', chars: 9, cut: true }, 'a.json', 'x')).toMatch(/first 2 of 9 characters/)
+  })
+})
+

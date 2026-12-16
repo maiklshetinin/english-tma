@@ -17,6 +17,8 @@ import { aiIcon } from '../../utils/ai'
 import { VOICES } from '../../utils/tts'
 import SpeechReport from '../parts/SpeechReport.vue'
 import { liveImage } from '../../utils/shrink'
+import { pdfText } from './pdfText'
+import { isJsonFile, isPdfFile, jsonDoc, pdfDoc, docMsg, MAX_JSON, MAX_PDF, MAX_CHARS } from './docfile'
 import TalkAvatar from './TalkAvatar.vue'
 import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speech'
 import J from './talk.json'
@@ -159,14 +161,32 @@ const fileEl = ref(null), imgBusy = ref(false), MAX_IMG = 15 * 1024 * 1024
 function pickImage() { if (!imgBusy.value) fileEl.value?.click() }
 function onImage(e) { const f = e.target.files?.[0]; e.target.value = ''; attachFile(f) }          // тот же файл можно выбрать ещё раз
 // как у Claude: картинка сначала ложится в поле (превью с крестиком), уходит вместе с сообщением — Enter; до разговора тоже можно прикрепить
-const att = ref(null)          // { im, url, name }
-function attClear() { if (att.value) URL.revokeObjectURL(att.value.url); att.value = null }
+// 16.12.2026: так же прикрепляются JSON и PDF — { doc, name } без картинки: текст файла уходит в Live вместе с сообщением (PDF сначала читает Gemini)
+const att = ref(null)          // { im, url, name } — картинка; { doc, name } — файл
+function attClear() { if (att.value?.url) URL.revokeObjectURL(att.value.url); att.value = null }
 async function attachFile(f) {
-  if (!f || !f.type.startsWith('image/')) return
+  if (!f) return
+  if (!f.type.startsWith('image/')) { if (isJsonFile(f) || isPdfFile(f)) attachDoc(f); return }
   if (f.size > MAX_IMG) { showToast('Картинка больше 15 МБ — возьмите поменьше', null, 'bad'); return }
   imgBusy.value = true
   try { const im = await liveImage(f); attClear(); att.value = { im, url: URL.createObjectURL(im.blob), name: f.name || '' }; nextTick(() => taEl.value?.focus()) }
   catch (err) { showToast(err?.message || 'Не удалось прикрепить картинку', null, 'bad') }
+  finally { imgBusy.value = false }
+}
+const docState = ref(null)          // { name, busy } — файл читается; { name, err } — не вышло: плашка над полем, пока не убрали (тост легко пропустить)
+async function attachDoc(f) {
+  const pdf = isPdfFile(f) && !isJsonFile(f), name = f.name || (pdf ? 'file.pdf' : 'file.json')
+  const fail = (msg) => { showToast(msg, null, 'bad'); docState.value = { name, err: msg } }
+  docState.value = null
+  if (f.size > (pdf ? MAX_PDF : MAX_JSON)) { fail(pdf ? 'PDF больше 10 МБ — возьмите поменьше' : 'JSON больше 500 КБ — возьмите поменьше'); return }
+  if (pdf && !hasKeys.value) { fail('Чтобы прочитать PDF, нужен ключ Gemini в профиле'); return }
+  imgBusy.value = true; docState.value = { name, busy: true }
+  try {
+    const doc = pdf ? pdfDoc(await pdfText(f)) : jsonDoc(await f.text())
+    if (!doc.text) throw new Error(pdf ? 'В PDF не нашлось текста' : 'Файл пустой')
+    attClear(); docState.value = null; att.value = { doc, name }; nextTick(() => taEl.value?.focus())
+    if (doc.cut) showToast(`Файл длинный — Gemini получит первые ${MAX_CHARS.toLocaleString('ru-RU')} знаков из ${doc.chars.toLocaleString('ru-RU')}`, null, 'bad')
+  } catch (err) { console.error('[talk] файл не прикрепился', err); fail(err?.message || 'Не удалось прочитать файл') }
   finally { imgBusy.value = false }
 }
 onBeforeUnmount(attClear)
@@ -190,28 +210,34 @@ function onTaKey(e) {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || coarse) return
   e.preventDefault(); sendText()
 }
-function onPaste(e) { const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); attachFile(f) } }
-function onDrop(e) { const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/')); if (f) attachFile(f) }
+const attachable = (x) => x.type.startsWith('image/') || isJsonFile(x) || isPdfFile(x)
+function onPaste(e) { const f = [...(e.clipboardData?.files || [])].find(attachable); if (f) { e.preventDefault(); attachFile(f) } }
+function onDrop(e) { const f = [...(e.dataTransfer?.files || [])].find(attachable); if (f) attachFile(f) }
 function deliver(t, a) {
   if (!sess) return false
-  if (a && !sess.sendImage(a.im.data, a.im.mime)) { showToast('Соединение с Gemini закрыто — картинка не ушла', null, 'bad'); return false }
+  if (a?.im && !sess.sendImage(a.im.data, a.im.mime)) { showToast('Соединение с Gemini закрыто — картинка не ушла', null, 'bad'); return false }
   for (const l of lines.value) if (!l.closed) l.closed = true          // недосказанные реплики (голос, ответ Gemini) не сливаются с написанным
-  if (a) {
+  if (a?.im) {
     const url = URL.createObjectURL(a.im.blob); urls.push(url)
     lines.value.push({ role: 'me', t: '', img: url, closed: true })
     if (newUi.value) pinPut(lines.value.at(-1))          // фото сразу «вырвано» из чата и висит над ним
     lg('send', `картинка ушла в Live · ${a.name || 'без имени'} · ${Math.round(a.im.blob.size / 1024)} КБ`)
   }
-  if (t) { lines.value.push({ role: 'me', t, closed: true, gt: Date.now() }); lg('send', t); sess.send(t) }
+  if (a?.doc) {          // файл: пузырь-«скрепка», потом подпись ученика; в Live — одним текстом (файл + подпись, без подписи — подсказка по языку)
+    lines.value.push({ role: 'me', t: '', file: { name: a.name, kind: a.doc.kind }, closed: true })
+    if (t) lines.value.push({ role: 'me', t, closed: true, gt: Date.now() })
+    const m = docMsg(a.doc, a.name, t || L.value.file); sess.send(m)
+    lg('send', `файл ушёл в Live · ${a.name} · ${m.length.toLocaleString('ru-RU')} знаков${a.doc.cut ? ' (обрезан)' : ''}`)
+  } else if (t) { lines.value.push({ role: 'me', t, closed: true, gt: Date.now() }); lg('send', t); sess.send(t) }
   else if (a) { sess.send(L.value.image); lg('send', L.value.image) }          // одна картинка — подсказка: Gemini смотрит и отвечает голосом
   atEnd.value = true; nextTick(() => toEnd(false))
   return true
 }
 function sendText() {
   const t = draft.value.trim(), a = att.value; if ((!t && !a) || !hasKeys.value) return
-  draft.value = ''; nextTick(grow)
-  if (a) { URL.revokeObjectURL(a.url); att.value = null }
-  const pack = a ? { im: a.im, name: a.name } : null
+  draft.value = ''; docState.value = null; nextTick(grow)
+  if (a) { if (a.url) URL.revokeObjectURL(a.url); att.value = null }
+  const pack = a ? (a.doc ? { doc: a.doc, name: a.name } : { im: a.im, name: a.name }) : null
   if (st.value === 'live' && sess) { deliver(t, pack); return }
   const q = queued.value; queued.value = { t: [q?.t, t].filter(Boolean).join('\n'), a: pack || q?.a || null }          // подключаемся / разговора нет — уйдёт, как только соединение откроется
   if (st.value !== 'connecting') start()
@@ -220,7 +246,7 @@ function flushQueued() { const q = queued.value; if (q && st.value === 'live' &&
 function unqueue() {          // не соединились — написанное и картинка возвращаются в поле
   const q = queued.value; if (!q) return
   queued.value = null; draft.value = [q.t, draft.value].filter(Boolean).join('\n'); nextTick(grow)
-  if (q.a && !att.value) att.value = { ...q.a, url: URL.createObjectURL(q.a.im.blob) }
+  if (q.a && !att.value) att.value = q.a.im ? { ...q.a, url: URL.createObjectURL(q.a.im.blob) } : { ...q.a }
 }
 /** звук с микрофона Live (только пока нажато): в голосовое и в «Оценивать речь» */
 function onPcm(pcm, rms) {
@@ -538,7 +564,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
       <div v-if="newUi && pinLine" class="pin" :style="pinPos" @pointerdown.stop><div class="pinc" :class="{ big: pinBig }"><img :src="pinLine.img" alt="Фото, отправленное Gemini" @click="pinBig = !pinBig" /><button type="button" class="pinx" aria-label="Открепить фото — вернуть в чат" title="Открепить — фото вернётся в чат" @click="pinOff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button></div></div>
       <div v-if="lines.length" class="txw">
         <div ref="box" class="tx" :class="{ sc: scrolling }" @scroll.passive="onScroll">
-          <template v-for="(l, i) in lines" :key="i"><div v-if="!l.pin" class="b" :class="[l.role, { dr: l.draft, pic: l.img, bigpic: l.img && newUi, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><button v-if="l.img && newUi" type="button" class="rpin" aria-label="Прикрепить фото над чатом" title="Прикрепить над чатом" @click="pinPut(l)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
+          <template v-for="(l, i) in lines" :key="i"><div v-if="!l.pin" class="b" :class="[l.role, { dr: l.draft, pic: l.img, fl: l.file, bigpic: l.img && newUi, ok: grades[i]?.ok === true, bad: grades[i]?.ok === false }]"><img v-if="l.img" class="bimg" :src="l.img" alt="Картинка, отправленная Gemini" /><button v-if="l.img && newUi" type="button" class="rpin" aria-label="Прикрепить фото над чатом" title="Прикрепить над чатом" @click="pinPut(l)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button><span v-if="l.file" class="bfile" :title="l.file.name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><b>{{ l.file.name }}</b><em>{{ l.file.kind === 'pdf' ? 'PDF' : 'JSON' }}</em></span><small v-if="l.draft" class="bl">{{ C?.stt || 'Transcribe Live' }} пишет…</small><template v-if="grades[i]?.ok === false && grades[i].fix"><template v-for="(w, k) in dif(l.t, grades[i].fix).said" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gx: q.d, gm: q.m }">{{ q.t }}</span></template>{{ ' ' }}</template></template><template v-else>{{ l.t || (l.draft ? '…' : '') }}</template><i v-if="grades[i]?.ok === true" class="gok" title="Верно" aria-label="верно">✓</i><i v-if="gSpin(grades[i], l)" class="gsp" title="Gemini проверяет реплику" aria-label="проверяется"></i><small v-if="grades[i]?.ok === false && grades[i].fix" class="gf"><b>✓</b><template v-for="(w, k) in dif(l.t, grades[i].fix).fix" :key="k"><template v-for="(q, m) in w" :key="m"><span :class="{ gd: q.d }">{{ q.t }}</span></template>{{ ' ' }}</template></small><small v-if="l.warn" class="bw">⚠ {{ l.warn }}</small></div></template>
         </div>
         <button v-if="!atEnd" type="button" class="tdn" aria-label="Вниз, к новым репликам" @click="toEnd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
       </div>
@@ -554,11 +580,12 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
              под ним мелкая подпись слева и модель справа. Идёт разговор: микрофон — выключить звук, волна — завершить, в поле — эквалайзер и время.
              Разговора нет: микрофон и волна его начинают; написанное (и картинка) тоже начинают его первой репликой -->
         <div class="dkx">
-        <div class="dock" :class="[st, { mu: muted, big: tall || !!att }]" @click.self="taEl?.focus()" @dragover.prevent @drop.prevent="onDrop">
-          <div v-if="att" class="att"><div class="ath"><img :src="att.url" alt="Прикреплённая картинка" /><button type="button" class="atx" aria-label="Убрать картинку" title="Убрать картинку" @click="attClear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
+        <div class="dock" :class="[st, { mu: muted, big: tall || !!att || !!docState }]" @click.self="taEl?.focus()" @dragover.prevent @drop.prevent="onDrop">
+          <div v-if="docState && !att" class="att"><div class="ath doc" :class="{ bad: docState.err }"><span class="adc"><i v-if="docState.busy" class="adsp" /><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ docState.name }}</b><small>{{ docState.busy ? 'Читаю файл… PDF может занять до минуты' : docState.err }}</small></span></span><button v-if="!docState.busy" type="button" class="atx" aria-label="Убрать" title="Убрать" @click="docState = null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
+          <div v-if="att" class="att"><div class="ath" :class="{ doc: !att.im }"><img v-if="att.im" :src="att.url" alt="Прикреплённая картинка" /><span v-else class="adc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ att.name }}</b><small>{{ att.doc.kind === 'pdf' ? 'PDF' : 'JSON' }} · {{ att.doc.chars.toLocaleString('ru-RU') }} зн.{{ att.doc.cut ? ' · обрежем' : '' }}</small></span></span><button type="button" class="atx" aria-label="Убрать вложение" title="Убрать вложение" @click="attClear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
           <div class="drow" @click.self="taEl?.focus()">
-            <button type="button" class="dk pl" :disabled="imgBusy" aria-label="Прикрепить картинку" title="Прикрепить картинку — Gemini увидит её и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
-            <input ref="fileEl" type="file" accept="image/*" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
+            <button type="button" class="dk pl" :disabled="imgBusy" aria-label="Прикрепить файл" title="Прикрепить картинку, PDF или JSON — Gemini увидит или прочитает и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+            <input ref="fileEl" type="file" accept="image/*,application/pdf,.pdf,application/json,.json" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
             <textarea ref="taEl" v-model="draft" class="dta" rows="1" :placeholder="taPh" aria-label="Сообщение Gemini" spellcheck="false" enterkeyhint="send" @input="grow" @keydown="onTaKey" @keyup.stop @paste="onPaste" />
             <div v-if="st === 'live' || st === 'connecting'" ref="eqEl" class="eq" :class="[eqWho, { cn: st === 'connecting' }]" role="img" :aria-label="st === 'connecting' ? 'Подключаюсь к Gemini' : muted ? 'Микрофон выключен' : 'Эквалайзер голоса'"><i v-for="k in EQ_N" :key="k" /></div>
             <span v-if="st === 'live'" class="dt">{{ sec }}</span>
@@ -814,6 +841,12 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .dock.big .drow { flex-wrap: wrap } .dock.big .dta { flex: 0 0 100%; order: 0; padding: 8px 12px 6px } .dock.big .pl { margin-right: auto }
 .att { padding: 8px 6px 4px }
 .ath { position: relative; display: inline-block; line-height: 0 } .ath img { display: block; width: 150px; height: 150px; object-fit: contain; background: var(--card); border: 1px solid var(--border); border-radius: 14px }          /* целиком, без обрезки — как у Claude */
+.ath.doc { display: flex; align-items: center; max-width: min(300px, 100%); padding: 10px 16px 10px 12px; line-height: 1.25; background: var(--card); border: 1px solid var(--border); border-radius: 14px }
+.adc { display: flex; align-items: center; gap: 10px; min-width: 0 } .adc > span { min-width: 0 } .adc svg { flex: none; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75 }
+.adc b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700 } .adc small { display: block; font-size: 12px; opacity: .65 }
+.adsp { flex: none; width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: gspin .8s linear infinite } .ath.bad { border-color: #e8a0a0 } .ath.bad .adc small { white-space: normal; color: #c0392b; opacity: 1 }
+.bfile { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle } .bfile svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.bfile b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700 } .bfile em { flex: none; font-style: normal; font-size: 11px; font-weight: 800; opacity: .7 }
 .atx { position: absolute; top: -7px; right: -7px; opacity: 0; transition: opacity .12s; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--text); color: var(--card); cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, .3) } .atx svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
 .ath:hover .atx, .atx:focus-visible { opacity: 1 } @media (hover: none) { .atx { opacity: 1 } }          /* крестик — при наведении (на телефоне всегда) */
 .eq { flex: none; width: 105px; height: 40px; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 2px; transition: opacity .2s }

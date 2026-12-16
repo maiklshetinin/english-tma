@@ -1,6 +1,7 @@
 // «Как собирается» и «Запрос в API» для «Разговора с Gemini» (окно JSON в редакторе). Подхватывается сам — по имени папки (../editorTools.ts):
 // ни строки в реестре, ни правок в requests.ts / assemble.ts; удалили папку talk — исчезли и эти разделы.
 import { talkCfg, talkSystem, LANGS } from './defaults'
+import { docMsg } from './docfile'
 import { liveSetup, sttSetup, micOpts, audioMsg, imageMsg } from '../../utils/live'
 import { evalBody } from '../../utils/speech'
 import { reqOf } from '../../utils/overlay'
@@ -31,6 +32,7 @@ function requests(raw: any): Req[] {
     if (c.opener) out.push({ to: 'Первая реплика (чтобы Gemini начала)', via: 'WebSocket, второе сообщение', body: { realtimeInput: { text: c.opener } } })
     out.push({ to: 'Голос ученика', via: 'WebSocket, каждые 100 мс' + (ptt ? ' — пока зажата кнопка' : ''), body: ptt ? [{ realtimeInput: { activityStart: {} } }, audioMsg(PCM), { realtimeInput: { activityEnd: {} } }] : audioMsg(PCM) })
     if (!ptt) out.push({ to: 'Картинка в разговор (кнопка 🖼 в шапке)', via: 'WebSocket, при выборе файла: кадр, следом — подсказка текстом', body: [imageMsg('‹JPEG до 1024 px, base64›'), { realtimeInput: { text: LANGS[c.lang as keyof typeof LANGS].image } }] })
+    if (!ptt) out.push({ to: 'JSON или PDF в разговор (кнопка + в поле ввода)', via: 'WebSocket, вместе с сообщением: текст файла (PDF сначала читает Gemini обычным запросом), следом — подпись ученика или подсказка', body: { realtimeInput: { text: docMsg({ kind: 'json', text: '‹содержимое файла›', chars: 0, cut: false }, 'file.json', LANGS[c.lang as keyof typeof LANGS].file) } } })
     out.push({ to: 'Микрофон браузера', via: 'navigator.mediaDevices.getUserMedia — не API, но решает, что услышит модель', body: micOpts(c.noiseSuppression) })
     if (ptt) {
       out.push({ to: 'Рация · расшифровка своей речи', via: ws, body: sttSetup('‹свежая …transcribe-live ключа›', c.lang, reqOf(c, 'transcribe')), own: 'transcribe' })
