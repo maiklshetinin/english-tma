@@ -43,7 +43,9 @@ export function makeRunLog({ itemId, n, send, now = Date.now, timer = TIMER }) {
     /** ответ на экране: ok true / false / null; text — что ответил; score — балл ИИ (0–100) */
     answer(id, { ok = null, text, score, took } = {}) {
       tick(); const e = entry(id)
-      if (Number.isFinite(took) && took >= 0 && !e.stop) { e.ms = took * 1000; e.stop = true }          // время выполнения от плеера: до результата
+      // время выполнения от плеера: до результата. 16.12.2026: у экранов без оценки (ok: null — «Разговор» докладывает после каждой реплики) время растёт — берём большее,
+      // а не первое: раньше журнал застывал на времени до первой реплики
+      if (Number.isFinite(took) && took >= 0 && (!e.stop || (ok === null && took * 1000 > e.ms))) { e.ms = took * 1000; e.stop = true }
       if (ok !== null) { e.t++; e.ok = ok }
       if (typeof text === 'string' && text.trim()) e.x = text.trim().slice(0, 400)
       if (Number.isFinite(score)) e.sc = Math.max(0, Math.min(100, Math.round(score)))

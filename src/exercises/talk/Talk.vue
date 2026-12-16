@@ -322,7 +322,7 @@ function reportRun() {
   if (props.part !== 'body') return
   const me = lines.value.filter((l) => l.role === 'me').map((l) => l.t).filter((t) => t && t !== '…').join(' · ')
   const sc = t0.value ? Math.max(1, Math.round((Date.now() - t0.value) / 1000)) : 0          // главное в журнале — время: разговор без реплик тоже записываем
-  const t = me || (sc ? `разговор с Gemini · ${fmtS(sc)}` : ''); if (t) p?.report?.(t)
+  const t = me || (sc ? `разговор с Gemini · ${fmtS(sc)}` : ''); if (t) p?.report?.(t, props.step)          // свой step — чтобы при уходе с экрана журнал записал разговор на него, а не на следующий
 }
 function trDone(tok) {
   if (tok !== trTok) return

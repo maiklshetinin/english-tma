@@ -110,3 +110,26 @@ describe('Журнал по упражнениям (24.11.2026)', () => {
     expect(sent[0].steps.a.at).toBe(700)
   })
 })
+
+describe('время экрана без оценки («Разговор», 16.12.2026)', () => {
+  it('докладывает после каждой реплики — в журнале время растёт, а не застывает на первой', () => {
+    const c = clock(), sent: any[] = []
+    const log = makeRunLog({ itemId: 'a', n: 1, send: (b) => sent.push(b), now: c.now, timer: c.timer })
+    log.step('t1')
+    log.answer('t1', { ok: null, text: 'Dzień dobry', took: 12 })
+    log.answer('t1', { ok: null, text: 'Dzień dobry · Adwent to czas', took: 95 })
+    log.answer('t1', { ok: null, text: 'Dzień dobry · Adwent to czas', took: 60 })          // меньшее не затирает большее
+    log.save()
+    expect(sent[0].steps.t1).toMatchObject({ sec: 95, ok: null, x: 'Dzień dobry · Adwent to czas' })
+    expect(sent[0].sec).toBe(95)
+  })
+  it('у экрана с оценкой время по-прежнему фиксируется на результате', () => {
+    const c = clock(), sent: any[] = []
+    const log = makeRunLog({ itemId: 'a', n: 1, send: (b) => sent.push(b), now: c.now, timer: c.timer })
+    log.step('s1')
+    log.answer('s1', { ok: true, took: 7 })
+    log.answer('s1', { ok: true, took: 30 })          // повторный ответ после результата время не меняет
+    log.save()
+    expect(sent[0].steps.s1.sec).toBe(7)
+  })
+})

@@ -69,6 +69,7 @@ const st = reactive({ wrong: [], picked: null, done: false, left: null, right: n
 // Его видно в подвале у результата, оно же уходит в журнал заходов (answer → took), урок = сумма этих времён (spent).
 // Экраны без оценки (вступление, подсказка, разговор) — до «Продолжить»
 let exT0 = 0, exHid = 0, exHidAt = 0
+let exLast = { id: '', ms: 0, pos: 0 }          // 16.12.2026: время ушедшего экрана — «Разговор» докладывает в журнал уже в момент ухода (onBeforeUnmount), когда таймер экрана закрыт
 const spent = ref(0)          // мс — сумма времён выполнения упражнений урока
 const exVis = () => { if (!exT0) return; if (document.hidden) { if (!exHidAt) exHidAt = Date.now() } else if (exHidAt) { exHid += Date.now() - exHidAt; exHidAt = 0 } }
 const exMs = () => (exT0 ? Math.max(0, Date.now() - exT0 - exHid - (exHidAt ? Date.now() - exHidAt : 0)) : 0)
@@ -79,9 +80,10 @@ const tm = reactive({})
 // 09.12.2026: там, где отвечают по кнопке (голос / текст), время идёт не с захода на экран, а с первого нажатия в упражнении
 const BY_PRESS = ['kp', 'answer', 'speak', 'talk']
 const armed = ref(false)
-function exStart() { if (!armed.value || st.done) return; armed.value = false; exT0 = Date.now(); exHid = 0; exHidAt = document.hidden ? Date.now() : 0 }
+function exStart() { if (!armed.value || (st.done && !isAuto(step.value))) return;          // 16.12.2026: «Разговор» пройден сам при открытии (st.done уже true), но время у него идёт с первого нажатия — раньше оно не стартовало вовсе
+   armed.value = false; exT0 = Date.now(); exHid = 0; exHidAt = document.hidden ? Date.now() : 0 }
 const onPress = (e) => { if (e.target?.closest?.('button, input, textarea, [role="button"], [contenteditable="true"]') && !e.target.closest('.go[data-next]')) exStart() }
-function exClose() { if (!exT0) return; const ms = st.took != null ? st.took * 1000 : exMs(); spent.value += ms; if (exIdx >= 0) tm[exIdx] = Math.round(ms / 1000); exT0 = 0 }
+function exClose() { if (!exT0) return; const ms = st.took != null ? st.took * 1000 : exMs(); spent.value += ms; if (exIdx >= 0) tm[exIdx] = Math.round(ms / 1000); exLast = { id: props.steps[retry ? seq.value[exIdx] : exIdx]?.id ?? '', ms, pos: exIdx }; exT0 = 0 }          // exIdx — место ушедшего экрана в очереди (i уже на следующем)
 const freeze = () => { if (st.took == null && exT0) st.took = Math.round(exMs() / 1000) }
 const nowT = ref(Date.now()); let nowTm = 0
 onMounted(() => { document.addEventListener('visibilitychange', exVis); if (!props.single && !props.embedded && !props.mini) nowTm = setInterval(() => { if (!document.hidden) nowT.value = Date.now() }, 1000) })
@@ -235,7 +237,13 @@ function again() { const v = vid.value; if (v) { v.currentTime = 0; v.play().cat
 function sendText() { if (st.text.trim()) st.done = true }
 // «Разговор» (1.12.2026): экран без оценки, но сказанное ученик пишет в журнал заходов (Review → «Журнал») — иначе упражнение там не появлялось.
 // 09.12.2026: время — с первого нажатия до последней сказанной реплики (took)
-function report(text) { const s = step.value, t = String(text ?? '').trim(); if (!props.track || !s || !t) return; emit('answer', { step: s, ok: null, text: t, took: exT0 ? Math.round(exMs() / 1000) : undefined, pos: i.value }) }
+// 16.12.2026: from — экран, который докладывает (Talk присылает свой step): при уходе с экрана плеер уже на следующем, и без этого сказанное и время записывались на следующий экран, а время уходило пустым
+function report(text, from) {
+  const t = String(text ?? '').trim(), here = !from || from.id === step.value?.id, s = here ? step.value : from
+  if (!props.track || !s || !t) return
+  const gone = !here && exLast.id === s.id, ms = here ? (exT0 ? exMs() : undefined) : gone ? exLast.ms : undefined
+  emit('answer', { step: s, ok: null, text: t, took: ms != null ? Math.round(ms / 1000) : undefined, pos: here ? i.value : gone ? exLast.pos : Math.max(0, i.value - 1) })
+}
 
 // ---- дальше ----
 const later = computed(() => (retry || props.again) && st.done && (scored(step.value) || (step.value?.kind === 'mf' && step.value.mode !== 'info')) && !right.value)
