@@ -116,6 +116,10 @@ await L.assign('k1', { studentId: 's1', on: true })
     ok('журнал по дням: новые дни сверху', days.every((d, i) => i === 0 || days[i - 1].day > d.day))
     const d0 = days[0].day, one = (await L.runLogs(masha, undefined, { days: [d0], tz: 0 })).runs
     ok('журнал по дням: день раскрыт — только его упражнения, без текста ответа', one.length > 0 && one.reduce((a, r) => a + r.steps.length, 0) === days[0].n && one.every((r) => r.steps.every((x) => !('x' in x))))
+    { await L.log(masha, 'k1', { run: 'talk0001', itemId: 'a', at: 970, sec: 52, n: 2, steps: { s1: { ok: null, sec: 52, t: 0, x: 'разговор с Gemini · 0:52', at: 975 } } })
+      const t = (await L.runLogs(masha, undefined, { days: ['1970-01-01'], tz: 0 })).runs.find((r) => r.run === 'talk0001')?.steps.find((x) => x.id === 's1')
+      ok('журнал по дням: «Разговор» без оценки — строка с пометкой «отвечал» (a: 1) и временем, текста ответа нет', !!t && t.a === 1 && t.sec === 52 && t.ok === null && !('x' in t))
+      await L.removeLogs(teacher, { studentId: 's1', runs: ['talk0001'] }) }
     ok('журнал по дням: другой день — пусто', (await L.runLogs(masha, undefined, { days: ['1999-01-01'], tz: 0 })).runs.length === 0)
     ok('журнал по дням: пояс клиента сдвигает границу дня', (await L.runDays(masha, undefined, { tz: -24 * 60 + 1 })).days.length > 0)
     ok('журнал по дням: чужого ученика ученик не видит — 403', (await code(L.runDays(petya, 's1'))) === 403)

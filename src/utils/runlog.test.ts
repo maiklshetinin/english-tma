@@ -111,6 +111,15 @@ describe('Журнал по упражнениям (24.11.2026)', () => {
   })
 })
 
+describe('«Разговор» в раскрытом дне журнала (16.12.2026)', () => {
+  it('сервер текст не присылает, только a: 1 — строка всё равно есть', () => {
+    const run = { run: 'r1', at: 5, title: 'Урок', courseTitle: 'Курс', unit: 'U', steps: [{ id: 't1', kind: 'talk', w: 'Собеседование', ok: null, sec: 52, t: 0, a: 1, at: 9 }, { id: 'o1', kind: 'intro', w: 'Вступление', sec: 3 }] }
+    const l = exList([run])
+    expect(l.map((e) => e.id)).toEqual(['t1'])
+    expect(l[0]).toMatchObject({ kind: 'talk', sec: 52, ok: null, at: 9 })
+  })
+})
+
 describe('время экрана без оценки («Разговор», 16.12.2026)', () => {
   it('докладывает после каждой реплики — в журнале время растёт, а не застывает на первой', () => {
     const c = clock(), sent: any[] = []

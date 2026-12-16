@@ -34,7 +34,7 @@ const stepBrief = (s: Record<string, unknown>): StepBrief => {
 export interface StepLog { ok: boolean | null; sec: number; t: number; x?: string; sc?: number; at?: number }          // at — когда ответил (24.11.2026: журнал по упражнениям)
 export interface RunLog { who: string; course: string; item: string; run: string; at: number; upd: number; sec: number; ok: number; all: number; n: number; fin: boolean; steps: Record<string, StepLog> }
 /** Заход в журнале для экрана «Журнал»: + названия, номер попытки и экраны по порядку урока (не дошёл — без ok) */
-export interface RunView extends Omit<RunLog, 'who' | 'steps'> { courseTitle: string; title: string; type: string; unit: string; try: number; steps: (Partial<StepLog> & { id: string; kind: string; w: string })[] }
+export interface RunView extends Omit<RunLog, 'who' | 'steps'> { courseTitle: string; title: string; type: string; unit: string; try: number; steps: (Partial<StepLog> & { id: string; kind: string; w: string; a?: 1 })[] }          // a: 1 — в дне текст ответа не отдаётся, но ответ был (разговор без оценки: ok null, балла нет — иначе строка не считается пройденной, 16.12.2026)
 const RUN_RE = /^[A-Za-z0-9]{6,32}$/, LOG_MAX = 400
 /** экран пройден — на него ответили (оценка, текст ответа или балл ИИ); просто открыл — нет */
 export const answered = (e: StepLog) => e.ok !== null || e.t > 0 || !!e.x || e.sc != null
@@ -408,8 +408,8 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
         const byId = new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const)))
         let ids = item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
         if (want) ids = ids.filter((id) => r.steps[id] && answered(r.steps[id]) && want.has(dayOf(r, r.steps[id])))
-        const steps = ids.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; const word = WORD_RE.test(id)          // своё слово: тип и подпись берём из самой записи
-          return { id, kind: word ? 'card' : String(s.kind ?? ''), w: word ? r.steps[id]?.x ?? '' : stepLabel(s), ...(want ? st : r.steps[id] ?? {}) } })
+        const steps = ids.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; const word = WORD_RE.test(id), said = !!_x          // своё слово: тип и подпись берём из самой записи
+          return { id, kind: word ? 'card' : String(s.kind ?? ''), w: word ? r.steps[id]?.x ?? '' : stepLabel(s), ...(want ? { ...st, ...(said ? { a: 1 as const } : {}) } : r.steps[id] ?? {}) } })
         const { who: _w, steps: _s, ...rest } = r
         out.push({ ...rest, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item.title ?? '', type: item.type, unit, steps })
       }

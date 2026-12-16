@@ -77,6 +77,9 @@ function setF(k, v) { if (v) props.step[k] = v; else delete props.step[k]; ed.ch
 // разговор
 const used = ref(''), usedV = ref(''), st = ref('idle'), err = ref(''), note = ref(''), lines = ref([]), level = ref(0), muted = ref(false), t0 = ref(0), now = ref(0)
 let sess = null, clock = 0
+let liveAcc = 0, liveAt = 0          // 16.12.2026: сколько всего на связи с Gemini (мс): прошлые разговоры + идущий; время упражнения в журнале — только оно, а не до «Продолжить»
+const liveSec = () => Math.round((liveAcc + (liveAt ? Date.now() - liveAt : 0)) / 1000)
+function liveClock(on) { const t = Date.now(); if (on) { if (!liveAt) liveAt = t } else if (liveAt) { liveAcc += t - liveAt; liveAt = 0 }; p?.clock?.(on, props.step) }          // секундомер плеера (время упражнения в журнале и над кружком) — на паузу, как только связь закрылась
 const busy = computed(() => st.value === 'live' || st.value === 'connecting')
 watch(busy, (v) => { if (v) tp.busy[props.step.id] = true; else delete tp.busy[props.step.id] })          // подвал: пока идёт разговор, модель и голос не меняются
 const box = ref(null)
@@ -132,8 +135,8 @@ async function start() {
       if (s === 'live' && info) { note.value = info; return }
       st.value = s === 'error' ? 'ended' : s
       if (s === 'error') err.value = info
-      if (s === 'live') { t0.value = now.value = Date.now(); clearInterval(clock); clock = setInterval(() => { now.value = Date.now() }, 500); queueMicrotask(flushQueued) }
-      if (s === 'ended' || s === 'error') { unqueue(); reportRun(); clearInterval(clock); level.value = 0; sess = null; trDone(trTok); waveRun(false); micOffSnd(); if (evalOn.value && speechSec.value - sentAt >= 8) sendEval(true) }          // хвост речи — последней оценкой
+      if (s === 'live') { liveClock(true); t0.value = now.value = Date.now(); clearInterval(clock); clock = setInterval(() => { now.value = Date.now() }, 500); queueMicrotask(flushQueued) }
+      if (s === 'ended' || s === 'error') { liveClock(false); unqueue(); reportRun(); clearInterval(clock); level.value = 0; sess = null; trDone(trTok); waveRun(false); micOffSnd(); if (evalOn.value && speechSec.value - sentAt >= 8) sendEval(true) }          // хвост речи — последней оценкой
     },
     text: (role, t) => { lg(role === 'ai' ? 'said' : 'heard', t, true); if (ptt.value && role === 'me') return; push(role, t); if (ptt.value && role === 'ai') aiGuard() },          // рация: свою речь пишет Transcribe
     turn: () => { lg('turn', 'Gemini закончила ход'); const l = lines.value.at(-1); if (l) l.closed = true; if (C.value?.pt === 'wait') C.value.pt = 'idle' },
@@ -321,7 +324,7 @@ function voiceSend() {
 function reportRun() {
   if (props.part !== 'body') return
   const me = lines.value.filter((l) => l.role === 'me').map((l) => l.t).filter((t) => t && t !== '…').join(' · ')
-  const sc = t0.value ? Math.max(1, Math.round((Date.now() - t0.value) / 1000)) : 0          // главное в журнале — время: разговор без реплик тоже записываем
+  const sc = liveSec() ? Math.max(1, liveSec()) : 0          // главное в журнале — время на связи (не «до сих пор»): разговор без реплик тоже записываем
   const t = me || (sc ? `разговор с Gemini · ${fmtS(sc)}` : ''); if (t) p?.report?.(t, props.step)          // свой step — чтобы при уходе с экрана журнал записал разговор на него, а не на следующий
 }
 function trDone(tok) {

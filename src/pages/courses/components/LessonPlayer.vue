@@ -69,19 +69,29 @@ const st = reactive({ wrong: [], picked: null, done: false, left: null, right: n
 // Его видно в подвале у результата, оно же уходит в журнал заходов (answer → took), урок = сумма этих времён (spent).
 // Экраны без оценки (вступление, подсказка, разговор) — до «Продолжить»
 let exT0 = 0, exHid = 0, exHidAt = 0
+let exOff = 0, exOffAt = 0, exTimed = false          // 16.12.2026: паузы по ходу экрана — у «Разговора» время идёт, только пока открыто соединение с Gemini (exClock)
 let exLast = { id: '', ms: 0, pos: 0 }          // 16.12.2026: время ушедшего экрана — «Разговор» докладывает в журнал уже в момент ухода (onBeforeUnmount), когда таймер экрана закрыт
 const spent = ref(0)          // мс — сумма времён выполнения упражнений урока
 const exVis = () => { if (!exT0) return; if (document.hidden) { if (!exHidAt) exHidAt = Date.now() } else if (exHidAt) { exHid += Date.now() - exHidAt; exHidAt = 0 } }
-const exMs = () => (exT0 ? Math.max(0, Date.now() - exT0 - exHid - (exHidAt ? Date.now() - exHidAt : 0)) : 0)
+const exMs = () => (exT0 ? Math.max(0, Date.now() - exT0 - exHid - (exHidAt ? Date.now() - exHidAt : 0) - exOff - (exOffAt ? Date.now() - exOffAt : 0)) : 0)
 // Кружки сверху (08.12.2026): над каждым — время, которое засчиталось в урок. exIdx — место экрана в очереди, tm — секунды по местам.
 // У текущего время идёт и останавливается ровно на «Готово» (freeze) — так сверху видно, что засчиталось; у экранов без проверки — на «Продолжить»
 let exIdx = -1
 const tm = reactive({})
 // 09.12.2026: там, где отвечают по кнопке (голос / текст), время идёт не с захода на экран, а с первого нажатия в упражнении
-const BY_PRESS = ['kp', 'answer', 'speak', 'talk']
+const BY_PRESS = ['kp', 'answer', 'speak']
+const BY_CLOCK = ['talk']          // «Разговор»: время включает и выключает сам экран (exClock), а не первое нажатие
 const armed = ref(false)
-function exStart() { if (!armed.value || (st.done && !isAuto(step.value))) return;          // 16.12.2026: «Разговор» пройден сам при открытии (st.done уже true), но время у него идёт с первого нажатия — раньше оно не стартовало вовсе
-   armed.value = false; exT0 = Date.now(); exHid = 0; exHidAt = document.hidden ? Date.now() : 0 }
+function exStart() { if (!armed.value || st.done) return;
+   armed.value = false; exT0 = Date.now(); exHid = 0; exHidAt = document.hidden ? Date.now() : 0; exOff = 0; exOffAt = 0 }
+// «Разговор» (16.12.2026): время — только пока открыто соединение с Gemini. Включил / выключил сам экран (on = true — связь пошла, false — разговор оборван): секундомер встаёт на паузу
+// и не тикает до «Продолжить». from — экран, который просит: при уходе с экрана плеер уже на следующем, чужой секундомер не трогаем
+function exClock(on, from) {
+  if (!exTimed || (from && from.id !== step.value?.id)) return
+  const t = Date.now()
+  if (on) { if (!exT0) { armed.value = false; exT0 = t; exHid = 0; exHidAt = document.hidden ? t : 0; exOff = 0; exOffAt = 0 } else if (exOffAt) { exOff += t - exOffAt; exOffAt = 0 } }
+  else if (exT0 && !exOffAt) exOffAt = t
+}
 const onPress = (e) => { if (e.target?.closest?.('button, input, textarea, [role="button"], [contenteditable="true"]') && !e.target.closest('.go[data-next]')) exStart() }
 function exClose() { if (!exT0) return; const ms = st.took != null ? st.took * 1000 : exMs(); spent.value += ms; if (exIdx >= 0) tm[exIdx] = Math.round(ms / 1000); exLast = { id: props.steps[retry ? seq.value[exIdx] : exIdx]?.id ?? '', ms, pos: exIdx }; exT0 = 0 }          // exIdx — место ушедшего экрана в очереди (i уже на следующем)
 const freeze = () => { if (st.took == null && exT0) st.took = Math.round(exMs() / 1000) }
@@ -93,10 +103,11 @@ function setup() {
   flushKp()          // ответ «по смыслу», ждавший оценки, уходит до того, как состояние экрана сбросится
   exClose()
   Object.assign(st, { wrong: [], picked: null, done: false, left: null, right: null, matched: [], bad: [], built: [], typed: '', tys: [], res: null, showTr: false, hint: false, mode: '', text: '', place: {}, sel: null, tw: [], twr: null, kp: null, grade: null, took: null, spoke: 0, mf: {}, mfr: null }); Object.assign(mine, { ok: 0, all: 0 })
-  armed.value = false
+  armed.value = false; exTimed = false
   if (!props.edit && !props.mini && !props.idle && step.value) {
-    exIdx = i.value; exHid = 0; exHidAt = document.hidden ? Date.now() : 0
-    if (BY_PRESS.includes(step.value.kind)) armed.value = true          // ждём нажатия
+    exIdx = i.value; exHid = 0; exHidAt = document.hidden ? Date.now() : 0; exOff = 0; exOffAt = 0; exTimed = true
+    if (BY_CLOCK.includes(step.value.kind)) { /* ждём exClock(true) — когда Gemini на связи */ }
+    else if (BY_PRESS.includes(step.value.kind)) armed.value = true          // ждём нажатия
     else exT0 = Date.now()
   }
   recStop(true); rec.url = ''; rec.err = ''; rec.heard = ''; rec.miss = false
@@ -394,7 +405,7 @@ const fbState = computed(() => (isFinal.value || props.edit ? '' : (checks.value
 watch(fbState, (v) => { if (v) sfxResult(v === 'good') })          // в правке на ветке — «изменено» и файлы (от LessonRail)
 const ex = computed(() => (isFinal.value ? null : exOf(step.value)))
 providePlay(reactive({
-  st, src, say, pick, right, later, answer, report, tap, put, back, rec, said, recToggle, again, setVid: (el) => { vid.value = el },
+  st, src, say, pick, right, later, answer, report, clock: exClock, tap, put, back, rec, said, recToggle, again, setVid: (el) => { vid.value = el },
   fill, check, gapOkAt, sendText, sortPick, sortPut, sortBack, sortOkAt,
   checkAny, canCheck,          // «Ответ по смыслу» (23.11.2026): «Проверить» — в его строке ввода, как «отправить» в чате
   edit: computed(() => props.edit), idle: computed(() => props.idle), mini: computed(() => props.mini),          // mini — миниатюра в меню (шаблон может показать себя «в работе», 24.11.2026)
