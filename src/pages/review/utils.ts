@@ -134,11 +134,14 @@ export function applyHits(items: Record<string, RItem>, hits: RHit[], ctx: { ex:
   return items
 }
 /** kind упражнения в словаре (kp, talk…): записан в ek; у старых записей — по названию в начале текста («Ответ по смыслу · …») */
-export const screenKind = (x: Pick<RItem, 'ek' | 'text'>): string => {
+const kindByName = (n: string): string => (n === 'Собери слово' ? 'order' : Object.keys(KINDS).find((k) => KINDS[k as keyof typeof KINDS].t === n) ?? '')
+export const screenKind = (x: Pick<RItem, 'ek' | 'text'>): string => x.ek || kindByName(x.text.split(' · ')[0])
+/** kind упражнения у записи словаря: у экрана — свой; у слова и фразы — упражнение, где оно встретилось в последний раз (ek), у старых — по названию в истории ответов */
+export const itemKind = (x: Pick<RItem, 'ek' | 'text' | 'kind' | 'hist'>): string => {
+  if (x.kind === 'screen') return screenKind(x)
   if (x.ek) return x.ek
-  const n = x.text.split(' · ')[0]
-  if (n === 'Собери слово') return 'order'
-  return Object.keys(KINDS).find((k) => KINDS[k as keyof typeof KINDS].t === n) ?? ''
+  for (const h of x.hist) { const k = kindByName(h.ex); if (k) return k }          // новые сверху; «Выбрано в уроке», «Карточка» (тренировка) — не упражнения урока, пропускаем
+  return ''
 }
 /** Вопрос упражнения без названия вида в начале (название теперь — тегом) */
 export const screenWord = (x: Pick<RItem, 'text'>): string => { const i = x.text.indexOf(' · '); return i > 0 ? x.text.slice(i + 3) : x.text }

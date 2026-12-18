@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, rate, previewOf, screenKind, screenWord, type RItem } from './utils'
+import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, rate, previewOf, screenKind, screenWord, itemKind, type RItem } from './utils'
 import type { Step } from '../../utils/lesson'
 
 const DAY = 86_400_000
@@ -130,5 +130,16 @@ describe('упражнение в словаре: тег и Chapter', () => {
     expect(screenKind({ ek: 'talk', text: 'что угодно' })).toBe('talk')
     expect(screenKind({ text: 'Слово без названия' })).toBe('')
     expect(screenWord({ text: 'Ответ по смыслу · Kiedy?' })).toBe('Kiedy?')
+  })
+})
+
+describe('kind у слов и фраз', () => {
+  it('ek записывается при ответе; у старых слов — по истории', () => {
+    const a: Record<string, RItem> = {}
+    applyHits(a, [{ text: 'dom', tr: 'дом', ok: true, ek: 'choice' }], ctx, 1000)
+    expect(itemKind(a['dom'])).toBe('choice')
+    const old = { kind: 'word', text: 'x', hist: [{ t: 3, ok: null, ex: 'Выбрано в уроке' }, { t: 2, ok: true, ex: 'Карточка слова' }, { t: 1, ok: null, ex: 'Новое слово' }] } as any
+    expect(itemKind(old)).toBe('card')          // «Выбрано в уроке» пропущено — берём последнее упражнение урока
+    expect(itemKind({ kind: 'word', text: 'x', hist: [{ t: 1, ok: null, ex: 'Карточка' }] } as any)).toBe('')
   })
 })

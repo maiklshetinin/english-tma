@@ -220,7 +220,8 @@ onUnmounted(() => cancelAnimationFrame(raf))
           <slot name="tip" :bin="active" :pinned="pinned === active.i" :max="MAXW">
             <div class="tl">
               <button v-for="r in active.items.slice(0, pinned === active.i ? 99 : MAXW)" :key="r.id" class="tw" :class="['k-' + r.k, { fresh: r.id === fresh }]" :title="r.hint || null" :disabled="pinned !== active.i" @click.stop="emit('pick', r.id)">
-                <i class="dot" /><b>{{ r.front }}</b><ExPath v-if="r.path" class="tp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><small v-else>{{ r.back }}</small><span class="cd">{{ r.when }}</span></button>
+                <i class="dot" /><template v-if="r.path !== undefined"><span class="tq"><b>{{ r.front }}</b><small v-if="r.back" class="sub">{{ r.back }}</small></span><ExPath v-if="r.path" class="tp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else /></template>
+                <template v-else><b>{{ r.front }}</b><small>{{ r.back }}</small></template><span class="cd">{{ r.when }}</span></button>
               <small v-if="pinned !== active.i && active.items.length > MAXW" class="more">и ещё {{ active.items.length - MAXW }}… — нажмите на столбик</small>
             </div>
           </slot>
@@ -284,6 +285,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .tw { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start }
 .tw small, .tw .tp { margin-left: 0; min-width: 0; text-align: left } .tw .cd { text-align: right }
 .tl > .more { grid-column: 1 / -1 }
+.tq { display: grid; min-width: 0 } .tq b { font-size: 13px; overflow-wrap: break-word } .tw .tq .sub { padding-top: 0; font-weight: 500 }          /* перевод слова — под ним, мелко: правая колонка занята путём */
 .tw.fresh { background: #fff3d6; box-shadow: inset 0 0 0 2px var(--orange) } html[data-theme='dark'] .tw.fresh { background: var(--surface) }
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }
 @media (max-width: 520px) { .scl button { padding: 4px 7px } .plot { height: 130px } }

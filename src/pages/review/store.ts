@@ -85,7 +85,7 @@ export function recordStep(step: Step, res: { ok?: boolean | null; wrong?: numbe
   // слова экрана + его навыки и тема урока (вкладка «Грамматика и навыки»)
   // + сам экран (память упражнения — для «Повторения» Chapter); только проверяемые ответы
   const scr = ctx.screen && res.ok != null ? [{ key: ctx.screen.key, kind: 'screen' as const, text: ctx.screen.text, tr: ctx.screen.tr ?? '', ...(ctx.screen.ek ? { ek: ctx.screen.ek } : {}), ...(ctx.screen.unit ? { unit: ctx.screen.unit } : {}), ok: res.ok, ...(res.grade ? { g: res.grade } : {}) }] : []          // 4 кнопки — только памяти экрана («Повторение» Chapter); навыки и темы остаются верно / неверно
-  const hits = [...hitsOf(step, res), ...(ctx.noTags ? [] : tagHits(step, res, ctx.topic)), ...scr]          // noTags — «Повторить эти слова»: только слова, навыки считаются по урокам; if (!hits.length) return
+  const hits = [...hitsOf(step, res).map((h) => ({ ...h, ek: step.kind })), ...(ctx.noTags ? [] : tagHits(step, res, ctx.topic)), ...scr]          // noTags — «Повторить эти слова»: только слова, навыки считаются по урокам; if (!hits.length) return
   applyHits(review.items, hits, { ex: exName(step), lesson: ctx.lesson, course: ctx.course }, Date.now(), { ...algo })
   for (const h of hits) { const k = h.key ?? keyOf(h.text); if (review.items[k]) pending.add(k) }
   save(); if (online()) later(2000)
