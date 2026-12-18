@@ -82,7 +82,7 @@ const seed = () => ({
   loose: [it('words', 'Слова: еда', { x: -320, y: 120 }), it('lesson', 'Артикли a / the', { x: -1500, y: 250 })], notes: [],
 })
 // «Глава» теперь называется «Chapter» (как в Busuu): старые названия по умолчанию переименовываем, свои — не трогаем
-const chName = (x) => (x?.type !== 'unit' ? x : { ...x, title: (x.title ?? '').replace(/^Глава(?=\s|$)/, 'Chapter'), ...(x.sub === 'Тема главы' ? { sub: 'Тема' } : {}) })
+const chName = (x) => (x?.type !== 'unit' ? x : { ...x, title: (x.title ?? '').replace(/^Глава(?=\s|$)/, 'Chapter'), ...(x.sub === 'Тема главы' || x.sub === 'Тема' ? { sub: '' } : {}) })
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v?.items) return { loose: [], notes: [], ...v, items: v.items.map(chName), loose: (v.loose ?? []).map(chName) } } catch { /* нет */ } return seed() }
 const doc = reactive(load())
 // ---------- Настройки упражнений курса («{ }» на плитке меню Exercise, 21.11.2026) ----------
@@ -234,7 +234,7 @@ onUnmounted(() => { offDoc(); offCur(); offSel(); clearInterval(tickT); clearTim
 const online = !isDemo && !!API && !!fb
 const sync = ref(online ? 'saving' : 'local'), storageOn = ref(false)
 let pt = 0, busy = false
-const clean = (x, loose) => ({ id: x.id, type: x.type, title: x.title ?? '', ...(loose && x.grp ? { grp: x.grp } : {}), ...(x.type === 'unit' && x.hl === 'none' ? { hl: 'none' } : {}), ...(x.type === 'unit' && x.look === 'sq' ? { look: 'sq' } : {}), ...(x.type === 'unit' && x.qn === 'off' ? { qn: 'off' } : {}), ...(x.type === 'unit' && x.rs === 'off' ? { rs: 'off' } : {}), ...(x.type === 'unit' && x.hlw ? { hlw: true } : {}), ...(x.type === 'unit' && x.hlc ? { hlc: x.hlc } : {}), ...(x.type === 'unit' && x.hlo != null ? { hlo: x.hlo } : {}), ...(x.sub != null ? { sub: x.sub } : {}), ...(x.topic ? { topic: x.topic } : {}), ...(x.file ? { file: x.file } : {}), ...(x.ck && !MEDIA.includes(x.type) ? { ck: x.ck } : {}), ...((INTERACTIVE.includes(x.type) || x.type === 'screen') && x.steps?.length ? { steps: stepsOut(x.steps) } : {}), ...(loose ? { x: x.x, y: x.y } : {}) })
+const clean = (x, loose) => ({ id: x.id, type: x.type, title: x.title ?? '', ...(loose && x.grp ? { grp: x.grp } : {}), ...(x.type === 'unit' && x.hl === 'none' ? { hl: 'none' } : {}), ...(x.type === 'unit' && x.look === 'sq' ? { look: 'sq' } : {}), ...(x.type === 'unit' && x.qn === 'off' ? { qn: 'off' } : {}), ...(x.type === 'unit' && x.rs === 'off' ? { rs: 'off' } : {}), ...(x.type === 'unit' && x.hlw ? { hlw: true } : {}), ...(x.type === 'unit' && x.hlc ? { hlc: x.hlc } : {}), ...(x.type === 'unit' && x.hlo != null ? { hlo: x.hlo } : {}), ...(x.sub ? { sub: x.sub } : {}), ...(x.topic ? { topic: x.topic } : {}), ...(x.file ? { file: x.file } : {}), ...(x.ck && !MEDIA.includes(x.type) ? { ck: x.ck } : {}), ...((INTERACTIVE.includes(x.type) || x.type === 'screen') && x.steps?.length ? { steps: stepsOut(x.steps) } : {}), ...(loose ? { x: x.x, y: x.y } : {}) })
 function push(delay = 900) {
   if (!online) return
   clearTimeout(pt); pt = setTimeout(async () => {
@@ -259,14 +259,14 @@ onUnmounted(() => {
 // Открыли редактор (из «Курсов»: #/courses?id=<курс> или ?id=new). В браузере — копия последнего открытого курса:
 // если в ней несохранённые правки другого курса — сначала отправляем их, потом открываем нужный.
 const blank = () => ({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: 'Новый курс', progress: 0, mode: 'line',
-  items: [it('unit', 'Chapter 1', { sub: 'Тема' }), it('lesson', 'Урок', { steps: [] }), it('checkpoint', 'Чекпоинт', { steps: [] })], loose: [], notes: [], ink: [], templates: [], dirty: false })
+  items: [it('unit', 'Chapter 1'), it('lesson', 'Урок', { steps: [] }), it('checkpoint', 'Чекпоинт', { steps: [] })], loose: [], notes: [], ink: [], templates: [], dirty: false })
 // Курс всегда начинается с главы, как в Busuu: пустой рельс — сразу глава, урок и чекпоинт; рельс начинается с урока — сверху ставим главу
 function ensureChapter(d) {
   if (!d.items.length) {
     if (d.loose?.some(x => x.type === 'unit')) return false          // главы унесли на доску — рельс пустой нарочно, свою не добавляем
-    d.items.push(it('unit', 'Chapter 1', { sub: 'Тема' }), it('lesson', 'Урок', { steps: [] }), it('checkpoint', 'Чекпоинт', { steps: [] })); return true
+    d.items.push(it('unit', 'Chapter 1'), it('lesson', 'Урок', { steps: [] }), it('checkpoint', 'Чекпоинт', { steps: [] })); return true
   }
-  if (d.items[0].type !== 'unit') { d.items.unshift(it('unit', 'Chapter 1', { sub: 'Тема' })); return true }
+  if (d.items[0].type !== 'unit') { d.items.unshift(it('unit', 'Chapter 1')); return true }
   return false
 }
 // Курс только открыли / пришёл с сервера (17.11.2026): пока раскладка устаканивается (подгрузка, замер высот экранов), без анимаций —
@@ -1688,7 +1688,7 @@ function keepApart(u) {
 }
 function newItem(type) {
   const nUnits = doc.items.filter(x => x.type === 'unit').length
-  return it(type, type === 'unit' ? `Chapter ${nUnits + 1}` : T[type].t, type === 'unit' ? { sub: 'Тема' } : {})
+  return it(type, type === 'unit' ? `Chapter ${nUnits + 1}` : T[type].t)
 }
 const findAny = (id) => doc.items.find(v => v.id === id) ?? doc.loose.find(v => v.id === id)
 function showRailEnd() { const p = toScreen(pos(order.value.length - 1)); if (p.y > H.value - 160 || p.y < 100) animView({ ...view, y: view.y - (p.y - H.value / 2) }, true) }
@@ -2490,7 +2490,7 @@ async function reset() { if (!(await ask('Вернуть пример курса
   .zoom { right: 8px; bottom: 88px; padding: 2px } .zoom b { display: none } .zoom .all { font-size: 12px; padding: 0 8px } .pl, .tr-panel .pill, .tr-panel .vs.dk { display: none } .tr-panel { justify-content: space-between; gap: 3px } .cap { width: 120px; font-size: 13px }      /* телефон: только вид и прогресс; экспорт и сброс — на компьютере */
 }
 /* ===== Стиль как в Busuu: тонкая линия, кружки с кольцом и галочкой снизу, юнит — светлая «глава» с прогрессом ===== */
-.r0 { stroke: #dedede; stroke-width: 4 } .r1 { stroke: #1fbe78; stroke-width: 4 }
+.r0 { stroke: #dedede; stroke-width: 8 } .r1 { stroke: #1fbe78; stroke-width: 8 }
 .chapbox { position: absolute; z-index: 0; box-sizing: border-box; border-radius: 26px; pointer-events: none }
 .lsel { position: absolute; z-index: 1; box-sizing: border-box; border: calc(2px * var(--k)) solid #0d99ff; cursor: grab; background: rgba(13, 153, 255, .03) } .lsel:active { cursor: grabbing }
 .lsel i { position: absolute; width: calc(12px * var(--k)); height: calc(12px * var(--k)); box-sizing: border-box; border: calc(2px * var(--k)) solid #0d99ff; border-radius: calc(3px * var(--k)); background: var(--card) }
