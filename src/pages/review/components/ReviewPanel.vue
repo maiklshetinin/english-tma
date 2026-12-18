@@ -70,6 +70,7 @@ const dict = computed(() => { const o = wordsOnly(all.value); for (const [k, x] 
 // Не знаем наверняка (нет сети, ошибка сервера) — не помечаем. Слова и фразы общие для курсов — их не трогаем.
 const screenParts = (k) => { const p = k.split(':'); return p.length >= 4 && p[0] === 'screen' ? { c: p[1], l: p[2], s: p.slice(3).join(':') } : null }
 const courseIdx = reactive({})              // id курса → 'gone' (404) | { id урока: Set id экранов }
+const unitIdx = reactive({})                // id курса → { id урока: название Chapter } — для упражнений, записанных до того, как Chapter стал храниться в записи
 let indexing = false
 async function indexCourses() {
   if (!canDel.value || indexing || isDemo || !API || !fb) return
@@ -81,7 +82,12 @@ async function indexCourses() {
       try {
         const r = await apiRequest(`/courses/${encodeURIComponent(id)}`)
         if (r.status === 404) courseIdx[id] = 'gone'
-        else if (r.ok) { const d = await r.json(); courseIdx[id] = Object.fromEntries((d.items ?? []).map(t => [t.id, new Set((t.steps ?? []).map(st => st.id))])) }
+        else if (r.ok) {
+          const d = await r.json(), un = {}; let cur = ''
+          for (const t of d.items ?? []) if (t.type === 'unit') cur = `${t.title ?? ''} ${t.sub ?? ''}`.trim(); else un[t.id] = cur          // Chapter — как в журнале: «название подзаголовок»
+          unitIdx[id] = un
+          courseIdx[id] = Object.fromEntries((d.items ?? []).map(t => [t.id, new Set((t.steps ?? []).map(st => st.id))]))
+        }
       } catch { /* сеть — не знаем, не помечаем */ }
     }))
   } finally { indexing = false }
@@ -98,6 +104,8 @@ const sec = ref((() => { try { return localStorage.getItem('tma.review.sec') || 
 watch(sec, (v) => { try { localStorage.setItem('tma.review.sec', v) } catch { /* приватный режим */ } })
 const list = computed(() => { const now = Date.now(), cfg = { ...algo }; return Object.values(dict.value).map(x => { const st = stateOf(x, now, cfg); return { ...x, st, lv: st.level, orphan: orphanOf(x) } })
   .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })) })
+// словарь для графиков: у упражнений без сохранённого Chapter (старые записи) — Chapter из курсов (преподаватель)
+const dictCh = computed(() => Object.fromEntries(Object.entries(dict.value).map(([k, x]) => { if (x.kind !== 'screen' || x.unit) return [k, x]; const p = screenParts(x.key), u = p && unitIdx[p.c]?.[p.l]; return [k, u ? { ...x, unit: u } : x] })))
 const count = (lv) => list.value.filter(x => x.lv === lv).length
 const shown = computed(() => list.value.filter(x => filter.value === 'all' || (filter.value === 'fav' ? x.fav : filter.value === 'orphan' ? x.orphan : x.kind === filter.value || x.lv === filter.value)))
 const orphans = computed(() => list.value.filter(x => x.orphan))
@@ -147,10 +155,10 @@ async function reset() {
       <!-- шапка как над колодой в «Словах»: одна тонкая строка внутри рамки графика — счётчики (нажал — фильтр списка) · фильтр · вкладки графиков · вид · масштаб.
            Счётчики и вкладки — слоты графиков (lead / tabs); графика нет (выключен или словарь пуст) — счётчики отдельной строкой -->
       <template v-if="chartOn && list.length">
-        <MemoryChart v-if="view === 'mem'" :items="dict" :cfg="cfgNow" tall @pick="pick">
+        <MemoryChart v-if="view === 'mem'" :items="dictCh" :cfg="cfgNow" tall @pick="pick">
           <template #tabs><div class="vt sm" role="tablist"><button v-for="[k, t, f] in VIEWS" :key="k" role="tab" :aria-selected="view === k" :class="{ on: view === k }" :title="f" @click="view = k">{{ t }}</button></div></template>
         </MemoryChart>
-        <ReviewChart v-else :items="dict" :cfg="cfgNow" tall @pick="pick">
+        <ReviewChart v-else :items="dictCh" :cfg="cfgNow" tall @pick="pick">
           <template #lead><span class="cn"><button v-for="(lv, n) in ['weak', 'medium', 'strong']" :key="lv" :class="[lv, { on: filter === lv, z: !count(lv) }]" :title="filter === lv ? 'Показать все' : 'Показать только эти в списке ниже'" @click="filter = filter === lv ? 'all' : lv"><template v-if="n"> · </template><b>{{ count(lv) }}</b> {{ { weak: 'слабых', medium: 'средних', strong: 'сильных' }[lv] }}</button><small v-if="!items && review.sync !== 'local'" class="sy" :class="review.sync" :title="{ loading: 'Загрузка…', synced: 'Сохранено на сервере', error: 'Не сохранено — повторим' }[review.sync]">{{ { loading: '…', synced: '✓', error: 'не сохранено' }[review.sync] }}</small></span></template>
           <template #tabs><div class="vt sm" role="tablist"><button v-for="[k, t, f] in VIEWS" :key="k" role="tab" :aria-selected="view === k" :class="{ on: view === k }" :title="f" @click="view = k">{{ t }}</button></div></template>
         </ReviewChart>

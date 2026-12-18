@@ -7,7 +7,7 @@
 //    строка «go ahead · верно → повтор завтра», карточка падает в свою стопку и подсвечивается.
 //  • Фильтр: все / слова / фразы / один урок. Слова без ответов («новые») — в стопки не попадают, их число — снизу.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { stateOf } from '../utils'
+import { stateOf, screenKind, screenWord } from '../utils'
 import PileChart from '../../../components/PileChart.vue'
 import WordCurve from '../../../components/WordCurve.vue'
 
@@ -36,7 +36,9 @@ const whenOf = (t) => { if (t <= now.value) return 'пора'; const r = rel(t);
 const states = computed(() => Object.values(props.items).filter(pass).map(x => ({ x, st: stateOf(x, now.value, props.cfg) })))
 const fresh = computed(() => states.value.filter(r => r.st.isNew).length)
 const rows = computed(() => states.value.filter(r => !r.st.isNew).map(({ x, st }) => ({
-  id: x.key, front: x.text, back: x.kind === 'screen' && x.course ? [x.course, x.tr || x.lesson].filter(Boolean).join(' · ') : x.tr, hint: [x.course, x.lesson].filter(Boolean).join(' › '), image: x.image, unit: x.kind, k: st.failed ? 'weak' : st.level, at: st.due,          // 30.11.2026: у упражнений в подсказке — «курс · урок», чтобы было видно, из какого они курса
+  id: x.key, front: x.kind === 'screen' && screenKind(x) ? screenWord(x) : x.text, back: x.kind === 'screen' ? (x.tr || x.lesson || '') : x.tr, hint: [x.course, x.lesson].filter(Boolean).join(' › '),
+  path: x.kind === 'screen' ? { course: x.course, unit: x.unit, kind: screenKind(x) } : null,          // упражнение: путь «курс › Chapter › kind» — как в журнале и в таблице «Словаря»
+  image: x.image, unit: x.kind, k: st.failed ? 'weak' : st.level, at: st.due,          // 30.11.2026: у упражнений в подсказке — «курс · урок», чтобы было видно, из какого они курса
   when: st.failed ? 'ошибка' : `${st.recall}% · ${whenOf(st.due)}`,
 })))
 const count = computed(() => { const o = { weak: 0, medium: 0, strong: 0 }; for (const r of rows.value) o[r.k]++; return o })

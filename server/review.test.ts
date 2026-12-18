@@ -91,4 +91,16 @@ ok('избранное сохраняется (только true)', store.get('r
 await R.reset(masha)
 ok('«Очистить» — свой словарь удалён, у преподавателя на месте', !store.has('review/s1') && store.has('review/teacher_tg:1'))
 
+// --- у экрана: kind упражнения и Chapter (тег и путь в «Словаре») ---
+{
+  const sc = cleanReviewItem(it('Ответ по смыслу · Kiedy?', { key: 'screen:c:l:s', kind: 'screen', ek: 'kp', unit: 'Chapter 21 Polska' }))
+  ok('экран: ek и unit сохраняются', sc.ek === 'kp' && sc.unit === 'Chapter 21 Polska')
+  const long = cleanReviewItem(it('Ответ по смыслу · Kiedy?', { key: 'screen:c:l:s', kind: 'screen', ek: 'k'.repeat(90), unit: 'U'.repeat(300) }))
+  ok('длинные ek и unit режутся, а не отклоняют запись', long.ek!.length === 40 && long.unit!.length === 120)
+  const no = cleanReviewItem(it('Hello', { ek: 5, unit: {} }))
+  ok('не текст — поля отбрасываются', no.ek === undefined && no.unit === undefined)
+  const w = cleanReviewItem(it('Hello'))
+  ok('у обычных записей полей нет', !('ek' in w) && !('unit' in w))
+}
+
 if (bad) { console.log(`\n${bad} FAIL`); process.exit(1) } else console.log('\nall passed')

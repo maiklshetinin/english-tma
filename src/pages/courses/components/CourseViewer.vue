@@ -324,7 +324,7 @@ const onAnswer = (a) => {
   // чекпоинт и «Повторение» собраны из экранов уроков — ответ пишется уроку, где экран живёт (его тема, память экрана)
   const home = homeOf(a.step)
   recordStep(a.step, a, { lesson: home?.title, course: course.value?.title, topic: topicOfOpen(home),
-    screen: home && cid.value ? { key: screenKey(cid.value, home.id, a.step.id), text: `${exName(a.step)} · ${stepWord(a.step) || '—'}`, tr: home.title || '' } : undefined })
+    screen: home && cid.value ? { key: screenKey(cid.value, home.id, a.step.id), text: `${exName(a.step)} · ${stepWord(a.step) || '—'}`, tr: home.title || '', ek: a.step.kind, unit: unitName(unitOfTask(home.id)) } : undefined })
   for (const h of hits) { const k = keyOf(h.text), now = sOf(k); (rvLog[k] ??= []).push({ ex: exName(a.step), ok: h.ok, now }) }
 }
 // ── «Повторение» после каждой Chapter (как «Повторяй изученный материал» в Busuu) ──
@@ -394,6 +394,7 @@ const repeatAll = computed(() => {
     words: rs.reduce((a, r) => a + (r.words || 0), 0), screens: list.filter(o => o.kind === 'screen').length, next: nexts.length ? Math.min(...nexts) : null }
 })
 const unitOfTask = (id) => units.value.find(u => u.tasks.some(t => t.id === id))
+const unitName = (u) => (u ? `${u.title ?? ''} ${u.sub ?? ''}`.trim() : '')          // название Chapter — как в журнале
 function goRepeat(rv) { if (rv.steps.length) go({ ...rv, steps: rv.steps.slice() }) }
 // 10.12.2026: любую фиолетовую строку «Повторения» можно нажать — сессия начнётся с неё, дальше — остальные, которым пора (до RV_MAX); выйти и взять другую можно в любой момент
 function goRepeatAt(rv, k) {

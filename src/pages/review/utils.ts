@@ -42,12 +42,13 @@ export interface RItem {
   key: string; kind: RKind; text: string; tr: string; image?: string; audio?: string
   s: number; due: number; seen: number; ok: number; bad: number; hist: RHist[]
   course?: string; lesson?: string
+  ek?: string; unit?: string      // только у упражнений (kind 'screen'): kind упражнения (kp, talk…) и название Chapter — для тега и пути «курс › Chapter › kind», как в журнале
   courseId?: string; lessonId?: string          // слово выбрано учеником в этом уроке
   f?: RMem                       // нет — слово только встречалось (без проверки) или запись старая (тогда память пересчитаем из истории)
   fav?: true                     // «Избранное»: закладка на экране «Новое слово» или звёздочка в словаре
 }
 /** Что проверял экран: слово / фраза + как ответили (true / false; null — только показали, без оценки) */
-export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ok: boolean | null; g?: RGrade; steps?: boolean }      // key — свой ключ (у навыков и тем); g — оценка 1–4 от ученика (ok при ней = g > 1)
+export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ek?: string; unit?: string; ok: boolean | null; g?: RGrade; steps?: boolean }      // key — свой ключ (у навыков и тем); g — оценка 1–4 от ученика (ok при ней = g > 1)
 
 const clean = (v?: string) => (v ?? '').replace(/\s+/g, ' ').trim()
 export const keyOf = (text: string) => clean(text).toLowerCase().replace(/[’‘`]/g, "'").replace(/[.!?…,;:]+$/g, '')
@@ -126,11 +127,21 @@ export function applyHits(items: Record<string, RItem>, hits: RHit[], ctx: { ex:
       x.s = Math.round(recallAt(x.f.s, 0) * 100)                 // для старых версий сайта: «сила» = вероятность вспомнить сразу после ответа
       if (h.ok) x.ok++; else x.bad++
     }
+    if (h.ek) x.ek = h.ek; if (h.unit) x.unit = h.unit          // у упражнения — kind и Chapter; при каждом ответе обновляем (старые записи заполнятся сами)
     x.seen = now
     x.hist = [{ t: now, ok: h.ok, ex: ctx.ex, lesson: ctx.lesson, ...(h.g ? { g: h.g } : {}) }, ...x.hist].slice(0, 20)
   }
   return items
 }
+/** kind упражнения в словаре (kp, talk…): записан в ek; у старых записей — по названию в начале текста («Ответ по смыслу · …») */
+export const screenKind = (x: Pick<RItem, 'ek' | 'text'>): string => {
+  if (x.ek) return x.ek
+  const n = x.text.split(' · ')[0]
+  if (n === 'Собери слово') return 'order'
+  return Object.keys(KINDS).find((k) => KINDS[k as keyof typeof KINDS].t === n) ?? ''
+}
+/** Вопрос упражнения без названия вида в начале (название теперь — тегом) */
+export const screenWord = (x: Pick<RItem, 'text'>): string => { const i = x.text.indexOf(' · '); return i > 0 ? x.text.slice(i + 3) : x.text }
 export const exName = (s: Step) => (s.kind === 'order' && s.by === 'letters' ? 'Собери слово' : KINDS[s.kind]?.t ?? s.kind)
 
 // 11.12.2026: цвет kind упражнения — один на журнал и «Повторение»: kp — серый, card / screen — голубой, остальные — из палитры по названию kind (один kind — всегда один цвет)

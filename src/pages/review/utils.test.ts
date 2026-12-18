@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, rate, previewOf, type RItem } from './utils'
+import { hitsOf, applyHits, levelOf, stateOf, kindOf, replay, recallAt, intervalOf, rate, previewOf, screenKind, screenWord, type RItem } from './utils'
 import type { Step } from '../../utils/lesson'
 
 const DAY = 86_400_000
@@ -113,5 +113,22 @@ describe('review: шаги изучения у экранов (как в кар�
     const a: Record<string, RItem> = {}
     for (const [k, g] of [[0, 3], [1, 3], [2, 4]] as const) applyHits(a, [{ key: 'screen:c:l:s', kind: 'screen', text: 'x', ok: true, g: g as 3 | 4 }], ctx, t + k * 10 * MIN)
     expect(replay(a['screen:c:l:s'])).toEqual(a['screen:c:l:s'].f)
+  })
+})
+
+describe('упражнение в словаре: тег и Chapter', () => {
+  it('kind и Chapter записываются и обновляются при ответе', () => {
+    const a: Record<string, RItem> = {}, k = 'screen:c:l:s'
+    applyHits(a, [{ key: k, kind: 'screen', text: 'Ответ по смыслу · Kiedy?', ok: true, ek: 'kp', unit: 'Chapter 21 Polska' }], ctx, 1000)
+    expect(a[k].ek).toBe('kp'); expect(a[k].unit).toBe('Chapter 21 Polska')
+    applyHits(a, [{ key: k, kind: 'screen', text: 'Ответ по смыслу · Kiedy?', ok: true, unit: 'Chapter 22' }], ctx, 2000)
+    expect(a[k].ek).toBe('kp'); expect(a[k].unit).toBe('Chapter 22')          // нет нового значения — прежнее не стираем
+  })
+  it('старая запись без ek: kind — по названию в тексте', () => {
+    expect(screenKind({ text: 'Ответ по смыслу · Kiedy?' })).toBe('kp')
+    expect(screenKind({ text: 'Собери слово · dom' })).toBe('order')
+    expect(screenKind({ ek: 'talk', text: 'что угодно' })).toBe('talk')
+    expect(screenKind({ text: 'Слово без названия' })).toBe('')
+    expect(screenWord({ text: 'Ответ по смыслу · Kiedy?' })).toBe('Kiedy?')
   })
 })

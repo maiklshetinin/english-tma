@@ -14,6 +14,7 @@ export interface ReviewHist { t: number; ok: boolean | null; ex: string; lesson?
 export interface ReviewItem {
   key: string; kind: 'word' | 'phrase' | 'skill' | 'topic' | 'screen'; text: string; tr: string; image?: string; audio?: string
   s: number; due: number; seen: number; ok: number; bad: number; hist: ReviewHist[]; course?: string; lesson?: string; courseId?: string; lessonId?: string
+  ek?: string; unit?: string          // только у экранов: kind упражнения (kp, talk…) и название Chapter — для тега и пути в «Словаре»
   f?: ReviewMem                     // память по FSRS (считает сайт); нет — слово только встречалось или запись старая
   fav?: true                        // «Избранное» — закладка в уроке / звёздочка в словаре (18.11.2026)
 }
@@ -70,6 +71,7 @@ export function cleanReviewItem(v: unknown): ReviewItem {
   if (v.fav === true) out.fav = true
   for (const k of ['image', 'audio'] as const) { const x = str(v[k], k, 500); if (x) out[k] = x }
   for (const k of ['course', 'lesson', 'courseId', 'lessonId'] as const) { const x = str(v[k], k, 120); if (x) out[k] = x }
+  for (const [k, max] of [['ek', 40], ['unit', 120]] as const) { const x = typeof v[k] === 'string' ? (v[k] as string).trim().slice(0, max) : ''; if (x) out[k] = x }          // подпись, а не ключ: длинное режем, а не отклоняем всю пачку
   return out
 }
 
