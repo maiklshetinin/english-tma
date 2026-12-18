@@ -140,6 +140,7 @@ describe('kind у слов и фраз', () => {
     expect(itemKind(a['dom'])).toBe('choice')
     const old = { kind: 'word', text: 'x', hist: [{ t: 3, ok: null, ex: 'Выбрано в уроке' }, { t: 2, ok: true, ex: 'Карточка слова' }, { t: 1, ok: null, ex: 'Новое слово' }] } as any
     expect(itemKind(old)).toBe('card')          // «Выбрано в уроке» пропущено — берём последнее упражнение урока
-    expect(itemKind({ kind: 'word', text: 'x', hist: [{ t: 1, ok: null, ex: 'Карточка' }] } as any)).toBe('')
+    expect(itemKind({ kind: 'word', text: 'x', hist: [{ t: 1, ok: null, ex: 'Выбрано в уроке' }] } as any)).toBe('card')          // слово, выделенное самим учеником, повторяется карточкой
+    expect(itemKind({ kind: 'phrase', text: 'x y z', hist: [] } as any)).toBe('card')
   })
 })
