@@ -1,6 +1,6 @@
 <script setup>
 // Карточка добавления слова в словарь: слово уже подставлено, перевод вписывает ученик.
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { review } from '../../review/store'
 import { keyOf, kindOf } from '../../review/utils'
 
@@ -19,7 +19,16 @@ function add() {
   added.value = true; timer = setTimeout(() => emit('close'), 700)
 }
 const onKey = (e) => { if (e.key === 'Escape') emit('close') }
-onMounted(() => { addEventListener('keydown', onKey); trEl.value?.focus() })
+// Пустой перевод — из буфера обмена (скопировали перевод в переводчике → открыли карточку → он уже на месте, выделен: Enter — добавить, печать — заменить).
+// Браузер может не дать читать буфер (нет разрешения) — тогда поле просто пустое. Если успели напечатать — не трогаем.
+async function paste() {
+  if (tr.value) return
+  try {
+    const t = (await navigator.clipboard.readText())?.trim().slice(0, 200)
+    if (t && !tr.value && t.toLowerCase() !== text.value.trim().toLowerCase()) { tr.value = t; nextTick(() => trEl.value?.select()) }
+  } catch { /* буфер недоступен */ }
+}
+onMounted(() => { addEventListener('keydown', onKey); trEl.value?.focus(); paste() })
 onUnmounted(() => { removeEventListener('keydown', onKey); clearTimeout(timer) })
 </script>
 
