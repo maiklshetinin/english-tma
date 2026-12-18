@@ -278,14 +278,17 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .tw .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--hint-2) }
 .tw.k-weak .dot { background: var(--red) } .tw.k-medium .dot { background: var(--orange) } .tw.k-strong .dot { background: var(--green) }
 .tw { align-items: flex-start } .tw .dot { margin-top: 6px } .tw b { flex: 1 1 0; min-width: 0; font-size: 13px; overflow-wrap: break-word } .tw small { flex: 0 1 34%; min-width: 0; margin-left: auto; font-size: 11px; font-weight: 600; color: var(--hint); overflow-wrap: break-word; padding-top: 2px } .tw .cd { white-space: nowrap }
-.tw .tp { flex: 0 1 46%; padding-top: 1px; overflow: hidden }          /* упражнение: справа от вопроса путь «курс › Chapter › kind», как в журнале; вместо колонки «курс · урок» */
+.tw .tp { flex: 0 1 46%; overflow: hidden }          /* упражнение: справа от вопроса путь «курс › Chapter › kind», как в журнале; вместо колонки «курс · урок» */
 .tw .cd { flex: none; font-size: 12px; font-weight: 800; color: var(--hint); font-variant-numeric: tabular-nums } .tw.k-weak .cd { color: var(--red-d) }
 /* колонки подсказки общие у всех строк (subgrid, как в журнале): точка | вопрос | путь или перевод | когда — путь и время стоят ровно, как бы ни различались строки */
 .tl { grid-template-columns: 12px minmax(0, 1fr) fit-content(44%) auto; column-gap: 6px }          /* 12px под точку шириной 6px — зазор до текста не зависит от gap */
 .tw { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start }
 .tw small, .tw .tp { margin-left: 0; min-width: 0; text-align: left } .tw .cd { text-align: right }
 .tl > .more { grid-column: 1 / -1 }
-.tq { display: grid; min-width: 0 } .tq b { font-size: 13px; overflow-wrap: break-word } .tw .tq .sub { padding-top: 0; font-weight: 500 }          /* перевод слова — под ним, мелко: правая колонка занята путём */
+/* одна строка на запись: длинное режется «…», без переносов. Слово важнее перевода — перевод (серый, после слова) занимает только то место, что осталось */
+.tw { align-items: center } .tw .dot { margin-top: 0 }
+.tw b, .tw small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 0 }
+.tq { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .tq b { flex: 0 1 auto; font-size: 13px } .tq .sub { flex: 1 1 0; font-weight: 500 }
 .tw.fresh { background: #fff3d6; box-shadow: inset 0 0 0 2px var(--orange) } html[data-theme='dark'] .tw.fresh { background: var(--surface) }
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }
 @media (max-width: 520px) { .scl button { padding: 4px 7px } .plot { height: 130px } }
