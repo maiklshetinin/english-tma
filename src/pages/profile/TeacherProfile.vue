@@ -9,7 +9,7 @@ import GeminiKeys from './components/GeminiKeys.vue'
 import { ai as gem } from '../../utils/gemini'
 import { showToast } from '../../composables/useToast'
 import { ask } from '../../composables/useDialog'
-import { hapticOn, setHaptic, swipeLock, setSwipeLock } from '../../composables/useTelegram'
+import { hapticOn, setHaptic, swipeLock, setSwipeLock, wakeOn, setWake, wakeSupported } from '../../composables/useTelegram'
 import { sfxOn, setSfx, sfxResult } from '../../composables/useSfx'
 import { apiFetch, canLogout } from '../../firebase'
 import { useStudentsStore } from '../students/stores/students'
@@ -122,6 +122,11 @@ async function ping() {
         <span class="ic"><AppIcon name="sliders" :size="18" /></span>
         <span class="tx">Блокировать свайп вниз<small>Свайп вниз не сворачивает приложение — удобнее листать и тянуть уроки. Только в Telegram на телефоне</small></span>
         <input type="checkbox" class="sw" :checked="swipeLock" aria-label="Блокировать свайп вниз" @change="setSwipeLock($event.target.checked)" />
+      </label>
+      <label v-if="wakeSupported" class="it">
+        <span class="ic"><AppIcon name="phone" :size="18" /></span>
+        <span class="tx">Не гасить экран<small>Телефон не засыпает, пока приложение открыто. Быстрее садит батарею</small></span>
+        <input type="checkbox" class="sw" :checked="wakeOn" aria-label="Не гасить экран" @change="setWake($event.target.checked)" />
       </label>
     </section>
 

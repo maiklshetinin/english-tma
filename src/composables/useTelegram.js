@@ -32,10 +32,37 @@ const SK = 'tma.swipeLock'
 export const swipeLock = ref((() => { try { return localStorage.getItem(SK) !== '0' } catch { return true } })())
 function applySwipe() { try { swipeLock.value ? tg?.disableVerticalSwipes?.() : tg?.enableVerticalSwipes?.() } catch { /* старый клиент Telegram — свайп как есть */ } }
 export function setSwipeLock(on) { swipeLock.value = !!on; try { localStorage.setItem(SK, on ? '1' : '0') } catch { /* приватный режим */ } applySwipe() }
+// Не гасить экран (19.12.2026): Screen Wake Lock — телефон не засыпает, пока приложение открыто (удобно на уроке). По умолчанию выключено
+// (батарея); выбор запоминается на устройстве. Система снимает блокировку при сворачивании — возвращаем её, когда приложение снова видно.
+const WK = 'tma.wake'
+let wakeSentinel = null
+export const wakeSupported = typeof navigator !== 'undefined' && 'wakeLock' in navigator
+export const wakeOn = ref((() => { try { return localStorage.getItem(WK) === '1' } catch { return false } })())
+async function acquireWake() {
+  if (!wakeSupported || !wakeOn.value || wakeSentinel || document.visibilityState !== 'visible') return
+  try {
+    const s = await navigator.wakeLock.request('screen')
+    if (!wakeOn.value) { s.release?.().catch?.(() => {}); return }      // выключили, пока шёл запрос
+    wakeSentinel = s
+    s.addEventListener?.('release', () => { if (wakeSentinel === s) wakeSentinel = null })
+  } catch { /* отказ системы (экономия заряда, нет жеста) — попробуем при следующем касании */ }
+}
+function releaseWake() { const s = wakeSentinel; wakeSentinel = null; try { s?.release?.().catch?.(() => {}) } catch { /* уже снята */ } }
+export function setWake(on) {
+  wakeOn.value = !!on; try { localStorage.setItem(WK, on ? '1' : '0') } catch { /* приватный режим */ }
+  on ? acquireWake() : releaseWake()
+}
+function initWake() {
+  if (!wakeSupported) return
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') acquireWake() })
+  document.addEventListener('pointerdown', () => { if (wakeOn.value && !wakeSentinel) acquireWake() }, { passive: true })      // если при старте не дали — берём по первому касанию
+  acquireWake()
+}
 const hf = () => (hapticOn.value ? tg?.HapticFeedback : null)
 const safe = (f) => { try { f() } catch { /* старый клиент Telegram */ } }
 export function initTelegram() {
   applyTheme(); mq?.addEventListener?.('change', applyTheme)
+  initWake()            // «Не гасить экран» — как выбрано в Профиле (работает и в браузере)
   if (!tg) return
   tg.ready()
   tg.expand()
