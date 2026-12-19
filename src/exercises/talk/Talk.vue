@@ -831,7 +831,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 :global(.lp .foot:has(.dockw))::before, :global(.lp .foot:has(.dockw))::after { border: 0 !important; box-shadow: none !important; background: none !important }
 :global(.lp .body.x-talk:has(.tv.nu)) { border: 0 !important; box-shadow: none !important }          /* 13.12.2026: линии над полем ввода нет вообще, как у Claude — любая граница футера и низа страницы */
 :global(.foot .fb:has(.dockw)) { flex: 1 1 0; min-width: 0; font-size: 14px; grid-template-columns: minmax(0, 1fr) }
-:global(.foot:has(.dockw) .go:not(.ghost)) { flex: 0 0 auto; align-self: flex-end; margin: 0 0 24px }          /* «Продолжить» — на одной линии с самим полем (24 px — подпись под ним), а не с серединой футера */          /* «Продолжить» — как была, синяя; справа от панели */
+:global(.foot:has(.dockw) .go:not(.ghost)) { flex: 0 0 auto; align-self: flex-end; margin: 0 0 28px }          /* «Продолжить» — по центру самого поля, а не футера: 28 px — подпись под полем (замерено по скриншоту 19.12.2026: при 24 кнопка была на 4 px ниже центра поля; поле 54 px, кнопка 54 px) */          /* «Продолжить» — как была, синяя; справа от панели */
 @media (min-width: 1400px) { :global(.lp:not(.embedded) .foot:has(.dockw)) { position: relative } :global(.lp:not(.embedded) .foot:has(.dockw) .go:not(.ghost)) { position: absolute; right: 24px; bottom: 45px; margin: 0 } }          /* широкий экран: панель строго по центру, «Продолжить» — отдельно у правого края и панель не двигает */
 :global(.foot[data-talk-hide] .go:not(.ghost)) { display: none }          /* до разговора и пока он идёт — кнопки нет */
 .dkx { position: relative; align-self: stretch; min-width: 0 }
@@ -904,7 +904,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
   .tv.nu .b.me { max-width: 88%; padding: 9px 14px; font-size: 15px }
   .tq { font-size: 14px }
   :global(.foot:has(.dockw)) { gap: 8px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)) }
-  :global(.foot:has(.dockw) .go:not(.ghost)) { min-width: 0; height: 46px; padding: 0 16px; font-size: 15px }
+  :global(.foot:has(.dockw) .go:not(.ghost)) { min-width: 0; height: 46px; margin-bottom: 32px; padding: 0 16px; font-size: 15px }          /* кнопка ниже поля на 8 px (46 против 54) — центр тот же: 28 + (54 − 46) / 2 */
   .dk { width: 38px; height: 38px }
   .pinc img { max-width: min(250px, calc(100cqw - 80px)); max-height: 200px } .pinc.big img { max-width: calc(100cqw - 48px); max-height: 340px }
 }
@@ -915,7 +915,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
   .tv.nu .b.me { max-width: 88%; padding: 9px 14px; font-size: 15px }
   .tq { font-size: 14px }
   :global(.foot:has(.dockw)) { gap: 8px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)) }
-  :global(.foot:has(.dockw) .go:not(.ghost)) { min-width: 0; height: 46px; padding: 0 16px; font-size: 15px }
+  :global(.foot:has(.dockw) .go:not(.ghost)) { min-width: 0; height: 46px; margin-bottom: 32px; padding: 0 16px; font-size: 15px }          /* кнопка ниже поля на 8 px (46 против 54) — центр тот же: 28 + (54 − 46) / 2 */
   .dk { width: 38px; height: 38px }
   .pinc img { max-width: min(250px, calc(100cqw - 80px)); max-height: 200px } .pinc.big img { max-width: calc(100cqw - 48px); max-height: 340px }
 }
