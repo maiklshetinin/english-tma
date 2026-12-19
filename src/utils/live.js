@@ -70,9 +70,16 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
   let talking = false          // manual (рация, 21.11.2026): голос уходит в модель только между talkStart() и talkEnd()
   let ws = null, ready = false, plain = false, hushed = !!quiet, mic = null, ctxIn = null, ctxOut = null, outAn = null, outBuf = null, node = null, src = null, nextAt = 0, done = false, muted = false
   const playing = new Set()
+  // holdAudio (19.12.2026): пока фото уходит в Live (кадры + подсказка), речь ученика копится и уходит ПОСЛЕ — иначе голос между кадром и подсказкой
+  // становится отдельным ходом, и на подсказку модель отвечала «нового фото не вижу». Не в рации (manual) — там границы реплик задаёт кнопка.
+  let holdUntil = 0, holdTimer = null; const heldMsgs = []
+  function flushHeld() { clearTimeout(holdTimer); holdTimer = null; while (heldMsgs.length) { const m = heldMsgs.shift(); if (ws?.readyState === 1) ws.send(m) } }
+  function sendAudio(m) { if (!manual && Date.now() < holdUntil) { if (heldMsgs.length < 100) heldMsgs.push(m); return } flushHeld(); ws.send(m) }
+  function holdAudio(ms) { if (manual || done) return; holdUntil = Date.now() + ms; clearTimeout(holdTimer); holdTimer = setTimeout(() => { holdUntil = 0; flushHeld() }, ms) }
   const say = (s, info) => { if (!done || s === 'ended' || s === 'error') on.state?.(s, info) }
   function stop(reason = '') {
     if (done) return; done = true
+    clearTimeout(holdTimer); heldMsgs.length = 0
     try { ws?.close() } catch { /* уже закрыт */ }
     mic?.getTracks().forEach((t) => t.stop()); node?.disconnect(); src?.disconnect()
     playing.forEach((s) => { try { s.stop() } catch { /* */ } }); playing.clear()
@@ -104,7 +111,7 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
       on.level?.(muted ? 0 : Math.min(1, Math.sqrt(sum / f.length) * 4))
       if (rec && !muted && !(ctxOut && ctxOut.currentTime < nextAt + 0.2)) rec(pcm, Math.sqrt(sum / f.length))          // пока звучит Gemini (и 0,2 с после) — не пишем
       try { tap?.(pcm) } catch { /* чужой хук не должен ломать звук */ }
-      ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(new Uint8Array(pcm.buffer)), mimeType: 'audio/pcm;rate=16000' } } }))
+      sendAudio(JSON.stringify({ realtimeInput: { audio: { data: b64(new Uint8Array(pcm.buffer)), mimeType: 'audio/pcm;rate=16000' } } }))
     }
   }
   say('connecting')
@@ -165,7 +172,7 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
   function talkCut() { if (!manual || !talking || ws?.readyState !== 1) return; ws.send(JSON.stringify({ realtimeInput: { activityEnd: {} } })); ws.send(JSON.stringify({ realtimeInput: { activityStart: {} } })) }
   /** gated: включить / выключить микрофон; выключили — audioStreamEnd: модель доделывает последнюю фразу сразу, без ожидания паузы */
   function gate(v) { v = !!v; if (!gated || v === gateOn) return; gateOn = v; if (!v && ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) }
-  return { stop: () => stop(''), mute: (v) => { muted = !!v }, quiet: (v) => { hushed = !!v; if (hushed) hush() }, outLevel, talkStart, talkEnd, talkCut, gate,
+  return { stop: () => stop(''), holdAudio, mute: (v) => { muted = !!v }, quiet: (v) => { hushed = !!v; if (hushed) hush() }, outLevel, talkStart, talkEnd, talkCut, gate,
     send: (text) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { text } })) },
     /** картинка в разговор (5.12.2026): Live принимает её кадром — realtimeInput.video (JPEG / PNG, base64); true — ушла */
     sendImage: (data, mimeType = 'image/jpeg') => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(imageMsg(data, mimeType))); return true },
