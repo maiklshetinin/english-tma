@@ -216,14 +216,18 @@ function onTaKey(e) {
 const attachable = (x) => x.type.startsWith('image/') || isJsonFile(x) || isPdfFile(x)
 function onPaste(e) { const f = [...(e.clipboardData?.files || [])].find(attachable); if (f) { e.preventDefault(); attachFile(f) } }
 function onDrop(e) { const f = [...(e.dataTransfer?.files || [])].find(attachable); if (f) attachFile(f) }
+// 19.12.2026: Live принимает картинку потоком (кадр видео) и разбирает её с задержкой — текст, отправленный сразу следом, модель успевала
+// прочитать раньше кадра и отвечала «ничего не вижу», со второго раза (кадр уже в памяти) — видела. Поэтому текст-подсказка идёт после паузы.
+const IMG_LAG = 1500
 function deliver(t, a) {
   if (!sess) return false
+  const s = sess, later = (f) => (a?.im ? setTimeout(() => { if (sess === s) f() }, IMG_LAG) : f())          // сессия закрылась за это время — не шлём
   if (a?.im && !sess.sendImage(a.im.data, a.im.mime)) { showToast('Соединение с Gemini закрыто — картинка не ушла', null, 'bad'); return false }
   for (const l of lines.value) if (!l.closed) l.closed = true          // недосказанные реплики (голос, ответ Gemini) не сливаются с написанным
   if (a?.im) {
     const url = URL.createObjectURL(a.im.blob); urls.push(url)
     lines.value.push({ role: 'me', t: '', img: url, closed: true })
-    if (newUi.value) pinPut(lines.value.at(-1))          // фото сразу «вырвано» из чата и висит над ним
+    // 19.12.2026: фото само не закрепляется — просто пузырь в чате; закрепить над чатом можно кнопкой на фото (pinPut)
     lg('send', `картинка ушла в Live · ${a.name || 'без имени'} · ${Math.round(a.im.blob.size / 1024)} КБ`)
   }
   if (a?.doc) {          // файл: пузырь-«скрепка», потом подпись ученика; в Live — одним текстом (файл + подпись, без подписи — подсказка по языку)
@@ -231,8 +235,8 @@ function deliver(t, a) {
     if (t) lines.value.push({ role: 'me', t, closed: true, gt: Date.now() })
     const m = docMsg(a.doc, a.name, t || L.value.file); sess.send(m)
     lg('send', `файл ушёл в Live · ${a.name} · ${m.length.toLocaleString('ru-RU')} знаков${a.doc.cut ? ' (обрезан)' : ''}`)
-  } else if (t) { lines.value.push({ role: 'me', t, closed: true, gt: Date.now() }); lg('send', t); sess.send(t) }
-  else if (a) { sess.send(L.value.image); lg('send', L.value.image) }          // одна картинка — подсказка: Gemini смотрит и отвечает голосом
+  } else if (t) { lines.value.push({ role: 'me', t, closed: true, gt: Date.now() }); lg('send', t); later(() => s.send(t)) }
+  else if (a) { const hint = L.value.image; later(() => s.send(hint)); lg('send', hint) }          // одна картинка — подсказка: Gemini смотрит и отвечает голосом
   atEnd.value = true; nextTick(() => toEnd(false))
   return true
 }
