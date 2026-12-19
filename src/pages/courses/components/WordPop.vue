@@ -23,9 +23,11 @@ const close = () => { word.value = null }
 
 const picked = () => { const s = window.getSelection(); return s && !s.isCollapsed ? s : null }
 const areaOf = (n) => (n?.nodeType === 1 ? n : n?.parentElement)?.closest('[data-pick]')
-// плашка под выбранным (сверху на телефоне встаёт системное меню «Копировать»); сам попап — только по нажатию на неё
+// 19.12.2026: плашка «＋» — над выбранным словом, хвостик вниз, дизайн как у плашки перевода в субтитрах (синий #00639e, скругление 12, белый жирный);
+// сверху нет места — под словом (up: false), хвостик вверх
 function offer(text, r, byTap = false) {
-  btn.value = { text, byTap, x: Math.min(Math.max(r.left + r.width / 2, 100), innerWidth - 100), y: Math.min(r.bottom + 10, innerHeight - 56) }
+  const up = r.top >= 64, x = Math.min(Math.max(r.left + r.width / 2, 56), innerWidth - 56)
+  btn.value = { text, byTap, up, x, y: up ? r.top - 12 : Math.min(r.bottom + 12, innerHeight - 64) }
 }
 function onSelect() {
   const s = picked(), area = s && areaOf(s.anchorNode)
@@ -56,11 +58,17 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <button v-if="btn && !word" type="button" class="wpb" :style="{ left: btn.x + 'px', top: btn.y + 'px' }" @pointerdown.prevent @click="show(btn.text)">＋ Добавить в словарь</button>
+    <button v-if="btn && !word" type="button" class="wpb" :class="{ dn: !btn.up }" aria-label="Добавить в словарь" :style="{ left: btn.x + 'px', top: btn.y + 'px' }" @pointerdown.prevent @click="show(btn.text)">＋</button>
     <WordCard v-if="word" :word="word" @close="close" @add="emit('add', $event)" />
   </Teleport>
 </template>
 
 <style scoped>
-.wpb { position: fixed; z-index: 1000; transform: translateX(-50%); padding: 9px 14px; border: 0; border-radius: 20px; background: var(--text); color: var(--surface); font: 600 14px/1 inherit; white-space: nowrap; cursor: pointer }
+/* 19.12.2026: раньше — широкая плашка «＋ Добавить в словарь» под словом. Теперь — как плашка перевода в субтитрах (замерено по скриншоту): сплошной синий #00639e,
+   скругление 12 px, белый жирный текст, хвостик 15×8 px по центру; над словом (под словом — хвостик вверх) */
+.wpb { position: fixed; z-index: 1000; transform: translate(-50%, -100%); padding: 6px 18px; border: 0; border-radius: 12px; background: #00639e; color: #fff; font: 900 22px/1.1 var(--font, inherit); white-space: nowrap; cursor: pointer; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .25)); -webkit-tap-highlight-color: transparent }
+.wpb.dn { transform: translate(-50%, 0) }
+.wpb::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -7.5px; border-style: solid; border-width: 8px 7.5px 0; border-color: #00639e transparent transparent }
+.wpb.dn::after { top: auto; bottom: 100%; border-width: 0 7.5px 8px; border-color: transparent transparent #00639e }
+.wpb:active { scale: .96 }
 </style>

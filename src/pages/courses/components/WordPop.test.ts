@@ -11,7 +11,7 @@ describe('WordPop', () => {
     const w = mount(WordPop, { props: { root }, attachTo: document.body })
     root.querySelector('span')!.click(); await nextTick()
     const pill = document.querySelector<HTMLButtonElement>('.wpb')!
-    expect(pill.textContent).toContain('Добавить в словарь')
+    expect(pill.textContent).toBe('＋')          // подпись — в aria-label
     expect(document.querySelector('.wc')).toBeNull()
     document.dispatchEvent(new Event('selectionchange')); await nextTick()
     expect(document.querySelector('.wpb')).not.toBeNull()
