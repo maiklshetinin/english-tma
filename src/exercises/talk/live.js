@@ -1,14 +1,13 @@
-// Живой разговор с Gemini (Live API, 20.11.2026) — для упражнения «Разговор с Gemini» (exercises/talk).
+// Живой разговор с Gemini (Live API, 20.11.2026) — для упражнения «Разговор с Gemini» (exercises/talk). Файл свой, ни с какими другими упражнениями не общий (20.12.2026).
 // WebSocket прямо из браузера, ключ — из профиля (utils/gemini.js), как у озвучки; у Live-моделей на бесплатном уровне
 // запросы в минуту и в сутки не ограничены (AI Studio → Rate limit), ограничены токены в минуту.
 // Микрофон → PCM 16 бит 16 кГц кусками по 100 мс (realtimeInput.audio); ответ — PCM 24 кГц кусками (serverContent.modelTurn),
 // играет очередью; перебили (serverContent.interrupted) — очередь глушится. Расшифровка обеих сторон — inputTranscription / outputTranscription.
-import { ai } from './gemini'
-import { overlay } from './overlay'
+import { ai } from '../../utils/gemini'
+import { overlay } from '../../utils/overlay'
 const API = 'https://generativelanguage.googleapis.com/v1beta/models'
 const WS = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='
 // 24.11.2026: тела запросов — общими функциями: ими же собирается вкладка «Запрос в API» окна JSON (exercises/requests.ts), показ = отправка
-export const LIVE_URL = WS.replace(/\?key=$/, '')
 /** Первое сообщение Live-сессии (setup). plain — без настроек языка и пауз (старая модель их не приняла)
  *  @param {{ model: string, system: string, voice?: string, lang?: string, temperature?: number | null, silenceMs?: number, endSens?: string, manual?: boolean, tools?: any[] | null, plain?: boolean, extra?: object | null }} o */
 export function liveSetup({ model, system, voice, lang, temperature = null, silenceMs = 1200, endSens = 'low', manual = false, tools = null, plain = false, noInterrupt = false, extra = null }) {          // extra — свои поля из JSON (request.…), поверх
@@ -65,7 +64,7 @@ registerProcessor('tma-mic', Mic)`
  *  quiet — не проигрывать голос (расшифровка всё равно идёт). Возврат: { stop, mute, quiet(v), send(text), listen() } */
 /** silenceMs — пауза до «договорил», endSens — 'low' | 'high' (чувствительность конца речи), temperature — null: как у модели,
  *  noiseSuppression — шумодав браузера (по умолчанию выкл.: режет sz, cz, ś, ć). Умолчания — как было до 20.11.2026 (kp, kplive) */
-export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', tools = null, micLater = false, quiet = false, rec = null, silenceMs = 1200, endSens = 'low', temperature = null, noiseSuppression = false, manual = false, gated = false, noInterrupt = false, extra = null, tap = null, on = {} }) {          // tap(pcm) — копия каждого куска звука, ушедшего в модель (02.12.2026: им же кормим вторую расшифровку, Transcribe); gated — звук уходит только пока открыт gate(true) (рация-переключатель шара Live); rec(pcm, rms) — свой голос для «Теста речи»: только пока Gemini молчит
+export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', tools = null, micLater = false, quiet = false, rec = null, silenceMs = 1200, endSens = 'low', temperature = null, noiseSuppression = false, manual = false, gated = false, noInterrupt = false, echoGuard = false, extra = null, tap = null, on = {} }) {          // tap(pcm) — копия каждого куска звука, ушедшего в модель (02.12.2026: им же кормим вторую расшифровку, Transcribe); gated — звук уходит только пока открыт gate(true) (рация-переключатель шара Live); rec(pcm, rms) — свой голос для «Теста речи»: только пока Gemini молчит
   let gateOn = false          // gated: микрофон включён кнопкой
   let talking = false          // manual (рация, 21.11.2026): голос уходит в модель только между talkStart() и talkEnd()
   let ws = null, ready = false, plain = false, hushed = !!quiet, mic = null, ctxIn = null, ctxOut = null, outAn = null, outBuf = null, node = null, src = null, nextAt = 0, done = false, muted = false
@@ -86,8 +85,16 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
     ctxIn?.close().catch(() => {}); ctxOut?.close().catch(() => {})
     on.state?.(reason ? 'error' : 'ended', reason)
   }
+  // 20.12.2026: пока рация нажата (talking) звук Gemini не играем — иначе он попадает в открытый микрофон (эхо): Live
+  // «слышала» голос Gemini как речь ученика. Выброшенные куски считаем и пишем в журнал одной строкой (flushDropped)
+  let dropped = 0, droppedSec = 0, guardMs = 0
+  const log = (k, x) => { try { on.log?.(k, x) } catch { /* журнал не должен ломать звук */ } }
+  function flushDropped(why) { if (!dropped) return; log('aud', `не играл голос Gemini при нажатой рации: ${dropped} кусков, ${droppedSec.toFixed(1).replace('.', ',')} с звука (${why})`); dropped = 0; droppedSec = 0 }
+  /** Сколько секунд голоса Gemini ещё стоит в очереди на воспроизведение (0 — тишина) */
+  const backlog = () => (ctxOut && !done ? Math.max(0, nextAt - ctxOut.currentTime) : 0)
   function play(bytes, rate) {
     if (!ctxOut || hushed) return
+    if (talking) { dropped++; droppedSec += (bytes.length >> 1) / rate; return }
     if (ctxOut.state === 'suspended') ctxOut.resume().catch(() => {})
     const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length >> 1), f = new Float32Array(pcm.length)
     for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768
@@ -111,6 +118,10 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
       on.level?.(muted ? 0 : Math.min(1, Math.sqrt(sum / f.length) * 4))
       if (rec && !muted && !(ctxOut && ctxOut.currentTime < nextAt + 0.2)) rec(pcm, Math.sqrt(sum / f.length))          // пока звучит Gemini (и 0,2 с после) — не пишем
       try { tap?.(pcm) } catch { /* чужой хук не должен ломать звук */ }
+      // echoGuard (20.12.2026): пока звучит Gemini (и 0,4 с после) микрофон в модель не шлём — иначе динамик попадает в микрофон, и Live «слышит» собственный голос
+      // как речь ученика (расшифровка ученика = слова Gemini, она отвечает сама себе). Цена: голосом перебить Gemini нельзя — ждать, пока договорит
+      if (echoGuard && !manual && ctxOut && ctxOut.currentTime < nextAt + 0.4) { guardMs += 100; return }
+      if (guardMs) { log('aud', `микрофон был закрыт, пока говорила Gemini: ${(guardMs / 1000).toFixed(1).replace('.', ',')} с звука не отправлено (защита от эха)`); guardMs = 0 }
       sendAudio(JSON.stringify({ realtimeInput: { audio: { data: b64(new Uint8Array(pcm.buffer)), mimeType: 'audio/pcm;rate=16000' } } }))
     }
   }
@@ -148,7 +159,7 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
     }
     const sc = m.serverContent
     if (sc) {
-      if (sc.interrupted) hush()
+      if (sc.interrupted) { hush(); log('aud', 'сервер: interrupted — очередь голоса очищена') }
       for (const p of sc.modelTurn?.parts ?? []) if (p.inlineData?.data) play(unb64(p.inlineData.data), +((p.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000))
       if (sc.inputTranscription?.text) on.text?.('me', sc.inputTranscription.text)
       if (sc.outputTranscription?.text) on.text?.('ai', sc.outputTranscription.text)
@@ -166,13 +177,15 @@ export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', t
   /** Громкость голоса Gemini сейчас, 0..1 (нет звука или анализатора — 0) */
   function outLevel() { if (!outAn || done) return 0; outAn.getFloatTimeDomainData(outBuf); let sum = 0; for (let i = 0; i < outBuf.length; i++) sum += outBuf[i] * outBuf[i]; return Math.min(1, Math.sqrt(sum / outBuf.length) * 5) }
   /** Рация (manual): начало реплики — Gemini замолкает (звук обрывается сразу), голос идёт в модель; конец — модель отвечает */
-  function talkStart() { if (!manual || talking || done || ws?.readyState !== 1) return; hush(); talking = true; ws.send(JSON.stringify({ realtimeInput: { activityStart: {} } })) }
-  function talkEnd() { if (!manual || !talking) return; talking = false; if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { activityEnd: {} } })) }
+  function talkStart() { if (!manual || talking || done || ws?.readyState !== 1) return; const left = backlog(); hush(); talking = true; dropped = 0; droppedSec = 0
+    log('aud', left > 0.05 ? `рацию нажали, пока Gemini ещё говорила: в очереди было ${left.toFixed(1).replace('.', ',')} с голоса — оборвал` : 'рацию нажали, Gemini молчала — эхо исключено')
+    ws.send(JSON.stringify({ realtimeInput: { activityStart: {} } })) }
+  function talkEnd() { if (!manual || !talking) return; talking = false; flushDropped('до отправки реплики'); if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { activityEnd: {} } })) }
   /** Рация (manual): «срез» посреди речи — конец реплики и сразу начало новой, микрофон не прерывается: модель отвечает на сказанное, пока говорят дальше (шар Live, 25.11.2026; с noInterrupt ответ не обрывается) */
   function talkCut() { if (!manual || !talking || ws?.readyState !== 1) return; ws.send(JSON.stringify({ realtimeInput: { activityEnd: {} } })); ws.send(JSON.stringify({ realtimeInput: { activityStart: {} } })) }
   /** gated: включить / выключить микрофон; выключили — audioStreamEnd: модель доделывает последнюю фразу сразу, без ожидания паузы */
   function gate(v) { v = !!v; if (!gated || v === gateOn) return; gateOn = v; if (!v && ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) }
-  return { stop: () => stop(''), holdAudio, mute: (v) => { muted = !!v }, quiet: (v) => { hushed = !!v; if (hushed) hush() }, outLevel, talkStart, talkEnd, talkCut, gate,
+  return { stop: () => stop(''), holdAudio, backlog, mute: (v) => { muted = !!v }, quiet: (v) => { hushed = !!v; if (hushed) hush() }, outLevel, talkStart, talkEnd, talkCut, gate,
     send: (text) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { text } })) },
     /** картинка в разговор (5.12.2026): Live принимает её кадром — realtimeInput.video (JPEG / PNG, base64); true — ушла */
     sendImage: (data, mimeType = 'image/jpeg') => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(imageMsg(data, mimeType))); return true },
@@ -246,80 +259,3 @@ export async function sttModel(key, fetcher = fetch) {
   } catch { return STT_MODEL }
 }
 export const firstKey = () => ai.keys.find((x) => !(x.until > Date.now()))?.key ?? ai.keys[0]?.key ?? ''
-
-// ---------- Диктовка: чем распознавать (23.11.2026) ----------
-// Выбор для «Надиктовать с Gemini» в «Ответе по смыслу»: auto — самая свежая …transcribe-live ключа (как было);
-// модель расшифровки (…transcribe-live) — только распознаёт, черновик на лету; Live-собеседник (Gemini 3.8 Live, 3 Flash Live,
-// 2.5 Native Audio…) — молча: его голос не играем и просим не отвечать, берём только расшифровку того, что сказали;
-// browser — распознавание самого браузера (Web Speech, Chrome / Edge / Android; язык у него закреплён жёстко).
-const TK = 'tma.stt.models'
-/** Модели расшифровки потоком (…transcribe…live, умеют bidiGenerateContent): новее — выше. Кэш на сутки */
-export async function sttModels(key, fetcher = fetch) {
-  const c = rd(TK, { at: 0, list: [] })
-  if (c.list.length && Date.now() - c.at < 864e5) return c.list
-  try {
-    const r = await fetcher(API + '?pageSize=1000', { headers: { 'x-goog-api-key': key } })
-    if (!r.ok) return c.list
-    const list = (JSON.parse(await r.text()).models ?? []).filter((m) => (m.supportedGenerationMethods ?? []).includes('bidiGenerateContent'))
-      .map((m) => String(m.name).replace(/^models\//, '')).filter((n) => /transcribe/i.test(n) && /live/i.test(n))
-      .sort((a, b) => ver(b) - ver(a) || a.length - b.length)
-    if (list.length) wr(TK, { at: Date.now(), list })
-    return list.length ? list : c.list
-  } catch { return c.list }
-}
-export const DIC_BROWSER = 'browser'
-const browserSR = () => (typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null)
-export const hasBrowserStt = () => !!browserSR()
-/** что это за выбор: 'auto' | 'stt' (модель расшифровки) | 'live' (собеседник, молча) | 'browser' */
-export const dicKind = (id) => (!id || id === 'auto' ? 'auto' : id === DIC_BROWSER ? 'browser' : /transcribe/i.test(id) ? 'stt' : 'live')
-/** имя для людей */
-export const dicName = (id) => (dicKind(id) === 'auto' ? 'авто' : id === DIC_BROWSER ? 'Браузер (Web Speech)' : liveName(id).replace(/\bTranscribe\b/i, 'Transcribe'))
-/** Варианты для списка: модели расшифровки, потом Live-собеседники, потом браузер. → [{ id, kind }] */
-export async function dicChoices(key, fetcher = fetch) {
-  const [s, l] = await Promise.all([key ? sttModels(key, fetcher) : [], key ? liveModels(key, fetcher) : []])
-  return [...s.map((id) => ({ id, kind: 'stt' })), ...l.map((id) => ({ id, kind: 'live' })), ...(hasBrowserStt() ? [{ id: DIC_BROWSER, kind: 'browser' }] : [])]
-}
-
-export const STENO = 'Ты — стенографист. Тебя не слышат и не ждут ответа: никогда ничего не говори и не отвечай — молчи. ' +
-  'Твоя задача только слушать; расшифровку сказанного делает система.'
-/** Диктовка выбранным способом — тот же вид, что у startTranscribe: on { state(s, info), interim(text), final(text), level(0..1) } → { stop() }.
- *  model — уже не 'auto' (его разворачивает вызывающий через sttModel) */
-export function startDictation({ key, model, lang = 'pl-PL', extra = null, on = {} }) {
-  const k = dicKind(model)
-  if (k === 'browser') return startBrowserStt({ lang, on })
-  if (k !== 'live') return startTranscribe({ key, model, lang, extra, on })
-  // Live-собеседник: голос не играем (quiet); куски расшифровки копим черновиком, конец реплики (turnComplete) — готовый кусок
-  let buf = ''
-  const s = startTalk({ key, model, system: STENO, lang, quiet: true, extra, on: {
-    state: (st, info) => on.state?.(st, info),
-    level: (v) => on.level?.(v),
-    text: (role, t) => { if (role === 'me') { buf += t; on.interim?.(buf.trim()) } },
-    turn: () => { const t = buf.trim(); buf = ''; if (t) on.final?.(t); on.interim?.('') },
-  } })
-  return { stop: () => s.stop() }
-}
-/** Распознавание браузера (Web Speech API): язык закреплён, черновик на лету. Chrome сам останавливается после паузы — перезапускаем */
-export function startBrowserStt({ lang = 'pl-PL', on = {} }) {
-  const SR = browserSR()
-  let done = false, stopping = false
-  const fin = (reason = '') => { if (done) return; done = true; on.state?.(reason ? 'error' : 'ended', reason) }
-  on.state?.('connecting')
-  if (!SR) { fin('Этот браузер не умеет распознавать речь — выберите Gemini'); return { stop: () => {} } }
-  const r = new SR()
-  r.lang = lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1
-  let started = false
-  r.onstart = () => { if (!started) { started = true; on.state?.('live') } }
-  r.onresult = (e) => {
-    let interim = ''
-    for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) on.final?.(x[0].transcript); else interim += x[0].transcript }
-    on.interim?.(interim.trim())
-  }
-  r.onerror = (e) => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return
-    stopping = true
-    fin(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Нет доступа к микрофону — разрешите его в браузере' : e.error === 'network' ? 'Распознавание браузера: нет связи с сервером' : 'Распознавание браузера: ' + e.error)
-  }
-  r.onend = () => { if (!stopping && !done) { try { r.start(); return } catch { /* не перезапустился — закончим */ } } fin('') }
-  try { r.start() } catch (e) { fin('Распознавание браузера не запустилось: ' + (e?.message || e)) }
-  return { stop: () => { stopping = true; try { r.stop() } catch { fin('') } } }
-}

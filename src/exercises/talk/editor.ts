@@ -2,7 +2,7 @@
 // ни строки в реестре, ни правок в requests.ts / assemble.ts; удалили папку talk — исчезли и эти разделы.
 import { talkCfg, talkSystem, LANGS } from './defaults'
 import { docMsg } from './docfile'
-import { liveSetup, sttSetup, micOpts, audioMsg, imageMsg } from '../../utils/live'
+import { liveSetup, sttSetup, micOpts, audioMsg, imageMsg } from './live'
 import { evalBody } from '../../utils/speech'
 import { reqOf } from '../../utils/overlay'
 import { post, ws, AUDIO, PCM, auto, type Req } from '../_core/api'

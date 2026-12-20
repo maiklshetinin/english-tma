@@ -12,7 +12,7 @@ import { usePlay, useEdit } from '../ctx'
 import { aiIcon, kpPlain } from '../../utils/ai'
 import TtsDialog from '../../components/TtsDialog.vue'
 import { modelName } from '../../utils/tts'
-import { firstKey, liveName } from '../../utils/live'
+import { firstKey, liveName } from './live'
 import KpText from './KpText.vue'
 import '../../assets/fonts/pt-serif.css'          // шрифт домашки
 import { kpNet, startDictate, txShow } from './session'

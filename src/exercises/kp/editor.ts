@@ -1,7 +1,7 @@
 // «Как собирается» и «Запрос в API» для «Ответа по смыслу» (окно JSON в редакторе). Подхватывается само — по имени папки (editorTools.ts):
 // ни строки в requests.ts / assemble.ts; удалили папку kp — исчезли и эти разделы.
 import { kpCfg } from './defaults'
-import { sttSetup } from '../../utils/live'
+import { sttSetup } from './live'
 import { ws, type Req } from '../_core/api'
 import type { Part } from '../assemble'
 

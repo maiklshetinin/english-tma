@@ -1,5 +1,5 @@
 // Общее для «Запрос в API» (24.11.2026): как показать запрос по сети — ему нужны и requests.ts, и <тип>/editor.ts.
-import { LIVE_URL } from '../../utils/live'
+const LIVE_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'          // адрес Live API — для подписи «Запрос в API» (у каждого упражнения свой live.js)
 
 export interface Req { to: string; via: string; body: unknown; note?: string; own?: string }
 export const GEN = 'https://generativelanguage.googleapis.com/v1beta/models/'

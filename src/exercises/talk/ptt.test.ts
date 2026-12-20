@@ -1,8 +1,8 @@
 // @ts-nocheck — поддельные WebSocket и AudioContext
 import { describe, it, expect, vi } from 'vitest'
-vi.mock('../firebase', () => ({ apiRequest: async () => ({}) }))
+vi.mock('../../firebase', () => ({ apiRequest: async () => ({}) }))
 import { startTalk, startTranscribe } from './live'
-import { stepJson, applyStepJson, tplOf, TEMPLATES } from './lesson'
+import { stepJson, applyStepJson, tplOf, TEMPLATES } from '../../utils/lesson'
 
 // «Разговор · рация» (21.11.2026): «договорил» решает кнопка — activityStart / activityEnd, автоопределение конца речи выключено
 class FakeWS { static last = null; sent = []; readyState = 1; constructor() { FakeWS.last = this; setTimeout(() => this.onopen?.(), 0) } send(m) { this.sent.push(JSON.parse(m)) } close() {} }

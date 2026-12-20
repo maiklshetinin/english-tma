@@ -1,12 +1,12 @@
 <script setup>
 // «Транскрипция» (20.11.2026, эксперимент): говорите — Gemini 3.5 Transcribe Live пишет текстом, что услышал.
 // Звук сырой, без распознавания браузером; язык закреплён (pl-PL / en-US). Серый курсив — черновик, пока говорят,
-// после паузы — готовый кусок. Ключи — из профиля (utils/live.js). Без оценки: «Продолжить» сразу.
+// после паузы — готовый кусок. Ключи — из профиля (stt/live.js). Без оценки: «Продолжить» сразу.
 import { ref, computed, onBeforeUnmount, nextTick } from 'vue'
 import ExHead from '../parts/ExHead.vue'
 import ExText from '../parts/ExText.vue'
 import { usePlay, useEdit } from '../ctx'
-import { startTranscribe, sttModel, firstKey, liveName } from '../../utils/live'
+import { startTranscribe, sttModel, firstKey, liveName } from './live'
 import { ai } from '../../utils/gemini'
 import { aiIcon } from '../../utils/ai'
 import SpeechReport from '../parts/SpeechReport.vue'

@@ -1,6 +1,6 @@
 // Инструменты редактора, которые у типа свои (необязательно): <тип>/editor.ts → export default { assemble?, requests? }.
 // Подхватываются сами — по имени папки (= kind): регистрировать нигде не нужно, а удалили папку — исчезли и они.
-// Здесь, а не в def.ts: им нужны живые модули (utils/live, utils/speech…), а def.ts импортирует lesson.ts и должен оставаться лёгким.
+// Здесь, а не в def.ts: им нужны живые модули (utils/speech…, свой live.js у каждого упражнения), а def.ts импортирует lesson.ts и должен оставаться лёгким.
 import type { Part } from './assemble'
 import type { Req } from './_core/api'
 

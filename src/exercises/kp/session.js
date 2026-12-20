@@ -7,7 +7,7 @@
 //  3. Слова эталона в тексте ищет и открывает KpText.vue (directCover). Процент и «не прозвучало» — оттуда же; итог для «Готово» — kpNet[id].res.
 //  Статусы — kpNet[id], их рисует подвал (Kp.vue). Никаких промптов и ролей модели у экрана нет: Transcribe только пишет услышанное.
 import { reactive, ref, watch } from 'vue'
-import { firstKey, startTranscribe, sttModel } from '../../utils/live'
+import { firstKey, startTranscribe, sttModel } from './live'
 
 try { localStorage.removeItem('tma.ball.en') } catch { /* переключатели Live/Transcribe убраны — старая настройка не нужна */ }
 

@@ -244,7 +244,7 @@ describe('diffWords: время цифрами и словами — не оши
 
 describe('Картинка в разговор (5.12.2026)', () => {
   it('Live получает её кадром realtimeInput.video — не текстом и не звуком', async () => {
-    const { imageMsg } = await import('../../utils/live')
+    const { imageMsg } = await import('./live')
     expect(imageMsg('QUJD')).toEqual({ realtimeInput: { video: { data: 'QUJD', mimeType: 'image/jpeg' } } })
     expect(imageMsg('QUJD', 'image/png').realtimeInput.video.mimeType).toBe('image/png')
   })

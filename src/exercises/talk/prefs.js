@@ -3,7 +3,7 @@
 // 21.11.2026: голос и модель — из JSON экрана. В редакторе курса пилюли пишут прямо в экран (voice / model в JSON); у ученика выбор —
 // только на это открытие (в браузере не запоминается, урок сильнее). «Оценивать речь» — запоминается. Список моделей грузится один раз
 import { reactive } from 'vue'
-import { liveModels, firstKey } from '../../utils/live'
+import { liveModels, firstKey } from './live'
 const rd = (k) => { try { return localStorage.getItem(k) || '' } catch { return '' } }
 const wr = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k) } catch { /* приватный режим */ } }
 // ctl[id экрана] (24.11.2026) — строка ввода «рации» в подвале: текст, черновик распознавания, волна и кнопки; живёт в экземпляре экрана, рисует подвал

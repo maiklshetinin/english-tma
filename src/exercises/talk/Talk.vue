@@ -1,5 +1,5 @@
 <script setup>
-// «Разговор с Gemini» (20.11.2026, эксперимент): живой голосовой диалог на компьютере — Live API, ключи из профиля (utils/live.js).
+// «Разговор с Gemini» (20.11.2026, эксперимент): живой голосовой диалог на компьютере — Live API, ключи из профиля (talk/live.js).
 // По умолчанию — собеседование на Карту поляка: Gemini — консул, спрашивает по-польски, ученик отвечает голосом.
 // В правке: что делает ученик (text), роль Gemini (prompt — видит только ИИ), голос и модель. Ход разговора — расшифровка пузырями.
 // Без оценки: «Продолжить» доступна сразу (как у «Подсказки»).
@@ -10,7 +10,7 @@ import ExHead from '../parts/ExHead.vue'
 import { reqOf } from '../../utils/overlay'
 import ExText from '../parts/ExText.vue'
 import { usePlay, useEdit, inEditor } from '../ctx'
-import { startTalk, startTranscribe, sttModel, liveModels, liveName, firstKey } from '../../utils/live'
+import { startTalk, startTranscribe, sttModel, liveModels, liveName, firstKey } from './live'
 import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'
 import { ai } from '../../utils/gemini'
 import { aiIcon } from '../../utils/ai'
@@ -129,7 +129,8 @@ async function start() {
   const c = cfg.value
   mkCtl(); logT0 = Date.now(); lg('app', `подключаюсь · ${liveName(m)} · голос ${usedV.value} · ${lang.value}${ptt.value ? ' · рация' : ''}`)
   sess = startTalk({ key, model: m, voice: usedV.value, lang: lang.value, system: talkSystem(c), opener: queued.value ? '' : c.opener, manual: ptt.value,
-    silenceMs: c.silenceMs, endSens: c.endSens, temperature: c.temperature, noiseSuppression: c.noiseSuppression, extra: reqOf(c, 'live'), rec: evalOn.value ? onPcm : null, on: {
+    silenceMs: c.silenceMs, endSens: c.endSens, temperature: c.temperature, noiseSuppression: c.noiseSuppression, extra: reqOf(c, 'live'), rec: evalOn.value ? onPcm : null, echoGuard: !ptt.value, on: {
+    log: (k, x) => lg(k, x),
     state: (s, info) => {
       lg(s === 'error' ? 'err' : 'app', (s === 'error' ? '' : 'Live: ' + s) + (info ? (s === 'error' ? '' : ' · ') + info : ''))
       if (s === 'live' && info) { note.value = info; return }
@@ -138,7 +139,7 @@ async function start() {
       if (s === 'live') { liveClock(true); t0.value = now.value = Date.now(); clearInterval(clock); clock = setInterval(() => { now.value = Date.now() }, 500); queueMicrotask(flushQueued) }
       if (s === 'ended' || s === 'error') { liveClock(false); unqueue(); reportRun(); clearInterval(clock); level.value = 0; sess = null; trDone(trTok); waveRun(false); micOffSnd(); if (evalOn.value && speechSec.value - sentAt >= 8) sendEval(true) }          // хвост речи — последней оценкой
     },
-    text: (role, t) => { lg(role === 'ai' ? 'said' : 'heard', t, true); if (ptt.value && role === 'me') return; push(role, t); if (ptt.value && role === 'ai') aiGuard() },          // рация: свою речь пишет Transcribe
+    text: (role, t) => { lg(role === 'ai' ? 'said' : 'live', t, true); if (ptt.value && role === 'me') return; push(role, t); if (ptt.value && role === 'ai') aiGuard() },          // рация: свою речь пишет Transcribe
     turn: () => { lg('turn', 'Gemini закончила ход'); const l = lines.value.at(-1); if (l) l.closed = true; if (C.value?.pt === 'wait') C.value.pt = 'idle' },
     level: (v) => { level.value = level.value * 0.6 + v * 0.4 },          // рация: громкость — с микрофона самой Live (идёт только пока нажато) — волна в подвале
   } })
@@ -300,7 +301,7 @@ async function micStart() {
   if (vLine) trDone(trTok)          // хвост прошлой реплики ещё дописывался — закрыть
   const key = firstKey(); if (!key) { c.err = 'Нужен ключ Gemini в профиле'; return }
   const tok = ++trTok
-  micT0 = Date.now(); lg('mic', 'микрофон включён — голос идёт в Live')
+  micT0 = Date.now(); lg('mic', `микрофон включён — голос идёт в Live (в очереди голоса Gemini было ${(sess.backlog?.() ?? 0).toFixed(1).replace('.', ',')} с)`)
   sess.talkStart()          // Gemini замолкает сразу (перебить), голос пошёл в Live
   c.err = ''; c.said = ''; c.draft = ''; c.pt = 'talk'; c.conn = true
   sfxMicOn(); micOn = true
@@ -380,9 +381,9 @@ onBeforeUnmount(() => { if (props.part !== 'body') return; reportRun(); trDone(t
 const hasKeys = computed(() => ai.keys.length > 0)
 const qText = computed(() => (props.step.n ? props.step.n + '. ' : '') + (props.step.text || 'Собеседование на Карту поляка: консул задаёт вопросы — отвечайте по-польски'))
 const logOpen = ref(false), logEl = ref(null), jf = ref('all'), jCopied = ref(false)
-const LOGK = { app: '= приложение', mic: '🎙 микрофон', send: '→ ушло в Live', heard: 'Transcribe слышит', said: '← Gemini сказала', turn: '← ход окончен', err: '⚠ ошибка' }
+const LOGK = { app: '= приложение', mic: '🎙 микрофон', send: '→ ушло в Live', heard: 'Transcribe слышит', live: 'Live слышит (её расшифровка)', aud: '🔊 звук/эхо', said: '← Gemini сказала', turn: '← ход окончен', err: '⚠ ошибка' }
 const JF = [{ k: 'all', t: 'Всё' }, { k: 'out', t: '→ ушло' }, { k: 'in', t: '← пришло' }, { k: 'err', t: '⚠ ошибки' }]
-const jList = computed(() => (C.value?.log ?? []).filter((x) => jf.value === 'all' || (jf.value === 'out' ? x.k === 'mic' || x.k === 'send' : jf.value === 'in' ? ['heard', 'said', 'turn'].includes(x.k) : x.k === 'err')))
+const jList = computed(() => (C.value?.log ?? []).filter((x) => jf.value === 'all' || (jf.value === 'out' ? x.k === 'mic' || x.k === 'send' || x.k === 'aud' : jf.value === 'in' ? ['heard', 'live', 'said', 'turn', 'aud'].includes(x.k) : x.k === 'err')))
 watch(() => C.value?.log?.length, () => nextTick(() => { const e = logEl.value; if (e) e.scrollTop = e.scrollHeight }))
 async function jCopy() { const t = (C.value?.log ?? []).map((x) => `${x.t.toFixed(1)} с\t${LOGK[x.k] || x.k}\t${x.x}`).join('\n'); try { await navigator.clipboard.writeText(t); jCopied.value = true; setTimeout(() => { jCopied.value = false }, 1500) } catch { /* */ } }
 // «Задание» (1.12.2026, поле notes): список, по номерам которого Gemini просит перевести (числа по-польски, предложения по-русски) —
