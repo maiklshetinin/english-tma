@@ -57,9 +57,9 @@ function dictate() {
       if (s === 'live' && info) return
       dic.value = s === 'error' || s === 'ended' ? 'idle' : s
       if (s === 'error') dicErr.value = info
-      if (s === 'live') { dicT0.value = dicNow.value = Date.now(); clearInterval(dicTm); dicTm = setInterval(() => { dicNow.value = Date.now() }, 500); waveRun(true) }
+      if (s === 'live') { p.clock?.(true, props.step); dicT0.value = dicNow.value = Date.now(); clearInterval(dicTm); dicTm = setInterval(() => { dicNow.value = Date.now() }, 500); waveRun(true) }
       if ((s === 'ended' || s === 'error') && dicT0.value) { p.st.spoke = (p.st.spoke || 0) + (Date.now() - dicT0.value) / 1000; dicT0.value = 0 }          // 🎙 — сколько говорил
-      if (s === 'ended' || s === 'error') { clearInterval(dicTm); dicLvl.value = 0; dicS = null; addText(dicDraft.value); dicDraft.value = ''; waveRun(false); micOffSnd() }
+      if (s === 'ended' || s === 'error') { p.clock?.(false, props.step); clearInterval(dicTm); dicLvl.value = 0; dicS = null; addText(dicDraft.value); dicDraft.value = ''; waveRun(false); micOffSnd() }
     },
     interim: (t) => { dicDraft.value = t },
     final: (t) => { addText(t); dicDraft.value = '' },

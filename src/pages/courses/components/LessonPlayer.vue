@@ -79,8 +79,8 @@ const exMs = () => (exT0 ? Math.max(0, Date.now() - exT0 - exHid - (exHidAt ? Da
 let exIdx = -1
 const tm = reactive({})
 // 09.12.2026: там, где отвечают по кнопке (голос / текст), время идёт не с захода на экран, а с первого нажатия в упражнении
-const BY_PRESS = ['kp', 'answer', 'speak']
-const BY_CLOCK = ['talk']          // «Разговор»: время включает и выключает сам экран (exClock), а не первое нажатие
+const BY_PRESS = ['answer', 'speak']
+const BY_CLOCK = ['talk', 'kp']          // «Разговор» и «Ответ по смыслу»: время включает и выключает сам экран (exClock) — идёт, только пока есть связь / включён микрофон
 const armed = ref(false)
 function exStart() { if (!armed.value || st.done) return;
    armed.value = false; exT0 = Date.now(); exHid = 0; exHidAt = document.hidden ? Date.now() : 0; exOff = 0; exOffAt = 0 }
