@@ -88,6 +88,7 @@ export default defineExercise({
   ai: {
     cfg: (s) => kpShown(s), defaults: (f) => kpDefaults(f),          // стрелками: def.ts и defaults.ts зависят друг от друга по кругу через presets.ts
     extra: [
+      { key: 'lang', type: 'text', label: 'Язык ответа: en-US — английский; нет поля — польский' },
       { key: 'n', type: 'number', label: 'Номер вопроса, как в домашке' },
       { key: 'star', type: 'bool', label: 'Красная звезда — ответ знать обязательно' },
       { key: 'autoplay', type: 'bool', label: 'Звук вопроса играет сам' },

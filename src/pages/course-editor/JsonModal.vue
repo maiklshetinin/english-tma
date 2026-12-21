@@ -39,7 +39,7 @@ function prune(t) {
   if (props.readonly || !props.schema) return t
   let o; try { o = JSON.parse(t) } catch { return t }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return t
-  const keep = new Set(['kind', 'text', 'ideal', 'star', 'n', ...props.pinned]), def = new Map(props.schema.map((x) => [x.key, x.def]))
+  const keep = new Set(['kind', 'text', 'ideal', 'star', 'n', 'lang', ...props.pinned]), def = new Map(props.schema.map((x) => [x.key, x.def]))
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   for (const k of Object.keys(o)) {
     if (keep.has(k)) continue
