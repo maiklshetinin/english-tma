@@ -137,7 +137,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
       </Teleport>
       <div class="kqw" :class="{ kqtx: !p.edit }">
         <component :is="p.edit ? 'button' : 'span'" v-if="p.edit || step.star" :type="p.edit ? 'button' : undefined" class="kst" :class="{ off: p.edit && !step.star }" :title="p.edit ? (step.star ? 'Обязательный вопрос (звезда) — убрать' : 'Сделать обязательным (красная звезда)') : 'Ответ нужно знать обязательно'" @click="p.edit && toggleStar()"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 50L38.4 3.4L35.4 37.8Z" class="s1" /><path d="M50 50L38.4 3.4L57.1 32.4Z" class="s2" /><path d="M50 50L90.7 24.6L57.1 32.4Z" class="s1" /><path d="M50 50L90.7 24.6L69.0 51.3Z" class="s2" /><path d="M50 50L86.8 80.9L69.0 51.3Z" class="s1" /><path d="M50 50L86.8 80.9L54.6 68.4Z" class="s2" /><path d="M50 50L32.0 94.5L54.6 68.4Z" class="s1" /><path d="M50 50L32.0 94.5L33.9 60.1Z" class="s2" /><path d="M50 50L2.1 46.7L33.9 60.1Z" class="s1" /><path d="M50 50L2.1 46.7L35.4 37.8Z" class="s2" /></svg></component>
-        <ExText v-model="step.text" tag="div" class="kqt" ph="Kiedy i jak obchodzimy Mikołajki?" multi>
+        <ExText v-model="step.text" tag="div" class="kqt" :ph="step.lang === 'en-US' ? 'What did you do yesterday?' : 'Kiedy i jak obchodzimy Mikołajki?'" multi>
           <template #before><span v-if="step.n" class="kqn">{{ step.n }}.</span></template>
           <span v-if="step.n" class="kqn">{{ step.n }}.</span>{{ step.text || '…' }}
         </ExText>
@@ -158,7 +158,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
     <KpText :step="step" :edit="!!p.edit" :done="!!p.st.done" :idle="idle" />
     <div class="kth">
       <div v-if="p.edit" class="kl pdf"><label>Ваш ответ</label><span>{{ p.edit ? `зачёт от ${pass}%` : '' }}</span></div>
-      <div v-if="p.edit" class="ka ro" title="Тут ученик отвечает голосом по-польски">Mikołajki obchodzimy…</div>
+      <div v-if="p.edit" class="ka ro" :title="`Тут ученик отвечает голосом ${step.lang === 'en-US' ? 'по-английски' : 'по-польски'}`">{{ step.lang === 'en-US' ? 'Yesterday I…' : 'Mikołajki obchodzimy…' }}</div>
       <div v-if="p.edit" class="kb ref pdf">
         <div class="kh"><span class="kht">Эталон</span></div>
         <ExText v-model="step.ideal" tag="p" class="kr raw" ph="Полный «идеальный» ответ. Слова из него проявляются, когда ученик их сказал" multi />

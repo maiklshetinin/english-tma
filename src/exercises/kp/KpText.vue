@@ -22,7 +22,7 @@ let dKeep = [], dKeepT = []          // открытое слово назад �
 let dKeepFor = ''          // для какого упражнения (id + эталон) эти открытые слова: плеер не пересоздаёт экран при переходе дальше, и память прошлого упражнения ложилась по номерам слов на новый эталон
 const cov = computed(() => {
   const kf = props.step.id + '\n' + (props.step.ideal || ''); if (kf !== dKeepFor) { dKeep = []; dKeepT = []; dKeepFor = kf }
-  const r = directCover(props.step.ideal || '', trTxt.value, dKeep, dKeepT); dKeep = r.hit.slice(); dKeepT = r.tail.slice(); return r
+  const r = directCover(props.step.ideal || '', trTxt.value, dKeep, dKeepT, props.step.lang); dKeep = r.hit.slice(); dKeepT = r.tail.slice(); return r
 })
 // подсмотреть размытое слово: нажали — видно 3 с, в процент не идёт
 const peek = ref(new Set())
@@ -45,7 +45,7 @@ function resetSay() { dKeep = []; dKeepT = []; dPrev = new Set(); dNew.value = n
 function startSession() {
   lv?.stop(); resetSay()
   const id = props.step.id
-  try { lv = openSession({ id }) } catch (e) { netOf(id).cover = { st: 'err', txt: String(e.message || e) }; return }
+  try { lv = openSession({ id, lang: props.step.lang || 'pl-PL' }) } catch (e) { netOf(id).cover = { st: 'err', txt: String(e.message || e) }; return }
   liveRes()
 }
 watch(() => props.idle, (v) => { if (!v && !props.edit && !lv) startSession() })          // экран выбрали на холсте — сессия открывается

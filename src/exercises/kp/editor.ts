@@ -11,7 +11,7 @@ function assemble(raw: any): { parts: Part[]; warn: string[] } {
   const c = kpCfg(raw)
   if (!raw.text) warn.push('Нет вопроса (text)')
   if (!raw.ideal) warn.push('Нет эталона (ideal) — открывать нечего')
-  parts.push({ to: 'Моделям текст не уходит', text: 'Transcribe Live пишет речь ученика по-польски, слова эталона в ней ищет приложение (kp/cover.js).' })
+  parts.push({ to: 'Моделям текст не уходит', text: `Transcribe Live пишет речь ученика ${c.lang === 'en-US' ? 'по-английски' : 'по-польски'}, слова эталона в ней ищет приложение (kp/cover.js).` })
   parts.push({ to: 'Язык и порог зачёта (не текст)', text: `${c.lang} · зачёт от ${c.pass}%` })
   return { parts, warn }
 }

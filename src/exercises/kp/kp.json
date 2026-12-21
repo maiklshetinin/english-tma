@@ -3,7 +3,7 @@
   "title": "Ответ по смыслу",
   "head": "Ответьте устно на вопрос",
   "templates": [
-    "kp"
+    "kp", "en_kp"
   ],
   "fields": {
     "head": {
@@ -32,7 +32,7 @@
   "skills": {
     "kp": [
       "S"
-    ]
+    ], "en_kp": ["S"]
   },
   "min": 2,
   "shuffle": false,

@@ -21,7 +21,7 @@ export const netOf = (id) => (kpNet[id] ??= { cover: { st: 'off', txt: 'ждёт
 
 const sessions = {}          // id экрана → api открытой сессии (микрофон диктовки берёт её же)
 /** Сессия экрана → { hear(h), stop(), alive, pending }. Transcribe подключается при первом включении микрофона */
-export function openSession({ id }) {
+export function openSession({ id, lang = 'pl-PL' }) {
   const n = netOf(id), key = firstKey()
   if (!key) throw new Error('Нужен ключ Gemini в профиле')
   let tr = null, trDead = false, trBusy = false, closed = false, talking = false, wait = false, waitTm = 0
@@ -36,7 +36,7 @@ export function openSession({ id }) {
     try {
       const m = await sttModel(key); if (closed) return
       T.model = m
-      tr = startTranscribe({ key, model: m, lang: 'pl-PL', ownMic: true, on: {
+      tr = startTranscribe({ key, model: m, lang, ownMic: true, on: {
         level: (v) => { hearH?.level?.(v) },          // громкость микрофона — для волны в подвале
         state: (st, info) => { if (st === 'live' && !info) T.st = 'on'; else if (st === 'error') { trDead = true; T.st = 'err'; T.err = info || 'ошибка' } else if (st === 'ended') { trDead = true; if (T.st !== 'err') T.st = 'off' } },
         interim: (t) => { T.interim = String(t || ''); (hearH || tailH)?.interim?.(T.interim) },          // черновик — в облачко ответа

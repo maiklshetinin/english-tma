@@ -11,8 +11,10 @@ import { same } from '../../utils/overlay'
 import { presetFor } from '../presets'
 
 export const PASS = 60                                    // зачёт — от 60 % (рекомендация курса: 60–70 % «идеального» ответа — уже хорошо)
-/** язык упражнения — польский; в JSON его нет */
+/** язык по умолчанию — польский; английский — "lang": "en-US" (плитка en_kp) */
 export const LANG = 'pl-PL'
+export const kpLang = (s: any): string => (s?.lang === 'en-US' ? 'en-US' : LANG)
+export const kpTpl = (s: any) => (kpLang(s) === 'en-US' ? 'en_kp' : KP_TPL)
 /** id шаблона упражнения (src/utils/lesson.ts TEMPLATES, настройки курса, тип «kp») */
 export const KP_TPL = 'kp'
 
@@ -25,26 +27,29 @@ const okPass = (v: unknown): v is number => Number.isInteger(v) && (v as number)
 
 /** Умолчания кода, свои поля поверх (без настроек курса) */
 function kpCode(s: any): KpCfg {
-  return { pass: okPass(s?.pass) ? s.pass : PASS, lang: LANG }
+  return { pass: okPass(s?.pass) ? s.pass : PASS, lang: kpLang(s) }
 }
 /** Действующие настройки экрана: умолчания кода ← настройки упражнения в курсе ← свои поля экрана */
 export function kpCfg(s: any): KpCfg {
   const mine: any = {}
   for (const [k, v] of Object.entries(s ?? {})) if (v !== undefined && v !== null) mine[k] = v
-  return kpCode({ ...presetFor(KP_TPL, s?.pv), ...mine })          // pv — пресет типа (kp-2)
+  const { lang: _l, ...pre } = presetFor(kpTpl(s), s?.pv) as any          // язык — только из экрана, не из настроек курса
+  return kpCode({ ...pre, ...mine })          // pv — пресет типа (kp-2)
 }
 
 /** Что показывать в JSON экрана — ровно то, что настраивается */
 export function kpShown(s: any): Partial<KpCfg> {
-  return { pass: kpCfg(s).pass }
+  const c = kpCfg(s)
+  return c.lang === LANG ? { pass: c.pass } : { pass: c.pass, lang: c.lang }
 }
 
 /** Поля экрана из JSON: только отличия от действующих умолчаний (код ← курс) и только верного вида */
 export function kpFields(raw: any): Partial<KpCfg> {
   const o: any = {}
   if (!raw || typeof raw !== 'object') return o
-  const x: any = kpCode(raw), d: any = kpCfg({})          // x — значения JSON (неверные — умолчания кода), d — что было бы без своих полей
+  const x: any = kpCode(raw), d: any = kpCfg({ lang: raw.lang })          // x — значения JSON (неверные — умолчания кода), d — что было бы без своих полей
   if (raw.pass !== undefined && !same(x.pass, d.pass)) o.pass = x.pass
+  if (x.lang !== LANG) o.lang = x.lang
   return o
 }
 

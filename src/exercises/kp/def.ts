@@ -3,7 +3,7 @@
 // Эталон показан под размытием, ученик отвечает голосом, слова открываются по ходу речи; «Готово» — итог в процентах, от порога — верно.
 import { defineExercise } from '../_core/define'
 import { presetNo } from '../_core/util'
-import { kpDefaults, kpFields, kpShown } from './defaults'
+import { kpDefaults, kpFields, kpShown, kpTpl } from './defaults'
 import J from './kp.json'
 
 // поля экрана «Ответа по смыслу» — только у него: описание лежит тут, а не в utils/lesson.ts (удалили папку — исчезли и поля)
@@ -18,6 +18,11 @@ declare module '../../utils/lesson' {
 const FISH = {
   text: 'Kiedy i jak obchodzimy Mikołajki?',
   ideal: '==Mikołajki== obchodzimy **6 grudnia** na cześć świętego Mikołaja, biskupa z Miry, który czynił cuda.\nTego dnia dzieci otrzymują ==drobne prezenty==, które zazwyczaj są ukrywane pod poduszką, w butach lub specjalnych skarpetach – najczęściej są to słodycze, zabawki lub książki.',
+}
+const FISH_EN = {
+  text: 'What did you do yesterday?',
+  ideal: 'Yesterday I had a **busy day**. I woke up at seven, drank some coffee and went to the office.',
+  lang: 'en-US' as const,
 }
 
 /** Эталон из HTML домашки → разметка экрана: <b class="acc"> — ==оранжевый==, <b> — **жирный**, <i> — _курсив_, <p> — абзац, <li> — «• » */
@@ -45,12 +50,14 @@ export default defineExercise({
   templates: [
     { id: 'kp', bare: true, was: ['kpblurtext5'], t: 'Ответ по смыслу', d: 'Эталон под размытием — слова открываются по мере речи (Transcribe Live)', lang: 'pl', tab: 'kp',
       group: { t: 'Ответ по смыслу', d: 'эталон под размытием — слова открываются по мере речи' }, make: () => ({ ...FISH }) },
+    { id: 'en_kp', t: 'Ответ по смыслу', d: 'Эталон под размытием, по-английски', lang: 'en', make: () => ({ ...FISH_EN }) },
   ],
+  flags: ['lang'],          // по языку tpl отличает плитки kp / en_kp
   blank: () => ({ text: '', ideal: '' }),
   fish: () => ({ ...FISH }),          // «рыба» — с оформлением, как в домашке (20.11.2026)
 
-  // у типа одна плитка: flags нет, tpl — всегда она
-  tpl: () => 'kp',
+  // две плитки одного типа: kp (польский) и en_kp (английский)
+  tpl: (s) => kpTpl(s),
   label: (s) => s.text?.trim() ?? '',          // на рельсе — сам вопрос
   issue: (s) => (!s.text?.trim() ? 'Нет вопроса' : !s.ideal?.trim() ? 'Нет эталона' : ''),
   // words нет: слова в Review «Ответ по смыслу» не кладёт

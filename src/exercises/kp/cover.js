@@ -14,6 +14,30 @@ const NUMP = { 0: ['zer'], 1: ['jed', 'pierw'], 2: ['dwa', 'dwie', 'dwó', 'dwu'
   50: ['pięćdzie'], 60: ['sześćdzie'], 70: ['siedemdzie'], 80: ['osiemdzie'], 90: ['dziewięćdzie'], 100: ['sto', 'set'], 1000: ['tysi'] }
 const numPre = (t) => { const n = +t; if (NUMP[n]) return NUMP[n]; if (n > 20 && n < 100) return [...(NUMP[n - (n % 10)] ?? []), ...(NUMP[n % 10] ?? [])]; return [] }
 
+// английские числа — только целым словом («ten» не должно открываться на «tennis»)
+const EN1 = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
+const EN1o = 'zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth'.split(' ')
+const EN10 = [, , 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+function numEn(n) {
+  if (n < 20) return EN1[n] ? [EN1[n], EN1o[n]] : []
+  if (n === 100) return ['hundred']
+  if (n === 1000) return ['thousand']
+  const a = EN10[Math.floor(n / 10)], u = n % 10
+  if (n > 99 || !a) return []
+  return u ? [a, EN1[u], EN1o[u], a + EN1[u], a + EN1o[u]] : [a, a.slice(0, -1) + 'ieth']
+}
+const numOf = (w, en) => (en ? /^(\d+)(st|nd|rd|th)?$/ : /^(\d+)$/).exec(w)?.[1]
+// сокращения: в эталоне «don't», а расшифровка написала «do not» — склеиваем (только если в эталоне нет полной формы)
+const SHORT = [["don't", 'do not'], ["doesn't", 'does not'], ["didn't", 'did not'], ["isn't", 'is not'], ["aren't", 'are not'], ["wasn't", 'was not'], ["can't", 'can not'], ["can't", 'cannot'],
+  ["won't", 'will not'], ["haven't", 'have not'], ["I'm", 'I am'], ["it's", 'it is'], ["that's", 'that is'], ["I've", 'I have'], ["I'll", 'I will']]
+function shorten(text, ideal) {
+  const id = ideal.replace(/’/g, "'").toLowerCase()
+  return SHORT.reduce((t, [s, full]) => {
+    const has = (x) => new RegExp(`\\b${x}\\b`, 'i').test(id)
+    return has(s) && !has(full) ? t.replace(new RegExp(`\\b${full}\\b`, 'gi'), s) : t
+  }, text)
+}
+
 const foldD = (w) => lowD(w).normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l')          // без диакритики: «Mikołaja» = «Mikolaja» (распознавание часто их теряет)
 /** Слово речи t подходит слову эталона w: то же слово или одно — начало другого (окончание: «biskup» = «biskupa», разница ≤ 3 буквы).
  *  Только так: «Mikołajki» и «Mikołaja» — РАЗНЫЕ слова (общее начало «Mikołaj» ещё не совпадение), раньше по первым 5 буквам открывались оба */
@@ -38,14 +62,16 @@ function echoW(a) {
  *  prev — boolean[] открытых ранее слов: они остаются открытыми.
  *  tail[i] — сколько последних букв открытого слова размыто (не совпали); prevTail — то же с прошлого раза.
  *  → { pct, hit: boolean[], tail: number[], words: [{ w, s }], missed: string[], items: [], matched: число открытых слов, marks: [{ w, on, echo }] } */
-export function directCover(ideal, text, prev = [], prevTail = []) {
+export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL') {
+  const en = lang === 'en-US'
+  const nums = (d) => (en ? numEn(+d) : numPre(d)), numHit = (t, p) => (en ? t === p : t.startsWith(foldD(p)))
   const words = plainD(ideal).split(/\s+/).filter(Boolean).map((w) => ({ w, s: stemD(w) })).filter((x) => x.s)
-  const raw = String(text ?? '').split(/\s+/).filter(Boolean)
+  const raw = (en ? shorten(String(text ?? ''), String(ideal ?? '')) : String(text ?? '')).split(/\s+/).filter(Boolean)
   const list = raw.map(foldD)          // выровнено с raw (пустые после свёртки — как есть)
   const echo = echoW(list)
   const pool = list.map((t, j) => ({ t, used: echo[j], echo: echo[j], on: false }))          // эхо сразу «потрачено» — в банке его нет; on — подсветить в чате (зачтено)
-  const toks = list.filter((_, j) => !echo[j]).filter(Boolean), exact = new Set(toks), digits = toks.filter((t) => /^\d+$/.test(t))
-  const digPre = digits.flatMap((d) => numPre(d)), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0))          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
+  const toks = list.filter((_, j) => !echo[j]).filter(Boolean), exact = new Set(toks), digits = toks.map((t) => numOf(t, en)).filter(Boolean)
+  const digPre = digits.flatMap(nums), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0))          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
   // слово эталона берёт себе слово речи: сначала точное, потом с другим окончанием; взяли — другим словам эталона оно уже не достанется
@@ -53,9 +79,10 @@ export function directCover(ideal, text, prev = [], prevTail = []) {
   // 1) сильные: 5+ букв, числа
   words.forEach((x, i) => {
     const lw = lowD(x.w), fw = foldD(x.w)
-    if (/^\d+$/.test(lw)) { if (digits.includes(lw) || numPre(lw).some((p) => toks.some((t) => t.startsWith(foldD(p))))) hit[i] = true; return }
+    const num = numOf(lw, en)
+    if (num) { if (digits.includes(num) || nums(num).some((p) => toks.some((t) => numHit(t, p)))) hit[i] = true; return }
     if (fw.length >= 5 && take(fw)) { hit[i] = true; tail[i] = 0 }          // сказано целиком — размытие снимается
-    else if (digPre.length && digPre.some((p) => fw.startsWith(foldD(p))) && fw.length >= 3) hit[i] = true
+    else if (digPre.length && digPre.some((p) => numHit(fw, p)) && fw.length >= 3) hit[i] = true
   })
   // 1б) 06.12.2026: «почти слово» — не совпали 1–2 ПОСЛЕДНИЕ буквы (5+ букв, общее начало ≥ 3 и ≥ длина−2): слово открывается, а несовпавшие последние буквы остаются размытыми (tail[i] — сколько).
   // Уже открытое с размытым хвостом (в т.ч. из прошлого раза) тоже «тратит» своё слово речи — иначе то же слово речи открыло бы ещё одно слово эталона
@@ -71,6 +98,12 @@ export function directCover(ideal, text, prev = [], prevTail = []) {
       }
     }
   })
+  // 1в) английский: коротких слов много — 3 слова эталона подряд, сказанные подряд, открываются целиком («I woke up»)
+  if (en) {
+    const said = list.filter((t, j) => t && !echo[j])
+    const eq = (w, t) => { const n = numOf(lowD(w), en); return n ? numOf(t, en) === n || nums(n).includes(t) : foldD(w) === t }
+    for (let i = 0; i + 2 < words.length; i++) if (!sentEnd(i) && !sentEnd(i + 1) && said.some((_, j) => [0, 1, 2].every((k) => said[j + k] && eq(words[i + k].w, said[j + k])))) hit[i] = hit[i + 1] = hit[i + 2] = true
+  }
   // 2) 3–4 буквы: слово есть в расшифровке (целиком) и рядом открыто сильное слово (по состоянию после шага 1)
   const h1 = [...hit]
   words.forEach((x, i) => { const fw = foldD(x.w); if (!hit[i] && fw.length >= 3 && fw.length < 5 && exact.has(fw) && near(i).some((j) => h1[j])) hit[i] = true })
@@ -88,9 +121,9 @@ export function directCover(ideal, text, prev = [], prevTail = []) {
   // то, у которого больше подсвеченных соседей (иначе «na», сказанное два раза, подсветилось бы оба раза при одном открытом «na»)
   words.forEach((x, i) => {
     if (!hit[i]) return
-    const lw = lowD(x.w), fw = foldD(x.w), pre = /^\d+$/.test(lw) ? [lw, ...numPre(lw).map(foldD)] : null
+    const lw = lowD(x.w), fw = foldD(x.w), num = numOf(lw, en), pre = num ? [lw, ...nums(num).map(foldD)] : null
     if (!pre && fw.length >= 5) return
-    const ok = (t) => !!t.t && (pre ? t.t === lw || pre.slice(1).some((p) => t.t.startsWith(p)) : t.t === fw)
+    const ok = (t) => !!t.t && (pre ? t.t === lw || numOf(t.t, en) === num || pre.slice(1).some((p) => numHit(t.t, p)) : t.t === fw)
     let best = -1, bs = -1
     pool.forEach((t, k) => { if (t.on || !ok(t)) return; const sc = (pool[k - 1]?.on ? 1 : 0) + (pool[k + 1]?.on ? 1 : 0); if (sc > bs) { bs = sc; best = k } })
     if (best >= 0) pool[best].on = true

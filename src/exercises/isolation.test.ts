@@ -48,7 +48,7 @@ describe('перенесённый тип kp подключён в одном м
   })
   it('оформление, плитка, вкладка и формат импорта — из описания', () => {
     const d = defOf('kp')!
-    expect(d.templates.map((t) => t.id)).toEqual(['kp']); expect(TEMPLATES.find((x) => x.id === 'kp')).toMatchObject({ kind: 'kp', tab: 'kp', group: { t: 'Ответ по смыслу' } })
+    expect(d.templates.map((t) => t.id)).toEqual(['kp', 'en_kp']); expect(TEMPLATES.find((x) => x.id === 'kp')).toMatchObject({ kind: 'kp', tab: 'kp', group: { t: 'Ответ по смыслу' } })
     expect(presetForm('kp')).toEqual({ kind: 'kp' }); expect(presetTpls()).toContain('kp')
     const r = stepsFromJson(JSON.stringify({ pass_threshold: 70, questions: [{ id: 3, star: true, question: 'Q?', reference_html: '<p><b class="acc">A</b> b</p>' }] }))!
     expect(r.steps).toMatchObject([{ kind: 'kp', text: 'Q?', ideal: '==A== b', star: true, n: 3, pass: 70 }])
