@@ -99,7 +99,7 @@ const pickW = (k) => { emit('pick', k); if (props.dock) sel.value = sel.value ==
 .rc.dock :deep(.ttl) { display: flex; align-items: center; gap: 12px; min-width: 0 } .rc.dock select { border-radius: 6px; font-weight: 600; font-size: 12px; padding: 4px 8px }
 .ttl2 { font-size: 15px; font-weight: 900; color: var(--text) }
 .cnt { font-size: 12px; font-weight: 700; color: var(--hint) }
-select { justify-self: start; width: auto; max-width: 220px; font: inherit; font-size: 12.5px; font-weight: 700; padding: 3px 8px; border-radius: 9px; border: 1px solid var(--border, var(--border)); background: var(--card, #fff); color: var(--text) }
+select { justify-self: start; margin: 0; width: auto; max-width: 220px; font: inherit; font-size: 12.5px; font-weight: 700; padding: 3px 8px; border-radius: 9px; border: 1px solid var(--border, var(--border)); background: var(--card, #fff); color: var(--text) }
 .fl { height: 0; overflow: hidden; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; border-radius: 10px; background: var(--card, #fff); transition: height .2s; padding: 0 10px }
 .fl.on { height: 30px; box-shadow: 0 0 0 1.5px #1cb0f6 } .fl i { flex: none; width: 9px; height: 9px; border-radius: 50% } .fl .y { background: #58cc02 } .fl .x { background: #ff4b4b } .fl .n { background: #b5bac1 }
 .em { margin: 0; font-size: 13px; color: var(--hint); text-align: center }
