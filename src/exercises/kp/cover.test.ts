@@ -99,3 +99,17 @@ describe('directCover: повторы в расшифровке (эхо, заи�
     expect(r.hit[at(r, 'kolor.')]).toBe(false)
   })
 })
+
+describe('directCover: дефис и тире', () => {
+  const ideal = 'I wojna światowa trwała w latach 1914-1918.'
+  it('даты через дефис открываются по отдельности', () => {
+    expect(on(directCover(ideal, 'wojna światowa trwała w latach 1914'))).toContain('1914-')
+    expect(on(directCover(ideal, 'w latach 1914 1918'))).toEqual(expect.arrayContaining(['1914-', '1918.']))
+  })
+  it('в расшифровке дефис или тире тоже не мешает', () => {
+    for (const t of ['1914-1918', '1914–1918']) expect(on(directCover(ideal, t))).toEqual(expect.arrayContaining(['1914-', '1918.']))
+  })
+  it('слова через дефис', () => {
+    expect(directCover('Stosunki polsko-niemieckie.', 'stosunki polsko niemieckie').pct).toBe(100)
+  })
+})

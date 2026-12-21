@@ -8,6 +8,9 @@
 const stemD = (w) => String(w).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 5)
 const lowD = (w) => String(w).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '')
 const plainD = (t) => String(t || '').replace(/\*\*|==|(^|\s)_|_(\s|$)/g, '$1$2').replace(/^• /gm, '- ')
+// дефис и тире не склеивают слова: «1914-1918» — это два слова, каждое открывается само (в эталоне и в расшифровке). «e-mail», «6-go» не делим
+const DASH = /(?<=[\p{L}\p{N}]{2}[-‐‑–—])(?=[\p{L}\p{N}]{2})/u
+const splitD = (t) => String(t).split(/\s+/).flatMap((c) => c.split(DASH).map((w, k, a) => ({ w, g: k < a.length - 1 }))).filter((x) => x.w)          // g — после слова нет пробела
 const NUMP = { 0: ['zer'], 1: ['jed', 'pierw'], 2: ['dwa', 'dwie', 'dwó', 'dwu', 'drug'], 3: ['trzy', 'trzec', 'trzej'], 4: ['czter', 'czwar'], 5: ['pięć', 'pięci', 'piąt'],
   6: ['sześ', 'szóst'], 7: ['siedem', 'siedmi', 'siódm'], 8: ['osiem', 'ośmi', 'ósm'], 9: ['dziewię', 'dziewią'], 10: ['dziesię', 'dziesią'], 11: ['jedena'], 12: ['dwuna'], 13: ['trzyna'],
   14: ['czterna'], 15: ['piętna'], 16: ['szesna'], 17: ['siedemna'], 18: ['osiemna'], 19: ['dziewiętna'], 20: ['dwadzie', 'dwudzie'], 30: ['trzydzie'], 40: ['czterdzie'],
@@ -65,8 +68,8 @@ function echoW(a) {
 export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL') {
   const en = lang === 'en-US'
   const nums = (d) => (en ? numEn(+d) : numPre(d)), numHit = (t, p) => (en ? t === p : t.startsWith(foldD(p)))
-  const words = plainD(ideal).split(/\s+/).filter(Boolean).map((w) => ({ w, s: stemD(w) })).filter((x) => x.s)
-  const raw = (en ? shorten(String(text ?? ''), String(ideal ?? '')) : String(text ?? '')).split(/\s+/).filter(Boolean)
+  const words = splitD(plainD(ideal)).map(({ w, g }) => ({ w, g, s: stemD(w) })).filter((x) => x.s)
+  const said0 = splitD(en ? shorten(String(text ?? ''), String(ideal ?? '')) : String(text ?? '')), raw = said0.map((x) => x.w)
   const list = raw.map(foldD)          // выровнено с raw (пустые после свёртки — как есть)
   const echo = echoW(list)
   const pool = list.map((t, j) => ({ t, used: echo[j], echo: echo[j], on: false }))          // эхо сразу «потрачено» — в банке его нет; on — подсветить в чате (зачтено)
@@ -128,10 +131,10 @@ export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL
     pool.forEach((t, k) => { if (t.on || !ok(t)) return; const sc = (pool[k - 1]?.on ? 1 : 0) + (pool[k + 1]?.on ? 1 : 0); if (sc > bs) { bs = sc; best = k } })
     if (best >= 0) pool[best].on = true
   })
-  const marks = raw.map((w, j) => ({ w, on: pool[j].on, echo: pool[j].echo }))
+  const marks = raw.map((w, j) => ({ w, g: said0[j].g, on: pool[j].on, echo: pool[j].echo }))
   const missed = []; let run = []
-  const end = () => { if (run.length >= 3) missed.push(run.join(' ').replace(/[,;:]$/, '')); run = [] }
-  words.forEach((x, i) => { if (hit[i]) end(); else { run.push(x.w); if (/[.!?]$/.test(x.w)) end() } }); end()
+  const end = () => { if (run.length >= 3) missed.push(run.map((x, k) => x.w + (x.g || k === run.length - 1 ? '' : ' ')).join('').replace(/[,;:]$/, '')); run = [] }
+  words.forEach((x, i) => { if (hit[i]) end(); else { run.push(x); if (/[.!?]$/.test(x.w)) end() } }); end()
   const matched = hit.filter(Boolean).length
   return { pct: words.length ? Math.round((matched / words.length) * 100) : 0, hit, tail, words, missed, items: [], matched, marks }
 }
