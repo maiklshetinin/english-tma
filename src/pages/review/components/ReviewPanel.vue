@@ -9,7 +9,7 @@ import { askable } from '../../../utils/practice'
 import LessonPlayer from '../../courses/components/LessonPlayer.vue'
 import { ask } from '../../../composables/useDialog'
 import { showToast } from '../../../composables/useToast'
-import { stateOf, replay, LV_DAYS } from '../utils'
+import { stateOf, replay, LV_DAYS, screenKind, screenWord, itemKind, kindColor } from '../utils'
 import { algo } from '../store'
 import WordCurve from '../../../components/WordCurve.vue'
 import ReviewChart from './ReviewChart.vue'
@@ -198,7 +198,7 @@ async function reset() {
         <template v-for="x in shown" :key="x.key">
           <div class="tr" :data-rk="x.key" :class="{ on: openKey === x.key }" role="button" tabindex="0" @click="openKey = openKey === x.key ? null : x.key">
             <span class="pic"><img v-if="x.image && resolve(x.image, 'image')" :src="resolve(x.image, 'image')" alt="" /><i v-else :class="{ ex: x.kind === 'screen' }">{{ x.kind === 'phrase' ? 'Фр' : x.kind === 'screen' ? 'Уп' : 'Сл' }}</i></span>
-            <span class="w"><button v-if="x.audio" class="pl" title="Послушать" @click.stop="play(x)"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg></button><span class="wt"><span class="wx" :title="x.text">{{ x.text }}</span><small v-if="x.orphan" class="orp" :title="'Этого упражнения нет в курсах (' + x.orphan + ')' + (x.course || x.lesson ? ' · было: ' + [x.course, x.lesson].filter(Boolean).join(' → ') : '')">нет в курсах</small><small v-if="x.tr" class="mt">{{ x.tr }}</small></span></span>
+            <span class="w"><button v-if="x.audio" class="pl" title="Послушать" @click.stop="play(x)"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg></button><span class="wt"><span class="wl"><i v-if="itemKind(x)" class="kt" :style="{ background: kindColor(itemKind(x)) }">{{ itemKind(x) }}</i><span class="wx" :title="x.text">{{ x.kind === 'screen' && screenKind(x) ? screenWord(x) : x.text }}</span><small v-if="x.orphan" class="orp" :title="'Этого упражнения нет в курсах (' + x.orphan + ')' + (x.course || x.lesson ? ' · было: ' + [x.course, x.lesson].filter(Boolean).join(' → ') : '')">нет в курсах</small></span><small v-if="x.tr" class="mt">{{ x.tr }}</small></span></span>
             <span class="t">{{ x.tr }}</span>
             <span class="str" :class="x.lv"><i v-for="n in 3" :key="n" :class="{ f: !x.st.isNew && n <= LV[x.lv].n }" />{{ x.st.isNew ? 'Новое' : LV[x.lv].t }}</span>
             <button v-if="!readonly" class="star" :class="{ on: x.fav }" :aria-pressed="!!x.fav" :title="x.fav ? 'Убрать из избранного' : 'В избранное'" @click.stop="toggleFav(x.key)">★</button><span v-else class="star ro" :class="{ on: x.fav }" :title="x.fav ? 'В избранном у ученика' : ''">{{ x.fav ? '★' : '' }}</span>
@@ -260,8 +260,11 @@ h2 { margin: 0; font-size: 24px; font-weight: 900 }
 .pl svg { width: 13px; height: 13px; fill: #fff }
 .orp { justify-self: start; margin-top: 2px; padding: 1px 7px; border-radius: 6px; background: rgba(217, 45, 32, .12); color: #d92d20; font-size: 10.5px; font-weight: 800; line-height: 1.5 }
 .wt { display: grid; min-width: 0 } .mt { display: none; font-size: 12px; font-weight: 600; color: var(--hint) }          /* перевод под словом — на телефоне, где колонки «Перевод» нет */
-.wx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden }          /* длинный вопрос — две строки с «…» */
-.tr.on .wx { display: block }          /* раскрыли строку — текст целиком */
+.wl { display: flex; align-items: center; gap: 6px; min-width: 0 }
+.kt { flex: none; padding: 1px 8px; border-radius: 999px; color: #1f2937; font-style: normal; font-size: 12px; font-weight: 800 }          /* kind тегом — как во всплывающем списке графика */
+.wl .orp { flex: none; margin: 0 }          /* «нет в курсах» — в той же строке */
+.wx { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }          /* одна строка с «…» */
+.tr.on .wx { white-space: normal }          /* раскрыли строку — текст целиком */
 .t { color: var(--hint); font-weight: 600; min-width: 0; overflow-wrap: anywhere }
 .str { display: flex; align-items: flex-end; gap: 2px; font-size: 13px; font-weight: 700 }
 .str i { width: 4px; border-radius: 1px; background: var(--border) } .str i:nth-child(1) { height: 6px } .str i:nth-child(2) { height: 9px } .str i:nth-child(3) { height: 12px; margin-right: 6px }
