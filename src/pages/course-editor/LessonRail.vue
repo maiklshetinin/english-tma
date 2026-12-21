@@ -230,7 +230,14 @@ function advance(s, sc, i = steps.value.indexOf(s), a = null) {
   emit('focus', { x: cx(Math.min(i + 1, total.value)) + CW / 2, y: props.y + 200 })
 }
 // ошиблись на экране — сразу: повтор в конец ветки и экран в чекпоинт Chapter
-function miss(s) { if (!run.t0) run.t0 = Date.now(); run.t1 = 0; run.again.push({ k: ++run.n, s }); if (!isCk.value && steps.value.includes(s)) emit('weak', s) }
+// Переставили / перетаскивают экраны — это не ответ ученика: повторы прошлого прохождения убираем,
+// а «ошибку», прилетевшую во время переноса или сразу после него, не принимаем
+let quiet = 0
+const hush = () => { quiet = performance.now() + 500 }
+function dropAgain(list) { for (const a of list) delete run.res['r' + a.k]; run.again = run.again.filter(a => !list.includes(a)) }
+watch(() => steps.value.map(s => s.id).join(), () => { hush(); dropAgain(run.again) })
+watch(() => !!props.moving, hush)
+function miss(s) { if (props.moving || performance.now() < quiet) return; if (!run.t0) run.t0 = Date.now(); run.t1 = 0; run.again.push({ k: ++run.n, s }); if (!isCk.value && steps.value.includes(s)) emit('weak', s) }
 const stats = computed(() => {
   if (run.at < total.value) return null
   const r = Object.values(run.res)
@@ -424,7 +431,8 @@ function copyJson(s) { emit('json', s); copied.value = s.id; setTimeout(() => { 
     <!-- Повторы: экран, где ошиблись, встаёт в конец ветки перед итогом -->
     <div v-for="(a, j) in (free ? [] : again)" :key="'r' + a.k" class="frame again" :class="{ upb: up }" :style="{ left: cx(base + auto.length + j) + 'px', top: (up ? y + TOP : y - TOP) + 'px', width: CW + 'px', '--c': KINDS[a.s.kind].c }">
       <span class="stem" /><span class="node" :class="{ done: steps.length + auto.length + j < run.at, now: steps.length + auto.length + j === run.at }">{{ steps.length + auto.length + j < run.at ? '✓' : '↻' }}</span>
-      <div class="flab fix"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[a.s.kind].ic" /></span><b>Ещё раз · {{ steps.includes(a.s) ? steps.indexOf(a.s) + 1 + ' · ' : 'авто · ' }}{{ KINDS[a.s.kind].t }}</b><span class="tm">{{ toCk ? 'ошибка — повтор в конце и в чекпоинт' : 'ошибка — повтор в конце' }}</span></div>
+      <div class="flab fix"><span class="kc"><svg viewBox="0 0 24 24" v-html="KINDS[a.s.kind].ic" /></span><b>Ещё раз · {{ steps.includes(a.s) ? steps.indexOf(a.s) + 1 + ' · ' : 'авто · ' }}{{ KINDS[a.s.kind].t }}</b><span class="tm">{{ toCk ? 'ошибка — повтор в конце и в чекпоинт' : 'ошибка — повтор в конце' }}</span>
+        <button v-if="!readonly" class="ib" title="Убрать повтор (сам экран останется)" @pointerdown.stop @click="dropAgain([a])"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
       <div :ref="fitCard" class="card" :class="{ now: steps.length + auto.length + j === run.at }" @wheel="ownWheel">
         <LessonPlayer :key="'r' + a.k + ':' + run.key" embedded again :steps="[a.s]" :start="0" :pct="pctAt(steps.length + auto.length + j)" :resolve="resolve" @next="advance(a.s, $event, steps.length + auto.length + j, a)" @miss="miss(a.s)" />
       </div>
