@@ -43,16 +43,19 @@ export function snapMonths(mon: ReviewMonths, list: ReviewItem[]): ReviewMonths 
 }
 export interface ReviewDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'> }
 
-export const REVIEW_LIMITS = { items: 1200, batch: 200, hist: 8 }
+export const REVIEW_LIMITS = { items: 1200, batch: 200, hist: 8, key: 500, text: 500 }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const TMAX = 4_102_444_800_000                       // 2100 год — время в мс не дальше
 const ms = (v: unknown, what: string) => { const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > TMAX) throw fail(400, `bad ${what}`); return n }
 const cnt = (v: unknown, what: string) => { const n = Number(v ?? 0); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw fail(400, `bad ${what}`); return n }
 
+/** Текст и перевод: длинное режем, а не отклоняем — иначе из-за одной фразы вся пачка не сохраняется */
+const cut = (v: unknown, what: string, required = false) => str(typeof v === 'string' ? v.trim().slice(0, REVIEW_LIMITS.text).trim() : v, what, REVIEW_LIMITS.text, required)
+
 /** Одна запись словаря: только известные поля нужных типов и длины */
 export function cleanReviewItem(v: unknown): ReviewItem {
   if (!isObj(v)) throw fail(400, 'bad review item')
-  const key = str(v.key, 'key', 200, true)
+  const key = str(v.key, 'key', REVIEW_LIMITS.key, true)
   if (key.startsWith('__')) throw fail(400, 'bad key')
   if (!['word', 'phrase', 'skill', 'topic', 'screen'].includes(v.kind as string)) throw fail(400, 'bad kind')
   const tag = v.kind === 'skill' || v.kind === 'topic' || v.kind === 'screen'      // навык / тема грамматики / экран урока — ключ «skill:…» / «topic:…» / «screen:курс:урок:экран»
@@ -65,7 +68,7 @@ export function cleanReviewItem(v: unknown): ReviewItem {
     if (h.g != null && ![1, 2, 3, 4].includes(h.g as number)) throw fail(400, 'bad hist')
     return { t: ms(h.t, 'time'), ok: h.ok as boolean | null, ex: str(h.ex, 'exercise', 60), ...(lesson ? { lesson } : {}), ...(h.g ? { g: h.g as 1 | 2 | 3 | 4 } : {}) }
   })
-  const out: ReviewItem = { key, kind: v.kind as ReviewItem['kind'], text: str(v.text, 'text', 200, true), tr: str(v.tr, 'translation', 200),
+  const out: ReviewItem = { key, kind: v.kind as ReviewItem['kind'], text: cut(v.text, 'text', true), tr: cut(v.tr, 'translation'),
     s: Math.round(s * 10) / 10, due: ms(v.due, 'due'), seen: ms(v.seen, 'seen'), ok: cnt(v.ok, 'ok'), bad: cnt(v.bad, 'bad'), hist }
   if (v.f != null) out.f = cleanMem(v.f)
   if (v.fav === true) out.fav = true
@@ -116,7 +119,7 @@ export function makeReview({ db, FieldValue }: ReviewDeps) {
     async save(user: TokenUser, input: unknown): Promise<{ count: number }> {
       const raw = isObj(input) ? input.items : null
       if (!isObj(raw)) throw fail(400, 'bad body')
-      const list = Object.values(raw)
+      const list = Object.values(raw).filter((v) => !(isObj(v) && typeof v.key === 'string' && v.key.length > REVIEW_LIMITS.key))          // запись с огромным ключом пропускаем, остальные сохраняем
       if (list.length > REVIEW_LIMITS.batch) throw fail(413, 'too many items')
       const clean = list.map(cleanReviewItem), docId = await mine(user)
       let count = 0
