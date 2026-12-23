@@ -96,7 +96,7 @@ const STATUS = computed(() => ({ done: 'Проведён', plan: 'Заплани
 </script>
 
 <template>
-  <div class="lc" :class="{ cmp: compact }">
+  <div class="lcal" :class="{ cmp: compact }">
   <div class="cal card">
     <!-- Карточка ученика — копия картинки счёта: крупно месяц (стрелки маленькие справа), «Ученик: … · цена», пунктир, календарь, пунктир, строки, пунктир, итог -->
     <template v-if="compact">
@@ -169,7 +169,7 @@ const STATUS = computed(() => ({ done: 'Проведён', plan: 'Заплани
 </template>
 
 <style scoped>
-.lc { width: 100%; max-width: 520px; margin: 0 auto; display: grid; gap: 12px }
+.lcal { width: 100%; max-width: 520px; margin: 0 auto; display: grid; gap: 12px }
 .cal { padding: 14px 12px 12px; display: grid; gap: 6px }
 .mh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px }
 .mt { display: flex; align-items: center; gap: 8px } .mt b { font-size: 18px; font-weight: 900 }
@@ -226,7 +226,7 @@ html[data-theme='dark'] .mrow.lost b { color: var(--red) }
 @media (max-width: 480px) { .sum { grid-template-columns: repeat(2, 1fr); row-gap: 12px } }
 .sum.t { grid-template-columns: repeat(3, 1fr) }
 html[data-theme='dark'] .sum .g { color: var(--green) } html[data-theme='dark'] .sum .r { color: var(--red) }
-.lc.cmp { max-width: none }
+.lcal.cmp { max-width: none }
 .cnt { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--hint) }
 .cnt span { display: inline-flex; align-items: center; gap: 5px } .cnt i { flex: none; border-radius: 50% } .cnt i.plan { width: 14px; height: 14px; border-radius: 4px; background: var(--surface); box-shadow: inset 0 0 0 1px #d0d7de }      /* легенда — как дни календаря: ✓ зелёный, ✕ красный, серый квадрат */ .cnt b { color: var(--text); font-weight: 900 }
 .cm { display: grid; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border) }
@@ -234,23 +234,23 @@ html[data-theme='dark'] .sum .g { color: var(--green) } html[data-theme='dark'] 
 .cmr { gap: 10px } .cmr > span { flex: 1 }
 .cmr .g { color: var(--text) } .cmr .r { color: var(--red-d); font-size: 15px }
 /* ---- Карточка ученика — как картинка счёта (utils/receipt.ts: ширина 360, поля 24, клетка 34, число в коробочке 28×26) ---- */
-.lc.cmp .cal { width: 100%; max-width: 400px; box-sizing: border-box; justify-self: center; padding: 22px 24px 20px; gap: 0 }      /* узкая, по ширине счёта, по центру страницы */
+.lcal.cmp .cal { width: 100%; max-width: 400px; box-sizing: border-box; justify-self: center; padding: 22px 24px 20px; gap: 0 }      /* узкая, по ширине счёта, по центру страницы */
 .rtop { display: flex; align-items: center; gap: 4px } .rtop b { flex: 1; font-size: 24px; font-weight: 900; letter-spacing: -.3px }
 .ar { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer }
 .ar:hover:not(:disabled) { background: var(--surface) } .ar:disabled { opacity: .3; cursor: default } .ar.next svg { transform: scaleX(-1) }
 .rsub { margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--hint) }
 .dash { margin: 14px 0 8px; border-top: 1px dashed #d6d6d6 }
-.lc.cmp .grid { gap: 0 } .lc.cmp .wd span { padding: 6px 0 4px; font-size: 11px; color: #9aa0a6 }
-.lc.cmp .day { max-width: none; aspect-ratio: auto; height: 34px; max-height: none; border-radius: 7px }
-.lc.cmp .day .n { width: 28px; height: 26px; border-radius: 7px; font-size: 13px; color: #b8b8b8 }
-.lc.cmp .day.done .n, .lc.cmp .day.plan .n { color: var(--text) } .lc.cmp .day.off .n { color: #b0b0b0 }
-.lc.cmp .day.plan .n { background: #f7f7f7 } .lc.cmp .day.today .n { color: var(--blue) }
-.lc.cmp .day.done .n::after, .lc.cmp .day.off .n::after { top: -4px; right: -5px; width: 12px; height: 12px; background-size: 9px; box-shadow: none }
-.lc.cmp .day .tl { bottom: -1px; font-size: 8px } .lc.cmp .dots { display: none }
-.lc.cmp .day.picked { outline: 0 } .lc.cmp .day.picked .n { outline: 2px solid var(--blue); outline-offset: 1px }
+.lcal.cmp .grid { gap: 0 } .lcal.cmp .wd span { padding: 6px 0 4px; font-size: 11px; color: #9aa0a6 }
+.lcal.cmp .day { max-width: none; aspect-ratio: auto; height: 34px; max-height: none; border-radius: 7px }
+.lcal.cmp .day .n { width: 28px; height: 26px; border-radius: 7px; font-size: 13px; color: #b8b8b8 }
+.lcal.cmp .day.done .n, .lcal.cmp .day.plan .n { color: var(--text) } .lcal.cmp .day.off .n { color: #b0b0b0 }
+.lcal.cmp .day.plan .n { background: #f7f7f7 } .lcal.cmp .day.today .n { color: var(--blue) }
+.lcal.cmp .day.done .n::after, .lcal.cmp .day.off .n::after { top: -4px; right: -5px; width: 12px; height: 12px; background-size: 9px; box-shadow: none }
+.lcal.cmp .day .tl { bottom: -1px; font-size: 8px } .lcal.cmp .dots { display: none }
+.lcal.cmp .day.picked { outline: 0 } .lcal.cmp .day.picked .n { outline: 2px solid var(--blue); outline-offset: 1px }
 .ln { display: flex; align-items: baseline; gap: 6px; min-height: 26px; padding: 0 2px; border-radius: 6px; font-size: 14px; font-weight: 700 }
 .ln.hl { background: var(--blue-l) } .ln span { flex: none } .ln i { flex: 1; min-width: 8px; border-bottom: 2px dotted #cfcfcf; transform: translateY(-4px) } .ln b { flex: none; font-weight: 800 }
-.lc.cmp .none { margin: 6px 0 2px; font-size: 13px; font-weight: 700; color: var(--hint) }
+.lcal.cmp .none { margin: 6px 0 2px; font-size: 13px; font-weight: 700; color: var(--hint) }
 .rcnt { display: flex; justify-content: space-between; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--hint) } .rcnt b { font-weight: 800 }
 .rtot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; font-size: 18px; font-weight: 900 } .rtot b { font-size: 22px; font-weight: 900 }
 .ahead { margin-top: 10px; font-size: 12px; font-weight: 700; color: #9aa0a6 }
