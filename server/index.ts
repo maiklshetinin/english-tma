@@ -9,6 +9,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 import { verifyInitData, verifyWidget } from './telegram.js'
 import { makeLogin, fail } from './login.js'
 import { makeStudents } from './students.js'
+import { makeStudentsView } from './studentsView.js'
 import { photoByUsername, nickPhoto } from './tgphoto.js'
 import { makeGroups } from './groups.js'
 import { makeSchedule } from './schedule.js'
@@ -373,7 +374,9 @@ app.post('/review/remove', requireUser, requireTeacher, wrap(async (req, res) =>
 // Аватарка пользователя через Bot API (Mini App отдаёт фото только самого пользователя). Токен бота наружу не уходит.
 const tgApi = (m: string, q: Record<string, string>) => fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${m}?${new URLSearchParams(q)}`).then((r) => r.json() as Promise<any>)
 // Фото ученика по нику (ещё не вошёл в приложение): свежее со страницы t.me — сохранённая ссылка на фото со временем перестаёт открываться
-const byNick = nickPhoto({ isKnown: async (u) => !(await db.collection('students').where('username', '==', u).limit(1).get()).empty })
+// Ник проверяем по списку учеников (studentsView): он уже лежит в памяти сервера — отдельного чтения базы на каждое фото нет
+const studentList = makeStudentsView(db, FieldValue)
+const byNick = nickPhoto({ isKnown: async (u) => { const v = await studentList.read(); return [...v.alive, ...v.archived].some((s) => s.username === u) } })
 app.get('/avatar/nick/:username', requireUser, requireTeacher, wrap(async (req, res) => {
   const img = await byNick(String(req.params.username))
   if (!img) return void res.status(204).end()          // фото нет — это не ошибка: 204, чтобы не краснело в «Сети»
