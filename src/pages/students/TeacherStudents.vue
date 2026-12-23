@@ -110,10 +110,10 @@ button.tr:hover { background: var(--surface) } .th { padding-top: 8px; padding-b
 @media (min-width: 768px) { .tr { grid-template-columns: 1.5fr 1.2fr 1fr .7fr .8fr .9fr } .tr > .prog { grid-row: auto; grid-column: auto; padding-left: 0 } .th > .pc { display: block }
   .rt { display: block; text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap } }
 /* Группы: заголовок и строки учеников на жёлтой подложке (--grp, как в панели на «Главной»); между группами — отступ */
-.gh { display: flex; align-items: center; gap: 6px; margin: 10px 10px 0; padding: 8px 12px 4px; border-radius: 14px 14px 0 0; background: var(--grp);
+.gh { display: flex; align-items: center; gap: 6px; margin: 10px 6px 0; padding: 8px 8px 4px; border-radius: 14px 14px 0 0; background: var(--grp);
   font-size: 12px; font-weight: 900; color: #946300; text-transform: uppercase; letter-spacing: .3px }
 .gh.first { margin-top: 4px } .gh span { margin-left: auto; color: var(--hint); font-weight: 700; text-transform: none; letter-spacing: 0 }
-.tr.ing { width: calc(100% - 20px); margin: 0 10px; background: var(--grp) }
+.tr.ing { width: calc(100% - 12px); margin: 0 6px; padding-left: 8px; padding-right: 8px; background: var(--grp) }      /* 6 + 8 = 14px, как у строк ниже: кружки и колонки стоят ровно */
 .tr.ing.last { border-radius: 0 0 14px 14px; margin-bottom: 4px }
 button.tr.ing:hover { background: var(--grp-hover) }
 html[data-theme='dark'] .gh { color: var(--yellow) }
