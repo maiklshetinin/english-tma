@@ -49,7 +49,7 @@ countFirestore()          // свой счётчик чтений и запис�
 
 const app = express()
 const small = express.json({ limit: '10kb' }), big = express.json({ limit: '1mb' })            // путь, пресеты и колоды с карточками — крупнее обычных запросов
-app.use(cors({ origin: list(env.ALLOWED_ORIGIN), exposedHeaders: ['X-DB-Reads', 'X-DB-Writes', 'X-DB-Cached', 'X-Server-Ms'] }), (req, res, next) => (/^\/(paths|presets|decks|courses)\//.test(req.path) ? big : small)(req, res, next))
+app.use(cors({ origin: list(env.ALLOWED_ORIGIN), exposedHeaders: ['X-DB-Reads', 'X-DB-Writes', 'X-DB-Cached', 'X-Server-Ms'] }), (req, res, next) => (/^\/(paths|presets|decks|courses)\/|^\/review(\/|$)/.test(req.path) ? big : small)(req, res, next))
 // метка запроса для счётчика «кто читает» (metrics.ts): «GET /lessons/range», длинные id → :id
 const routeLabel = (req: Request) => req.method + ' /' + req.path.split('/').filter(Boolean).slice(0, 3).map((p) => (p.length >= 12 || /^\d+$/.test(p) || /^tg:/.test(p) ? ':id' : p)).join('/')
 // Счёт каждого запроса — в заголовки ответа (перед отправкой): чтений и записей базы, отдано из кэша, время на сервере. Их показывает

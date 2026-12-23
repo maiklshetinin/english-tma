@@ -21,5 +21,11 @@ describe('avatarSrc', async () => {
     avatarSrc({ tgId: 42, username: 'vika_k' }); await flush()
     expect(apiFetch).toHaveBeenCalledWith('/avatar/42'); expect(apiFetch).not.toHaveBeenCalledWith('/avatar/nick/vika_k')
   })
+  it('по tgId фото нет → по нику', async () => {
+    const s = { tgId: 'none', username: 'petr_k' }
+    avatarSrc(s)
+    await vi.waitFor(() => { avatarSrc(s); expect(apiFetch).toHaveBeenCalledWith('/avatar/nick/petr_k') })
+    await vi.waitFor(() => expect(avatarSrc(s)).toMatch(/^blob:/))
+  })
   it('нет ника и фото — инициал', () => { expect(avatarSrc({ name: 'Маша' })).toBe('') })
 })

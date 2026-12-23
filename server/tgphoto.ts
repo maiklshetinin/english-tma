@@ -20,7 +20,11 @@ export function parsePhoto(html: string): string {
 export async function photoByUsername(username: string, fetchFn: typeof fetch = fetch): Promise<string> {
   if (!isUsername(username)) return ''
   const r = await fetchFn(`https://t.me/${username}`, { signal: AbortSignal.timeout(4000), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; tutor-tma)' } })
-  return r.ok ? parsePhoto(await r.text()) : ''
+  const html = r.ok ? await r.text() : ''
+  const photo = parsePhoto(html)
+  // почему фото нет — в логах Render: код ответа t.me, длина страницы, есть ли на ней блок с фото
+  if (!photo) console.log(`avatar ${username}: t.me ${r.status}, html ${html.length}, photo block ${html.includes('tgme_page_photo_image') ? 'есть' : 'нет'}`)
+  return photo
 }
 
 /** Картинка аватарки для ответа сервера. */
@@ -47,8 +51,9 @@ export function nickPhoto(deps: { isKnown: (username: string) => Promise<boolean
         const r = await fetchFn(url, { signal: AbortSignal.timeout(5000) })
         const type = r.headers.get('content-type') || ''
         if (r.ok && /^image\//.test(type)) img = { type, body: new Uint8Array(await r.arrayBuffer()) }
+        else console.log(`avatar ${u}: картинка ${new URL(url).hostname} → ${r.status} ${type}`)
       }
-    } catch { /* t.me не ответил — без фото, попробуем позже */ }
+    } catch (e) { console.log(`avatar ${u}: ${e instanceof Error ? e.name + ' ' + e.message : e}`) }          // t.me не ответил — без фото, попробуем позже
     cache.delete(key); cache.set(key, { at: now(), img })
     if (cache.size > MAX) cache.delete(cache.keys().next().value!)
     return img
