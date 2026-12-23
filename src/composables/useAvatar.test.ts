@@ -27,5 +27,11 @@ describe('avatarSrc', async () => {
     await vi.waitFor(() => { avatarSrc(s); expect(apiFetch).toHaveBeenCalledWith('/avatar/nick/petr_k') })
     await vi.waitFor(() => expect(avatarSrc(s)).toMatch(/^blob:/))
   })
+  it('204 — фото нет: остаётся инициал', async () => {
+    apiFetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const s = { username: 'no_photo' }
+    avatarSrc(s); await flush(); await flush()
+    expect(avatarSrc(s)).toBe('')
+  })
   it('нет ника и фото — инициал', () => { expect(avatarSrc({ name: 'Маша' })).toBe('') })
 })

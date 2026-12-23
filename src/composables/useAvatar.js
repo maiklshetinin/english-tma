@@ -18,7 +18,7 @@ function loadViaApi(key, path) {
   if (asked.has(key)) return
   asked.add(key)
   Promise.resolve().then(() => apiFetch(path, { headers: {} }))
-    .then(r => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+    .then(r => (r.ok && r.status !== 204 ? r.blob() : Promise.reject(new Error(String(r.status)))))
     .then(b => { blobs[key] = URL.createObjectURL(b) })
     .catch(() => { failed[key] = true })      // нет фото или нет доступа — следующий источник
 }

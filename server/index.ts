@@ -376,7 +376,7 @@ const tgApi = (m: string, q: Record<string, string>) => fetch(`https://api.teleg
 const byNick = nickPhoto({ isKnown: async (u) => !(await db.collection('students').where('username', '==', u).limit(1).get()).empty })
 app.get('/avatar/nick/:username', requireUser, requireTeacher, wrap(async (req, res) => {
   const img = await byNick(String(req.params.username))
-  if (!img) throw fail(404, 'no photo')
+  if (!img) return void res.status(204).end()          // фото нет — это не ошибка: 204, чтобы не краснело в «Сети»
   res.set('Content-Type', img.type).set('Cache-Control', 'private, max-age=21600').send(Buffer.from(img.body))
 }))
 app.get('/avatar/:tgId', requireUser, wrap(async (req, res) => {
@@ -384,7 +384,7 @@ app.get('/avatar/:tgId', requireUser, wrap(async (req, res) => {
   if (req.user.role !== 'teacher' && req.user.uid !== `tg:${id}`) throw fail(403, 'forbidden')
   if (!(await db.collection('users').doc(`tg:${id}`).get()).exists) throw fail(404, 'unknown user')
   const sizes = (await tgApi('getUserProfilePhotos', { user_id: String(id), limit: '1' })).result?.photos?.[0]
-  if (!sizes) throw fail(404, 'no photo')
+  if (!sizes) return void res.status(204).end()
   const file = await tgApi('getFile', { file_id: sizes[0].file_id })
   const img = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.result.file_path}`)
   res.set('Content-Type', img.headers.get('content-type') || 'image/jpeg').set('Cache-Control', 'private, max-age=86400')
