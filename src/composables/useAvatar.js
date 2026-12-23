@@ -24,9 +24,11 @@ function loadViaApi(key, path) {
 }
 /** Картинка не загрузилась — больше её не предлагаем, Avatar возьмёт следующий источник. */
 export const markBad = (url) => { if (url) bad[url] = true }
+// Ссылки на файлы Telegram (со страницы t.me) временные и отвечают 404 — если есть ник, не пробуем их, а берём свежее фото через сервер
+const TEMP = /^https:\/\/([\w-]+\.)*(telesco\.pe|cdn-telegram\.org)\//i
 export function avatarSrc(s) {
   if (!s) return ''
-  if (s.photoUrl && !bad[s.photoUrl]) return s.photoUrl
+  if (s.photoUrl && !bad[s.photoUrl] && !(API && s.username && TEMP.test(s.photoUrl))) return s.photoUrl
   if (!API) return ''
   const via = [
     s.tgId && ['id:' + s.tgId, `/avatar/${s.tgId}`],

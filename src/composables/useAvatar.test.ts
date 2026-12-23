@@ -33,5 +33,10 @@ describe('avatarSrc', async () => {
     avatarSrc(s); await flush(); await flush()
     expect(avatarSrc(s)).toBe('')
   })
+  it('временная ссылка Telegram при наличии ника не запрашивается — сразу через сервер', async () => {
+    const s = { photoUrl: 'https://cdn4.telesco.pe/file/old.jpg', username: 'olga_k' }
+    expect(avatarSrc(s)).toBe('')
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/avatar/nick/olga_k'))
+  })
   it('нет ника и фото — инициал', () => { expect(avatarSrc({ name: 'Маша' })).toBe('') })
 })
