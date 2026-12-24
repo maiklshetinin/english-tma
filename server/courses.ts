@@ -287,7 +287,7 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       else await ref.set({ ...doc, teacherId: uid, createdAt: FieldValue.serverTimestamp() })
       const prev = (s.data() ?? {}) as Record<string, any>
       // экран переехал в другой урок / Chapter — память ученика переезжает с ним; сбой не мешает сохранить курс
-      const moves = !s.exists ? [] : await moveScreenMemory(db, id, prev, doc as { items: CourseItem[]; loose: CourseItem[] }).catch((e) => console.error(`[review-move] курс ${id}: не перенесено:`, e); return [`[review-move] курс ${id}: не перенесено, подробности в «Консоли сервера»`] })
+      const moves = !s.exists ? [] : await moveScreenMemory(db, id, prev, doc as { items: CourseItem[]; loose: CourseItem[] }).catch((e) => { console.error(`[review-move] курс ${id}: не перенесено:`, e); return [`[review-move] курс ${id}: не перенесено, подробности в «Консоли сервера»`] })
       await patchIndex(db, id, { title: doc.title, count: items.length, cover: typeof prev.cover === 'string' ? prev.cover : '', updatedAt: Date.now(), assigned: (prev.assigned ?? []).length, teacherId: s.exists ? (prev.teacherId ?? '') : uid })
       return { id, ok: true, ...(moves.length ? { moves } : {}) }
     },
