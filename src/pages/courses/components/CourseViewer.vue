@@ -16,7 +16,7 @@ import ReviewChart from '../../review/components/ReviewChart.vue'
 import { topicById, detectTopic, wordsOnly, screenKey } from '../../../utils/skills'
 import WordNow from './WordNow.vue'
 import { recordStep, addWord, answerWord, syncReview, review, algo } from '../../review/store'
-import { hitsOf, keyOf, memOf, stateOf, levelOf, exName, replay, gradeName } from '../../review/utils'
+import { hitsOf, keyOf, memOf, stateOf, levelOf, exName, replay, gradeName, itemKind } from '../../review/utils'
 import { askable } from '../../../utils/practice'
 import { useAuthStore } from '../../../stores/auth'
 import { ask } from '../../../composables/useDialog'
@@ -365,15 +365,6 @@ function repeatOf(u) {
     words.add(k)
     if (!used.has(p.st.id)) { list.push({ st: p.st, t: p.t, kind: 'word', w: h.text, pct: st.failed ? null : st.recall }); used.add(p.st.id) }
   }
-  // слова, которые ученик сам выбрал в уроках этой главы, — карточками (новые и те, кому пора)
-  const ids = new Set(u.tasks.map(t => t.id))
-  for (const x of props.of ? [] : Object.values(review.items)) {
-    if (x.courseId !== cid.value || !ids.has(x.lessonId) || words.has(x.key) || !askable(x)) continue
-    const st = stateOf(x, now, cfg); started = true
-    if (!st.isNew && !isDue(st)) { next = Math.min(next, st.due); continue }
-    words.add(x.key)
-    list.push({ st: { id: wordStepId(x.key), kind: 'card', key: x.key, word: x.text, tr: x.tr }, t: u.tasks.find(t => t.id === x.lessonId), kind: 'word', w: x.text, pct: st.isNew || st.failed ? null : st.recall, isNew: st.isNew })
-  }
   const packed = packByKind(list)
   return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list: packed, steps: sessionOf(packed).map(o => o.st), words: words.size, screens: packed.filter(o => o.kind === 'screen').length, next: next === Infinity ? null : next, started }
 }
@@ -384,8 +375,23 @@ const relWhen = (t) => { const d = relDay(t); return d === 'сегодня' || d
 const relDay = (t) => { if (!t) return ''; const d = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000); return d <= 0 ? 'сегодня' : d === 1 ? 'завтра' : `через ${d} дн` }
 // «Повторить сейчас» — по всему курсу (18.11.2026, как в песочнице «по всему курсу»): одна карточка наверху пути собирает всё,
 // чему пора, со всех глав — вместо блока «Повторяй изученный материал» после каждой главы. Сначала ошибки и самое забытое.
+// Свои слова (ученик выделил сам) — самостоятельные карточки: к уроку и Chapter не привязаны, только к курсу (нет курса у записи — тоже берём)
+function ownCards(skip) {
+  const now = Math.max(tick.value, Date.now()), cfg = { retention: algo.retention, maxDays: algo.maxDays }
+  const list = []; let next = Infinity, started = false
+  for (const x of props.of ? [] : Object.values(review.items)) {
+    if (!askable(x) || itemKind(x) !== 'card' || skip.has(x.key)) continue
+    if (x.courseId ? x.courseId !== cid.value : x.course && x.course !== course.value?.title) continue
+    const st = stateOf(x, now, cfg); started = true
+    if (!st.isNew && !((st.failed && !st.learn) || st.due <= now)) { next = Math.min(next, st.due); continue }
+    list.push({ st: { id: wordStepId(x.key), kind: 'card', key: x.key, word: x.text, tr: x.tr }, t: { id: '', title: 'Мои слова' }, kind: 'word', w: x.text, pct: st.isNew || st.failed ? null : st.recall, isNew: st.isNew })
+  }
+  return { list, words: list.length, next: next === Infinity ? null : next, started }
+}
 const repeatAll = computed(() => {
   const rs = units.value.map(u => repeats.value[u.id]).filter(Boolean), seen = new Set()
+  const onScreens = rs.flatMap(r => r.list), own = ownCards(new Set(onScreens.filter(o => o.kind === 'word').map(o => keyOf(o.w))))
+  rs.push(own)          // свои слова — одним набором на курс
   const list = packByKind(rs.flatMap(r => r.list).filter(o => (seen.has(o.st.id) ? false : (seen.add(o.st.id), true)))
     .sort((a, b) => (a.pct ?? -1) - (b.pct ?? -1)))
   const nexts = rs.map(r => r.next).filter(Boolean)
