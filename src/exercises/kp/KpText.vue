@@ -44,11 +44,11 @@ watch(() => cov.value.hit, (h) => {
 
 // ---------- Карандаш: преподаватель правит эталон прямо в плеере ----------
 const p = usePlay(), cr = inject('exCourse', null)
-const canFix = computed(() => !!(cr?.canWrite && cr.item && !props.edit && !props.idle))
+const canFix = computed(() => !!(cr?.canWrite && cr.item && !props.edit && !props.idle && props.done))
 const draft = ref(null), saving = ref(false), saveErr = ref('')          // draft === null — не правим
 const fix = () => { draft.value = props.step.ideal || ''; saveErr.value = '' }
 const cancel = () => { draft.value = null }
-watch(() => props.step.id, cancel)
+watch([() => props.step.id, () => props.done], cancel)          // карандаш только после «Готово»
 async function save() {
   const step = props.step, text = draft.value?.trim()
   if (!text || saving.value) return
