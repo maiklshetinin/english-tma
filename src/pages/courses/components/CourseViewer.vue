@@ -270,7 +270,7 @@ function ltDay(u) {
 }
 const ltTotal = computed(() => (props.of ? 0 : allLT(lt.value)))          // всего за сегодня по курсу: уроки + все повторения (в т.ч. «Повторить сейчас» по всему курсу)
 const ltTotalTip = 'Время выполнения упражнений за сегодня по всем главам курса. Считается в этом браузере и обнуляется каждый день'
-const ltCols = (n) => (n <= 8 ? Math.max(1, n) : Math.ceil(n / 2))          // до 8 кружков — один ряд, больше — два ряда поровну: кружки остаются крупными, как на макете
+const ltCols = (n) => Math.max(1, n)          // всегда один ряд; больше 10 — кружки внахлёст (.ov)
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
   const cols = ltCols(stepsOf(x).length), rsAt = resumeOf(x, u)?.at ?? -1
@@ -586,7 +586,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
           <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ltOf(x) ? '' : qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span></div>
-          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint' }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f, go: canGo(x) }" :role="canGo(x) ? 'button' : null" :tabindex="canGo(x) ? 0 : null" :title="`Упражнение ${c.q}${c.x > 1 ? ` · проходили ×${c.x}` : ''}${canGo(x) ? ' · нажмите, чтобы открыть' : ''}`" @click.stop="goQ(x, c.k)" @keydown.enter.stop="goQ(x, c.k)"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint', ov: stepsOf(x).length > 10 }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f, go: canGo(x) }" :role="canGo(x) ? 'button' : null" :tabindex="canGo(x) ? 0 : null" :title="`Упражнение ${c.q}${c.x > 1 ? ` · проходили ×${c.x}` : ''}${canGo(x) ? ' · нажмите, чтобы открыть' : ''}`" @click.stop="goQ(x, c.k)" @keydown.enter.stop="goQ(x, c.k)"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
           <div v-if="resumeOf(x, u)" class="rsr"><span v-if="resumeOf(x, u)" class="rsm" :title="`Остановились: упражнение ${resumeOf(x, u).at + 1} из ${resumeOf(x, u).n}`"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>          <!-- «Остановились: упражнение N из M» — отдельной строкой под уроком, как раньше -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
@@ -926,7 +926,7 @@ html.sim-mobile nav.nav { display: none }
 /* 07.12.2026: время по урокам за сегодня (utils/lessonTime.js) */
 .ltt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: fit-content; max-width: 100%; margin-top: 2px; padding: 2px 10px; border-radius: 999px; background: #dff5ea; color: #0f7f52; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums } .ltt i { font-style: normal; font-size: 12px; font-weight: 700; color: #5f6b66 }
 .ltd { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: var(--hint, #6b7570) } .ltd .ltn { font-size: 20px; font-weight: 800; line-height: 1; color: #0f7f52; font-variant-numeric: tabular-nums; vertical-align: -2px }          /* «сегодня» — серым, само время крупно и жирно, как в макете */
-.lt { container-type: inline-size; flex: 1 1 0; min-width: 0; min-height: 80px; box-sizing: border-box; margin: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-content: center; gap: 8px 0; padding: 8px 12px; border: 2px solid color-mix(in srgb, #1fbe78 24%, var(--card)); border-radius: 18px; background: var(--card) }          /* как на макете: рамка в цвет урока, кружки крупные; больше 8 — два ряда */
+.lt { container-type: inline-size; flex: 1 1 0; min-width: 0; min-height: 80px; box-sizing: border-box; margin: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-content: center; gap: 8px 0; padding: 8px 12px; border: 2px solid color-mix(in srgb, #1fbe78 24%, var(--card)); border-radius: 18px; background: var(--card) }          /* как на макете: рамка в цвет урока, кружки крупные; больше 10 — внахлёст */
 .lc { --dot: clamp(22px, calc((100cqw - 32px) / var(--n) - 10px), 36px); position: relative; min-width: 0; display: grid; justify-items: center; gap: 6px }
 .lc b { width: 100%; height: 16px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(12px, calc(var(--dot) * .42), 15px); font-weight: 700; line-height: 16px; color: var(--text); font-variant-numeric: tabular-nums }          /* время — над кружком (как в плеере), номер вопроса — внутри */
 .lc.go { cursor: pointer } .lc.go:hover i { transform: translateY(-1px); filter: brightness(1.05) } .lc.go:focus-visible { outline: 2px solid #1fbe78; outline-offset: 2px; border-radius: 12px }
@@ -941,6 +941,14 @@ html.sim-mobile nav.nav { display: none }
 .vrow:has(> .lt) { gap: 14px }
 .vrow:has(> .lt) > .cap { flex: 0 0 auto; width: 78px }
 .rsr { flex: 0 0 100%; min-width: 0; box-sizing: border-box; margin-top: -30px; padding: 0 0 8px 96px } .rsr .rsm { display: block; width: fit-content; max-width: 100% }
+/* больше 10 кружков — один ряд внахлёст; время по очереди над и под кружком, чтобы не слипалось */
+.lt.ov { padding-bottom: 8px; row-gap: 0 }
+.lt.ov .lc { --dot: clamp(22px, calc((100cqw - 8px) / var(--n) + 6px), 30px); grid-template-columns: minmax(0, 1fr); padding-bottom: 22px }
+.lt.ov .lc b { width: max-content; overflow: visible; font-size: 10px }
+.lt.ov .lc:nth-child(even) b { transform: translateY(calc(var(--dot) + 26px)) }
+.lt.ov .lc.rs i { z-index: 2 }
+.lt.ov .lc .xn { right: -2px }
+@media (max-width: 600px) { .vrow > .lt.ov { flex: 0 0 100%; position: relative; z-index: 1 } .vrow > .lt.ov ~ .rsr { margin-top: 0 } }          /* телефон: карточка на всю ширину под уроком */
 /* надписи у урока не переносим — обрезаем «…», чтобы виджет влезал напротив урока */
 .cap > .ct, .cap > small, .cap > .csub { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ltt, .rsm { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
