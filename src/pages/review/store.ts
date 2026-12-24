@@ -93,13 +93,13 @@ export function recordStep(step: Step, res: { ok?: boolean | null; wrong?: numbe
 
 
 /** Слово, которое ученик сам выбрал в уроке (WordPop): ложится как «Новое», без оценки */
-export function addWord(word: { text: string; tr?: string; kind?: 'word' | 'phrase' }, ctx: { lesson?: string; course?: string; lessonId?: string; courseId?: string }) {
+export function addWord(word: { text: string; tr?: string; kind?: 'word' | 'phrase' }, ctx: { lesson?: string; course?: string; courseId?: string }) {
   const key = keyOf(word.text); if (!key) return
   applyHits(review.items, [{ ...word, ok: null }], { ex: 'Выбрано в уроке', ...ctx })
   const x = review.items[key]          // слово уже было — берём то, что ученик вписал сейчас
   if (word.tr) x.tr = word.tr
   if (word.kind && x.kind !== 'screen') x.kind = word.kind
-  if (ctx.courseId && ctx.lessonId) { x.courseId = ctx.courseId; x.lessonId = ctx.lessonId }          // по ним «Повторение» главы находит свои слова
+  if (ctx.courseId) x.courseId = ctx.courseId          // по нему «Повторить сейчас» берёт слова своего курса
   pending.add(key); save(); if (online()) later(1500)
 }
 

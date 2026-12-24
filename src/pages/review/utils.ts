@@ -43,7 +43,7 @@ export interface RItem {
   s: number; due: number; seen: number; ok: number; bad: number; hist: RHist[]
   course?: string; lesson?: string
   ek?: string; unit?: string      // только у упражнений (kind 'screen'): kind упражнения (kp, talk…) и название Chapter — для тега и пути «курс › Chapter › kind», как в журнале
-  courseId?: string; lessonId?: string          // слово выбрано учеником в этом уроке
+  courseId?: string          // слово выбрано учеником в этом курсе
   f?: RMem                       // нет — слово только встречалось (без проверки) или запись старая (тогда память пересчитаем из истории)
   fav?: true                     // «Избранное»: закладка на экране «Новое слово» или звёздочка в словаре
 }

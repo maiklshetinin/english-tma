@@ -15,7 +15,7 @@ describe('«Повторить сейчас»: свои слова — отде�
     localStorage.clear(); localStorage.setItem('tma.courseRail.v1', JSON.stringify(course))
     const w = mountCourse(); await flushPromises(); await nextTick()
     addWord({ text: 'prezent', tr: 'подарок' }, { course: 'C' })
-    addWord({ text: 'pies', tr: 'собака' }, { lessonId: 'L1', courseId: 'other' })
+    addWord({ text: 'pies', tr: 'собака' }, { courseId: 'other' })
     await nextTick()
     const st = (w.vm as any).$.setupState
     const rv = () => st.repeatAll

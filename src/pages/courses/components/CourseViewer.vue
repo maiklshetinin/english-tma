@@ -310,7 +310,7 @@ const homeOf = (step) => (open.value?.type === 'checkpoint' || open.value?.virtu
 // память экрана в Review — плеер по ней подписывает 4 кнопки оценки («Снова <1 дн. … Легко 2,2 мес.»); нет записи — экран новый
 const screenMem = (step) => { if (step.key) { const x = review.items[step.key]; return x && (x.f ?? replay(x, { ...algo })) }          // своё слово в «Повторении» — память слова
   const h = homeOf(step); return h && cid.value ? review.items[screenKey(cid.value, h.id, step.id)]?.f : undefined }
-const onWord = (w) => addWord(w, { lesson: homeOf(curStep.value)?.title, course: course.value?.title, lessonId: homeOf(curStep.value)?.id, courseId: cid.value })
+const onWord = (w) => addWord(w, { lesson: homeOf(curStep.value)?.title, course: course.value?.title, courseId: cid.value })
 const onAnswer = (a) => {
   if (a.took != null) (tooks[a.step.id] ??= {})[a.pos ?? 0] = a.took
   if (a.step.key) { answerWord(a.step.key, a.grade); return }          // своё слово — оценка в словарь; в журнал не пишем
