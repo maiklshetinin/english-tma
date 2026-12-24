@@ -34,7 +34,7 @@ const stepBrief = (s: Record<string, unknown>): StepBrief => {
 export interface StepLog { ok: boolean | null; sec: number; t: number; x?: string; sc?: number; at?: number }          // at — когда ответил (24.11.2026: журнал по упражнениям)
 export interface RunLog { who: string; course: string; item: string; run: string; at: number; upd: number; sec: number; ok: number; all: number; n: number; fin: boolean; steps: Record<string, StepLog> }
 /** Заход в журнале для экрана «Журнал»: + названия, номер попытки и экраны по порядку урока (не дошёл — без ok) */
-export interface RunView extends Omit<RunLog, 'who' | 'steps'> { courseTitle: string; title: string; type: string; unit: string; try: number; steps: (Partial<StepLog> & { id: string; kind: string; w: string; a?: 1 })[] }          // a: 1 — в дне текст ответа не отдаётся, но ответ был (разговор без оценки: ok null, балла нет — иначе строка не считается пройденной, 16.12.2026)
+export interface RunView extends Omit<RunLog, 'who' | 'steps'> { courseTitle: string; title: string; type: string; unit: string; try: number; steps: (Partial<StepLog> & { id: string; kind: string; w: string; a?: 1; title?: string; unit?: string })[] }          // a: 1 — в дне текст ответа не отдаётся, но ответ был (разговор без оценки: ok null, балла нет — иначе строка не считается пройденной, 16.12.2026)
 const RUN_RE = /^[A-Za-z0-9]{6,32}$/, LOG_MAX = 400
 /** экран пройден — на него ответили (оценка, текст ответа или балл ИИ); просто открыл — нет */
 export const answered = (e: StepLog) => e.ok !== null || e.t > 0 || !!e.x || e.sc != null
@@ -92,6 +92,26 @@ const VIRT_RE = /^(rv|sk)-[A-Za-z0-9_-]{1,64}$/
 const virtualItem = (id: string) => (VIRT_RE.test(id) ? ({ id, type: 'repeat', title: id.startsWith('sk-') ? 'Повторить навыки' : 'Повторение' } as unknown as CourseItem) : undefined)
 const int = (v: unknown, max: number) => { const n = Number(v ?? 0); if (!Number.isInteger(n) || n < 0 || n > max) throw fail(400, 'bad number'); return n }
 const run = (r: Partial<CourseRun> | undefined): CourseRun => ({ done: r?.done ?? 0, lessons: r?.lessons ?? {} })
+
+/** Где экран лежит сейчас: id экрана → урок и Chapter. Экран перетащили — журнал и «Аналитика» показывают новое место,
+ *  записи в базе не переписываются. Один id в нескольких уроках — null: непонятно, куда переехал */
+type Home = { item: CourseItem & { topic?: string }; unit: string }
+export function homes(c: Pick<Course, 'items'>): Map<string, Home | null> {
+  const m = new Map<string, Home | null>()
+  let unit = ''
+  for (const it of (c.items ?? []) as (CourseItem & { steps?: { id?: string }[]; sub?: string; topic?: string })[]) {
+    if (it.type === 'unit') { unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim(); continue }
+    if (it.type === 'checkpoint') continue
+    for (const s of it.steps ?? []) { const k = String(s.id); m.set(k, m.has(k) ? null : { item: it, unit }) }
+  }
+  return m
+}
+/** новое место экрана, если в уроке захода его больше нет; чекпоинт и «Повторение» не трогаем — их экраны и так из других уроков */
+function movedTo(at: Map<string, Home | null>, stepId: string, itemId: string, item?: CourseItem): Home | undefined {
+  if (virtualItem(itemId) || item?.type === 'checkpoint') return undefined
+  if (((item as { steps?: { id?: string }[] } | undefined)?.steps ?? []).some((s) => String(s.id) === stepId)) return undefined
+  return at.get(stepId) ?? undefined
+}
 
 export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: LearnDeps) {
   const courses = () => db.collection('courses'), progress = () => db.collection('courseProgress')
@@ -167,7 +187,7 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       else if (it.id === r.item) { item = it; break }
     }
     if (!item && virtualItem(r.item)) item = virtualItem(r.item) as typeof item
-    return item ? { c, item, unit } : null
+    return { c, item, unit: item ? unit : '' }          // урок удалён — item нет, но его экраны могли переехать
   }
   // «С места» (07.12.2026): один документ resume/<кто>_<курс> — по каждому уроку: a_<урок> когда начат последний заход, f_<урок> закончен ли, d_<урок> какие экраны сделаны
   // (с последнего законченного захода). Пишется вместе с заходом, читается одним документом — журнал для «С места» не читается совсем
@@ -402,16 +422,21 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       if (want) recent = recent.filter((r) => Object.values(r.steps).some((s) => answered(s) && want.has(dayOf(r, s))))      // чужие дни — без разбора курса
       const cs = new Map<string, Course | null>()
       const out: RunView[] = []
+      const places = new Map<string, Map<string, Home | null>>()
       for (const r of recent) {
-        const found = await locate(r, cs); if (!found) continue                      // курс или урок удалили — его заходов нет
+        const found = await locate(r, cs); if (!found) continue                      // курс удалили — его заходов нет
         const { c, item, unit } = found
+        const at = places.get(c.id) ?? places.set(c.id, homes(c)).get(c.id)!
         const byId = new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const)))
-        let ids = item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
+        let ids = !item ? Object.keys(r.steps).filter((id) => movedTo(at, id, r.item))
+          : item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
         if (want) ids = ids.filter((id) => r.steps[id] && answered(r.steps[id]) && want.has(dayOf(r, r.steps[id])))
+        if (!item && !ids.length) continue                                            // урок удалён и ничего из него не переехало
         const steps = ids.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; const word = WORD_RE.test(id), said = !!_x          // своё слово: тип и подпись берём из самой записи
-          return { id, kind: word ? 'card' : String(s.kind ?? ''), w: word ? r.steps[id]?.x ?? '' : stepLabel(s), ...(want ? { ...st, ...(said ? { a: 1 as const } : {}) } : r.steps[id] ?? {}) } })
+          const to = movedTo(at, id, r.item, item)
+          return { id, ...(to ? { title: to.item.title ?? '', unit: to.unit } : {}), kind: word ? 'card' : String(s.kind ?? ''), w: word ? r.steps[id]?.x ?? '' : stepLabel(s), ...(want ? { ...st, ...(said ? { a: 1 as const } : {}) } : r.steps[id] ?? {}) } })
         const { who: _w, steps: _s, ...rest } = r
-        out.push({ ...rest, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item.title ?? '', type: item.type, unit, steps })
+        out.push({ ...rest, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item?.title ?? '', type: item?.type ?? 'lesson', unit, steps })
       }
       return { runs: out }
     },
@@ -481,8 +506,8 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
     async exercisesDone(user: TokenUser, studentId?: unknown) {
       const who = await whoOf(user, studentId)
       const months = await cached(db, `ex:${who}`, async () => (await exLogs().where('who', '==', who).get()).docs.map((d) => d.data() as Record<string, unknown>))
-      const cs = new Map<string, Course | null>(), at = new Map<string, { c: Course; item: CourseItem & { topic?: string }; unit: string; byId: Map<string, Record<string, unknown>> } | null>()
-      const out: LessonDone[] = []
+      const cs = new Map<string, Course | null>(), at = new Map<string, { c: Course; item: CourseItem & { topic?: string }; unit: string } | null>()
+      const out: LessonDone[] = [], places = new Map<string, Map<string, Home | null>>()
       for (const doc of months) for (const [k, v] of Object.entries(doc)) {
         if (!Array.isArray(v) || k === 'who' || k === 'ym') continue
         const [course, itemId, when, ok, all, sec] = v as ExRow, stepId = k.slice(k.indexOf('_') + 1), key = course + '/' + itemId
@@ -493,11 +518,14 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
             if (it.type === 'unit') unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim()
             else if (it.id === itemId) { item = it; break }
           }
-          at.set(key, c && item ? { c, item, unit, byId: new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const))) } : null)
+          at.set(key, c && item ? { c, item, unit } : null)
         }
-        const f = at.get(key); if (!f) continue
-        const s = f.byId.get(stepId); if (!s) continue
-        out.push({ course: f.c.id, courseTitle: f.c.title ?? '', id: f.item.id, title: f.item.title ?? '', unit: f.unit, ...(f.item.topic ? { topic: f.item.topic } : {}),
+        const c = cs.get(course); if (!c) continue
+        const where = places.get(course) ?? places.set(course, homes(c)).get(course)!
+        const f = at.get(key), home = movedTo(where, stepId, itemId, f?.item) ?? f
+        if (!home) continue
+        const s = (c.items.flatMap((x) => (x as { steps?: Record<string, unknown>[] }).steps ?? [])).find((x) => String(x.id) === stepId); if (!s) continue
+        out.push({ course: c.id, courseTitle: c.title ?? '', id: home.item.id, title: home.item.title ?? '', unit: home.unit, ...(home.item.topic ? { topic: home.item.topic } : {}),
           at: when, ok, all, sec, miss: [], steps: [stepBrief(s)] })
       }
       return { ex: out.sort((a, b) => a.at - b.at) }

@@ -113,7 +113,7 @@ export const isDone = (s) => s.ok === true || s.ok === false || !!s.x || s.a ===
 export function exList(runs) {
   const out = []
   for (const r of runs) for (const s of r.steps ?? []) if (isDone(s)) {
-    out.push({ key: `${r.run}/${s.id}`, run: r.run, at: s.at ?? r.at, id: s.id, kind: s.kind ?? '', w: s.w ?? '', ok: s.ok ?? null, sc: s.sc ?? null, sec: s.sec ?? 0, title: r.title ?? '', courseTitle: r.courseTitle ?? '', unit: r.unit ?? '' })
+    out.push({ key: `${r.run}/${s.id}`, run: r.run, at: s.at ?? r.at, id: s.id, kind: s.kind ?? '', w: s.w ?? '', ok: s.ok ?? null, sc: s.sc ?? null, sec: s.sec ?? 0, title: s.title ?? r.title ?? '', courseTitle: r.courseTitle ?? '', unit: s.unit ?? r.unit ?? '' })          // s.title / s.unit — экран переехал
   }
   return out.sort((a, b) => b.at - a.at)
 }
