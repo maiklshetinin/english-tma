@@ -39,6 +39,17 @@ watch(() => cov.value.hit, (h) => {
   liveRes()
 })
 
+// ---------- Копировать всё надиктованное: в чате виден только хвост, в буфер идёт весь текст; получилось — на 1,5 с галочка ----------
+const copied = ref(false); let copyTm = 0
+async function copySaid() {
+  const t = trTxt.value; if (!t) return
+  try { await navigator.clipboard.writeText(t) } catch {          // нет доступа к буферу (http, встроенное окно) — по-старому, через скрытое поле
+    const a = document.createElement('textarea'); a.value = t; a.readOnly = true; a.style.cssText = 'position:fixed;top:0;opacity:0'
+    document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); if (!ok) return
+  }
+  copied.value = true; clearTimeout(copyTm); copyTm = setTimeout(() => { copied.value = false }, 1500)
+}
+
 // ---------- Сессия: одна на экран — session.js (openSession). Голос — микрофоном упражнения (Kp.vue → startDictate) ----------
 let lv = null
 function resetSay() { dKeep = []; dKeepT = []; dPrev = new Set(); dNew.value = new Set() }
@@ -54,7 +65,7 @@ watch(() => props.done, (d) => {
   resetSay(); netOf(props.step.id).cover = { st: 'off', txt: 'ждёт речь' }; if (!props.idle && !props.edit) startSession()          // экран открыт заново (повтор вопроса) — новая сессия
 })
 onMounted(() => { if (!props.idle && !props.edit) { netOf(props.step.id); startSession() } })
-onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
+onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 </script>
 
 <template>
@@ -64,7 +75,8 @@ onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
       <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-if="cov.hit[j] && cov.tail?.[j]">{{ wSplit(x.w, cov.tail[j])[0] }}<i class="bt" :class="{ pk: done || peek.has('e' + j) }" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ wSplit(x.w, cov.tail[j])[1] }}</i>{{ wSplit(x.w, cov.tail[j])[2] }}</template><template v-else>{{ x.w }}</template></span>{{ x.g ? '' : ' ' }}</template></p>
     </section>
     <!-- что расслышал Transcribe — по этому тексту открывается текст выше -->
-    <section v-if="!edit && !idle" class="kbhr" aria-live="polite">
+    <section v-if="!edit && !idle" class="kbhr" :class="{ cp: trTxt }" aria-live="polite">
+      <button v-if="trTxt" type="button" class="kbcp" :class="{ ok: copied }" :title="copied ? 'Скопировано' : 'Скопировать всё надиктованное'" :aria-label="copied ? 'Скопировано' : 'Скопировать всё надиктованное'" @click="copySaid"><svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="copied" d="M5 12.5l4.5 4.5L19 7.5" /><template v-else><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M15 5.5V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" /></template></svg></button>
       <div class="kbhl" :title="trTxt"><span :class="{ em: !trTail }"><template v-if="trM.w.length"><template v-if="trM.cut">… </template><template v-for="(m, k) in trM.w" :key="k"><mark v-if="m.on" class="kbhm t">{{ m.w }}</mark><span v-else :class="{ kbhe: m.echo }">{{ m.w }}</span>{{ m.g ? '' : ' ' }}</template></template><template v-else>{{ trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Пока тишина' }}</template></span></div>
     </section>
   </div>
@@ -104,6 +116,10 @@ onBeforeUnmount(() => { clearTimeout(dTm); lv?.stop() })
 @container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 16px } }
 /* расшифровка Transcribe */
 .kbhr { display: flex; flex-direction: column; margin: 0 0 10px; padding: 4px 16px; border-radius: 16px; background: #fff6e8; border: 1px solid #f1dcbc }
+.kbhr { position: relative } .kbhr.cp .kbhl { padding-right: 28px }          /* место под кнопку — текст под неё не заезжает */
+.kbcp { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: #f2dab5; color: #7b4224; cursor: pointer }
+.kbcp:hover { background: #ebcd9f } .kbcp.ok, .kbcp.ok:hover { background: #d7ffb8; color: #2e8b00 }
+.kbcp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
 .kbhr .kbhe { opacity: .45 }          /* эхо (повтор уже сказанного) — в банке не участвует */
 .kbhr .kbhm { color: #351a05; border-radius: 3px; padding: 0 2px; font-weight: 700 } .kbhm.t { background: #fde68a }
 .kbhl { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding: 9px 0; font-size: 15px; font-weight: 600; color: #5c4632; line-height: 1.4; word-break: break-word }
