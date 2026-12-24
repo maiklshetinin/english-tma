@@ -6,6 +6,7 @@
 //  • Общее рабочее пространство: все преподаватели (TEACHER_IDS) видят и правят все курсы — как учеников и расписание.
 //    teacherId — кто создал, updatedBy — кто правил последним (пригодится, когда преподаватели разделятся: claude/multi-tutor-plan.md).
 // Ученикам курс назначает преподаватель (assigned — id учеников), проходят его в своём «Пути» — learn.ts.
+import { moveScreenMemory } from './reviewMove.js'
 import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
 import { fail } from './login.js'
 import { isOurKey } from './storage.js'
@@ -285,8 +286,10 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       if (s.exists) await ref.update(doc)
       else await ref.set({ ...doc, teacherId: uid, createdAt: FieldValue.serverTimestamp() })
       const prev = (s.data() ?? {}) as Record<string, any>
+      // экран переехал в другой урок / Chapter — память ученика переезжает с ним; сбой не мешает сохранить курс
+      const moves = !s.exists ? [] : await moveScreenMemory(db, id, prev, doc as { items: CourseItem[]; loose: CourseItem[] }).catch((e) => console.error(`[review-move] курс ${id}: не перенесено:`, e); return [`[review-move] курс ${id}: не перенесено, подробности в «Консоли сервера»`] })
       await patchIndex(db, id, { title: doc.title, count: items.length, cover: typeof prev.cover === 'string' ? prev.cover : '', updatedAt: Date.now(), assigned: (prev.assigned ?? []).length, teacherId: s.exists ? (prev.teacherId ?? '') : uid })
-      return { id, ok: true }
+      return { id, ok: true, ...(moves.length ? { moves } : {}) }
     },
     /** Файлы, которые нужны другим курсам (экран скопировали из курса в курс — файл общий): при удалении курса их не трогаем */
     async filesElsewhere(exceptId: string) {
