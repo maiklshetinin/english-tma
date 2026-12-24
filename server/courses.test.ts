@@ -165,6 +165,11 @@ await C.put(me, 'k22', { ...course, items: [{ id: 'l1', type: 'lesson', title: '
   await C.setStepNotes(me, 'k22', 'l1', 'a1', { notes: '' }); ok('пустой список — пустая строка (экран не берёт чужое из настроек курса)', ((await C.get('k22')) as any).items[0].steps[0].notes === '')
   ok('нет такого экрана / не разговор / не строка — 404 / 404 / 400', await code(C.setStepNotes(me, 'k22', 'l1', 'zz', { notes: 'x' })) === 404 && await code(C.setStepNotes(me, 'k22', 'l1', 'a2', { notes: 'x' })) === 404 && await code(C.setStepNotes(me, 'k22', 'l1', 'a1', { notes: 5 })) === 400)
   ok('длиннее 4000 — обрезается', ((await C.setStepNotes(me, 'k22', 'l1', 'a1', { notes: 'x'.repeat(5000) })) as any).notes.length === 4000) }
+{ await C.put(me, 'k23', { ...course, items: [{ id: 'l1', type: 'lesson', title: 'L', steps: [{ id: 'a1', kind: 'kp', text: 'Q', ideal: 'stary' }] }] })
+  await C.setStepIdeal(other, 'k23', 'l1', 'a1', { ideal: 'nowy ==termin==' })
+  const c = await C.get('k23') as any
+  ok('эталон экрана заменён, вопрос на месте', c.items[0].steps[0].ideal === 'nowy ==termin==' && c.items[0].steps[0].text === 'Q')
+  ok('пустой эталон — 400, нет экрана — 404', await code(C.setStepIdeal(me, 'k23', 'l1', 'a1', { ideal: ' ' })) === 400 && await code(C.setStepIdeal(me, 'k23', 'l1', 'zz', { ideal: 'x' })) === 404) }
 ok('удалить, потом — 404', (await C.remove('k1'), !store.has('courses/k1')) && await code(C.get('k1')) === 404)
 
 if (bad) { console.log(`\n${bad} FAIL`); process.exit(1) } else console.log('\nвсё ок')

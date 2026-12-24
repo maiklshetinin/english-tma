@@ -332,6 +332,11 @@ app.get('/courses/:id', requireUser, requireTeacher, wrap(async (req, res) => re
 app.put('/courses/:id', requireUser, requireTeacher, wrap(async (req, res) => res.json(await courses.put(req.user.uid, req.params.id, req.body))))
 app.post('/courses/:id/cover', requireUser, requireTeacher, wrap(async (req, res) => res.json(await courses.setCover(req.params.id, req.body))))      // { cover: ключ | null } — картинка на иконке курса (25.11.2026)
 app.post('/courses/:id/items/:itemId/steps/:stepId/notes', requireUser, requireTeacher, wrap(async (req, res) => res.json(await courses.setStepNotes(req.user.uid, req.params.id, req.params.itemId, req.params.stepId, req.body))))      // { notes } — «Задание» экрана разговора (3.12.2026)
+app.post('/courses/:id/items/:itemId/steps/:stepId/ideal', requireUser, requireTeacher, wrap(async (req, res) => {
+  const r = await courses.setStepIdeal(req.user.uid, req.params.id, req.params.itemId, req.params.stepId, req.body)
+  live.broadcast({ t: 'ideal', ...r })          // открытый редактор курса подменяет эталон у себя, чтобы автосохранение не вернуло старый
+  res.json(r)
+}))
 app.delete('/courses/:id', requireUser, requireTeacher, wrap(async (req, res) => {
   const c = await courses.get(req.params.id)
   await courses.remove(req.params.id)

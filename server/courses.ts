@@ -319,6 +319,21 @@ export function makeCourses({ db, FieldValue }: CoursesDeps) {
       }
       throw fail(404, 'step not found')
     },
+    /** Эталон одного экрана «Ответ по смыслу», поправленный прямо в плеере */
+    async setStepIdeal(uid: string, rawId: unknown, rawItem: unknown, rawStep: unknown, raw: unknown) {
+      const id = checkId(rawId), itemId = checkId(rawItem), stepId = checkId(rawStep)
+      const v = (raw as { ideal?: unknown } | null)?.ideal
+      if (typeof v !== 'string' || !v.trim()) throw fail(400, 'bad ideal')
+      const d = (await found(id)).data()!, ideal = str(v, 6000)
+      const all = (['items', 'loose'] as const).flatMap((key) => ((d[key] ?? []) as CourseItem[]).flatMap((x) =>
+        (x.steps ?? []).filter((s) => s.id === stepId && s.kind === 'kp').map((st) => ({ key, item: x.id, st }))))
+      // чекпоинт и «повторить навыки» показывают чужие экраны: тогда берём экран по id, только если он в курсе один
+      const hit = all.find((x) => x.item === itemId) ?? (all.length === 1 ? all[0] : null)
+      if (!hit) throw fail(404, 'step not found')
+      hit.st.ideal = ideal
+      await col().doc(id).update({ [hit.key]: d[hit.key], updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }); await patchIndex(db, id, { updatedAt: Date.now() })
+      return { ok: true, course: id, item: hit.item, step: stepId, ideal }
+    },
     async remove(rawId: unknown) { const id = checkId(rawId); await found(id); await col().doc(id).delete(); await patchIndex(db, id, FieldValue.delete() as unknown as Record<string, unknown>) },
     /** Ключи файлов курса (кружки, фото, файлы экранов уроков) — чтобы после удаления курса почистить хранилище */
     filesOf: (c: Pick<Course, 'items' | 'loose'> & { thumbs?: Record<string, string>; cover?: string }) => [...c.items, ...c.loose].flatMap((x) => [x.file, ...(x.steps ?? []).flatMap((s) =>

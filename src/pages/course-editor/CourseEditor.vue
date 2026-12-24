@@ -213,6 +213,13 @@ const offDoc = onLive('doc', ({ doc: d }) => {
   clearTimeout(pt); if (online) sync.value = 'saved'       // коллега сам сохранил это в базу
   try { localStorage.setItem(KEY, JSON.stringify(doc)) } catch { /* приватный режим */ }
 })
+// эталон поправили в плеере — подменяем только его
+const offIdeal = onLive('ideal', (m) => {
+  if (m.course !== doc.id) return
+  const st = [...doc.items, ...doc.loose].find(x => x.id === m.item)?.steps?.find(s => s.id === m.step)
+  if (!st) return
+  remote = true; st.ideal = m.ideal; nextTick(() => { remote = false })
+})
 // Курсоры коллег (в координатах холста) и их выделение
 const cursors = reactive({}), rsel = reactive({})
 const offCur = onLive('cursor', ({ cid, x, y }) => { cursors[cid] = { x, y, at: Date.now() } })
@@ -227,7 +234,7 @@ function sendCursor(e) {
   if (!curT) curT = setTimeout(() => { curT = 0; liveSend({ t: 'cursor', ...lastCur }) }, 60)      // не чаще ~16 раз в секунду
 }
 const tick = ref(0); const tickT = setInterval(() => { tick.value++ }, 5000)                        // убирать замолчавшие курсоры
-onUnmounted(() => { offDoc(); offCur(); offSel(); clearInterval(tickT); clearTimeout(shareT); liveSend({ t: 'sel', id: null }) })
+onUnmounted(() => { offDoc(); offIdeal(); offCur(); offSel(); clearInterval(tickT); clearTimeout(shareT); liveSend({ t: 'sel', id: null }) })
 
 // ---------- Сервер: курс — в Firestore, кружки — в S3 ----------
 // sync: 'local' — сервера нет (демо) | 'saving' | 'saved' | 'offline' (нет связи — сохраним позже, копия в браузере есть)

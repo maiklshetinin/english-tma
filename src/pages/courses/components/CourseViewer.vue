@@ -451,7 +451,13 @@ const rvWords = computed(() => Object.keys(snap).map(k => review.items[k] && { .
   .map(x => ({ ...x, lv: x.now == null ? 'weak' : levelOf(x.now) })).sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })))
 // при наведении кружок тихо проигрывается
 const hover = (e, on) => { const v = e.currentTarget.querySelector('video'); if (!v) return; if (on) v.play().catch(() => {}); else { v.pause(); v.currentTime = 0 } }
-const steps = computed(() => (open.value ? stepsOf(open.value) : []))
+// те же экраны — тот же массив: иначе правка эталона в плеере перезапускала бы экран
+let lastSteps = []
+const steps = computed(() => {
+  const n = open.value ? stepsOf(open.value) : []
+  if (n.length !== lastSteps.length || n.some((s, k) => s !== lastSteps[k])) lastSteps = n
+  return lastSteps
+})
 // 08.12.2026: кнопка «Графики» — круглая, в ряду справа вверху (PresenceBar); состояние общее (composables/useLessonGraphs.js)
 const gAvail = computed(() => !!(open.value && graphsOk.value && steps.value.length && !props.of && auth.role === 'teacher'))
 watch(gAvail, (v) => { lg.avail = v }, { immediate: true })
