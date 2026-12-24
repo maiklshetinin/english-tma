@@ -15,7 +15,6 @@ import { setPresets } from '../../../exercises/presets'
 import ReviewChart from '../../review/components/ReviewChart.vue'
 import { topicById, detectTopic, wordsOnly, screenKey } from '../../../utils/skills'
 import WordNow from './WordNow.vue'
-import MemoryChart from '../../../components/MemoryChart.vue'
 import { recordStep, addWord, answerWord, syncReview, review, algo } from '../../review/store'
 import { hitsOf, keyOf, memOf, stateOf, levelOf, exName, replay, gradeName } from '../../review/utils'
 import { askable } from '../../../utils/practice'
@@ -413,8 +412,8 @@ const ckMap = computed(() => units.value.filter(u => u.tasks.some(t => t.type ==
   rv: (() => { const r = repeats.value[u.id]; return r?.started ? { n: r.steps.length, words: r.words, screens: r.screens, next: r.next ? relWhen(r.next) : '', items: r.list.map(o => ({ isNew: o.isNew, id: o.st.id, kind: o.kind, ex: exName(o.st), w: o.w, from: o.t.title, pct: o.pct })) } : null })(),
 })))
 // вкладка панели запоминается на устройстве: после обновления страницы открыта та же, а не первая
-const DOCK_TABS = ['mem', 'curve', 'words', 'ck']
-const dockTab = ref((() => { try { const t = localStorage.getItem('tma.lessonGraphs.tab'); return DOCK_TABS.includes(t) ? t : 'mem' } catch { return 'mem' } })())
+const DOCK_TABS = ['curve', 'words', 'ck']
+const dockTab = ref((() => { try { const t = localStorage.getItem('tma.lessonGraphs.tab'); return DOCK_TABS.includes(t) ? t : 'curve' } catch { return 'curve' } })())
 watch(dockTab, (t) => { try { localStorage.setItem('tma.lessonGraphs.tab', t) } catch { /* приватный режим */ } })
 // тема панели «Графики» — своя, как в DevTools: выключатель «Тёмная» (как в iPhone) в полосе вкладок; не трогали — как у приложения
 const gStored = ref((() => { try { const v = localStorage.getItem('tma.graphsTheme'); return v === 'dark' || v === 'light' ? v : null } catch { return null } })())
@@ -636,9 +635,8 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
         <template v-if="graphsOk && steps.length && !of && auth.role === 'teacher'">
           <div v-if="rvChart" class="spl" title="Потяните, чтобы изменить ширину урока — до ширины телефона" @pointerdown="dragSplit" />
           <div v-if="rvChart" class="rvd" :class="{ dark: gDark }">
-            <div class="dtabs" role="tablist"><label class="gth" title="Тёмная тема панели" aria-label="Тёмная тема панели"><svg class="gmo" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z" /></svg><input v-model="gDark" type="checkbox" role="switch" :aria-checked="gDark" /><i aria-hidden="true" /></label><button role="tab" :aria-selected="dockTab === 'mem'" :class="{ on: dockTab === 'mem' }" @click="dockTab = 'mem'">График запоминания</button><button role="tab" :aria-selected="dockTab === 'curve'" :class="{ on: dockTab === 'curve' }" @click="dockTab = 'curve'">Слово сейчас</button><button role="tab" :aria-selected="dockTab === 'words'" :class="{ on: dockTab === 'words' }" @click="dockTab = 'words'">Где сейчас слова</button><button role="tab" :aria-selected="dockTab === 'ck'" :class="{ on: dockTab === 'ck' }" @click="dockTab = 'ck'">Путь → чекпоинты</button></div>
-            <MemoryChart v-if="dockTab === 'mem'" :focus="focusKey" :items="dictWords" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" dock />
-            <WordNow v-else-if="dockTab === 'curve'" :focus="pickedKey || focusKey" :items="dictWords" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" :lesson="open.title" dock />
+            <div class="dtabs" role="tablist"><label class="gth" title="Тёмная тема панели" aria-label="Тёмная тема панели"><svg class="gmo" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z" /></svg><input v-model="gDark" type="checkbox" role="switch" :aria-checked="gDark" /><i aria-hidden="true" /></label><button role="tab" :aria-selected="dockTab === 'curve'" :class="{ on: dockTab === 'curve' }" @click="dockTab = 'curve'">Слово сейчас</button><button role="tab" :aria-selected="dockTab === 'words'" :class="{ on: dockTab === 'words' }" @click="dockTab = 'words'">Где сейчас слова</button><button role="tab" :aria-selected="dockTab === 'ck'" :class="{ on: dockTab === 'ck' }" @click="dockTab = 'ck'">Путь → чекпоинты</button></div>
+            <WordNow v-if="dockTab === 'curve'" :focus="pickedKey || focusKey" :items="dictWords" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" :lesson="open.title" dock />
             <div v-else-if="dockTab === 'words'" class="gw">
               <ReviewChart :items="dictWords" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" :lesson="open.title" dock tall />
               <!-- список слов — как в Review «Словарь»: слабые сверху; нажал — кривая слова во вкладке «Слово сейчас» -->

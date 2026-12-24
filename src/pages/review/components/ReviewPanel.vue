@@ -13,7 +13,6 @@ import { stateOf, replay, LV_DAYS, screenKind, screenWord, itemKind, kindColor }
 import { algo } from '../store'
 import WordCurve from '../../../components/WordCurve.vue'
 import ReviewChart from './ReviewChart.vue'
-import MemoryChart from '../../../components/MemoryChart.vue'
 import SkillsPanel from './SkillsPanel.vue'
 import LessonLog from './LessonLog.vue'
 import { wordsOnly, tagsOnly } from '../../../utils/skills'
@@ -53,9 +52,6 @@ async function delShown() {
 const LV = { weak: { t: 'Слабое', n: 1 }, medium: { t: 'Среднее', n: 2 }, strong: { t: 'Сильное', n: 3 } }
 const filter = ref('all'), openKey = ref(null), how = ref(false)
 const chartOn = ref((() => { try { return localStorage.getItem('tma.review.chart.v2') === '1' } catch { return false } })())          // 18.11.2026: как в Busuu — сверху баночки, графики свёрнуты (по нажатию «График»)
-const view = ref((() => { try { return localStorage.getItem('tma.review.view') || 'piles' } catch { return 'mem' } })())      // «График запоминания» / «Где сейчас слова»
-watch(view, (v) => { try { localStorage.setItem('tma.review.view', v) } catch { /* приватный режим */ } })
-const VIEWS = [['piles', 'Слова', 'Где сейчас слова'], ['mem', 'Память', 'График запоминания']]      // короткая подпись — чтобы шапка графика была в одну строку; полная — в подсказке
 const toggleChart = () => { chartOn.value = !chartOn.value; try { localStorage.setItem('tma.review.chart.v2', chartOn.value ? '1' : '0') } catch { /* приватный режим */ } }
 const cfgNow = computed(() => ({ retention: algo.retention, maxDays: algo.maxDays }))
 // нажали слово на графике — открыть его строку с кривой памяти
@@ -152,15 +148,11 @@ async function reset() {
           <span class="jb"><i :style="{ height: (count(lv) / list.length * 100) + '%', background: c }" /></span><span class="jt"><b>{{ count(lv) }}</b>{{ t }}</span>
         </button>
       </div>
-      <!-- шапка как над колодой в «Словах»: одна тонкая строка внутри рамки графика — счётчики (нажал — фильтр списка) · фильтр · вкладки графиков · вид · масштаб.
-           Счётчики и вкладки — слоты графиков (lead / tabs); графика нет (выключен или словарь пуст) — счётчики отдельной строкой -->
+      <!-- шапка как над колодой в «Словах»: одна тонкая строка внутри рамки графика — счётчики (нажал — фильтр списка) · фильтр · вид · масштаб.
+           Счётчики — слот графика (lead); графика нет (выключен или словарь пуст) — счётчики отдельной строкой -->
       <template v-if="chartOn && list.length">
-        <MemoryChart v-if="view === 'mem'" :items="dictCh" :cfg="cfgNow" tall @pick="pick">
-          <template #tabs><div class="vt sm" role="tablist"><button v-for="[k, t, f] in VIEWS" :key="k" role="tab" :aria-selected="view === k" :class="{ on: view === k }" :title="f" @click="view = k">{{ t }}</button></div></template>
-        </MemoryChart>
-        <ReviewChart v-else :items="dictCh" :cfg="cfgNow" tall @pick="pick">
+        <ReviewChart :items="dictCh" :cfg="cfgNow" tall @pick="pick">
           <template #lead><span class="cn"><button v-for="(lv, n) in ['weak', 'medium', 'strong']" :key="lv" :class="[lv, { on: filter === lv, z: !count(lv) }]" :title="filter === lv ? 'Показать все' : 'Показать только эти в списке ниже'" @click="filter = filter === lv ? 'all' : lv"><template v-if="n"> · </template><b>{{ count(lv) }}</b> {{ { weak: 'слабых', medium: 'средних', strong: 'сильных' }[lv] }}</button><small v-if="!items && review.sync !== 'local'" class="sy" :class="review.sync" :title="{ loading: 'Загрузка…', synced: 'Сохранено на сервере', error: 'Не сохранено — повторим' }[review.sync]">{{ { loading: '…', synced: '✓', error: 'не сохранено' }[review.sync] }}</small></span></template>
-          <template #tabs><div class="vt sm" role="tablist"><button v-for="[k, t, f] in VIEWS" :key="k" role="tab" :aria-selected="view === k" :class="{ on: view === k }" :title="f" @click="view = k">{{ t }}</button></div></template>
         </ReviewChart>
       </template>
       <div v-else class="hdr"><span class="cn"><button v-for="(lv, n) in (list.length ? [] : ['weak', 'medium', 'strong'])" :key="lv" :class="[lv, { on: filter === lv, z: !count(lv) }]" @click="filter = filter === lv ? 'all' : lv"><template v-if="n"> · </template><b>{{ count(lv) }}</b> {{ { weak: 'слабых', medium: 'средних', strong: 'сильных' }[lv] }}</button><small v-if="!items && review.sync !== 'local'" class="sy" :class="review.sync">{{ { loading: 'загрузка…', synced: 'сохранено', error: 'не сохранено — повторим' }[review.sync] }}</small></span></div>
@@ -226,8 +218,6 @@ async function reset() {
 .al { color: #1cb0f6; font-weight: 800; text-decoration: none }
 .secs { display: flex; gap: 22px; border-bottom: 1px solid var(--border); width: 100%; max-width: 760px; margin: 0 auto; box-sizing: border-box }
 .secs button { all: unset; cursor: pointer; padding: 6px 0 9px; font-size: 16px; font-weight: 800; color: var(--hint); border-bottom: 2.5px solid transparent; margin-bottom: -1px } .secs button.on { color: #1278b0; border-color: #1cb0f6 } .se { margin-left: auto; align-self: center }
-.vt { display: flex; border: 1px solid var(--border); border-radius: 6px; background: var(--card); overflow: hidden; width: max-content; max-width: 100%; overflow-x: auto }      /* строго, как переключатели графиков */
-.vt button { font: inherit; font-size: 12.5px; font-weight: 600; border: 0; border-radius: 0; padding: 5px 12px; background: none; color: var(--hint); cursor: pointer; white-space: nowrap } .vt button + button { border-left: 1px solid var(--border) } .vt button:hover { color: var(--text) } .vt button.on { background: var(--surface); color: var(--text) }
 .hbs { display: flex; gap: 18px; flex-wrap: wrap }
 .howb { all: unset; cursor: pointer; margin-top: 4px; font-size: 13px; font-weight: 800; color: #1cb0f6 } .howb span { font-size: 11px }
 .how { margin-top: 10px; display: grid; gap: 7px; padding: 12px 14px; border-radius: 12px; background: var(--surface) } .how p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--hint) } .how b { color: #222 } .how .nt { color: #777; font-size: 12px }
@@ -242,7 +232,6 @@ h2 { margin: 0; font-size: 24px; font-weight: 900 }
 .cn button { font: inherit; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; white-space: pre } .cn button:hover, .cn button.on { color: var(--text) } .cn button.on { text-decoration: underline; text-underline-offset: 3px }
 .cn b { font-weight: 900 } .cn .weak b { color: #d92d20 } .cn .medium b { color: #c2590a } .cn .strong b { color: #2e8b00 } .cn .z b { color: inherit }
 .cn .sy { margin-left: 6px; font-size: 11px }
-.vt.sm { flex: none } .vt.sm button { font-size: 11.5px; padding: 3px 6px }
 .rbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; font-weight: 700 }
 .rbar select { width: auto; font: inherit; padding: 5px 8px; border-radius: 9px; border: 1.5px solid var(--border); background: var(--card) }
 .sp { flex: 1 }
@@ -276,7 +265,7 @@ h2 { margin: 0; font-size: 24px; font-weight: 900 }
 @media (max-width: 520px) {
   .secs { flex-wrap: wrap; column-gap: 16px } .secs button { font-size: 15px } .se { order: -1; flex-basis: 100%; text-align: right }          /* три вкладки — «Алгоритм» строкой над ними */
   .rcard { padding: 14px; gap: 12px } h2 { font-size: 21px }
-  .hdr .vt { margin-left: 0 }          /* 21.11.2026: убраны старые мини-баночки (.jar 14×34) — они сплющивали новые баночки на телефоне */
+  /* 21.11.2026: убраны старые мини-баночки (.jar 14×34) — они сплющивали новые баночки на телефоне */
   .rbar .sp { flex-basis: 100%; height: 0 } .rbar .go, .rbar .ghost { flex: 1; padding: 9px 10px }
   .mt { display: block }
   .th, .tr { grid-template-columns: 40px minmax(0, 1fr) 88px 26px 26px } .th span:nth-child(3), .tr .t { display: none } .pic { width: 40px } .det { padding-left: 8px } }
