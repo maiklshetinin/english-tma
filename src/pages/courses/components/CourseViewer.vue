@@ -271,6 +271,24 @@ function ltDay(u) {
 const ltTotal = computed(() => (props.of ? 0 : allLT(lt.value)))          // всего за сегодня по курсу: уроки + все повторения (в т.ч. «Повторить сейчас» по всему курсу)
 const ltTotalTip = 'Время выполнения упражнений за сегодня по всем главам курса. Считается в этом браузере и обнуляется каждый день'
 const ltCols = (n) => Math.max(1, n)          // всегда один ряд; больше 10 — кружки внахлёст (.ov)
+// больше 20 кружков — прокрутка: открывается на текущем упражнении, края тают там, где есть ещё
+function lscSync(el) {
+  if (!el.parentElement?.classList.contains('sc') || !el.clientWidth) return
+  const cur = el.querySelector('.lc.rs') ?? el.querySelector('.lc:not(.d)'), key = cur ? [...el.children].indexOf(cur) : -1
+  if (cur && el.dataset.cur !== String(key)) { el.dataset.cur = key; el.scrollLeft += cur.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - cur.offsetWidth) / 2 }          // только когда текущий сменился: свою прокрутку не сбиваем
+  el.classList.toggle('fl', el.scrollLeft > 1)
+  el.classList.toggle('fr', el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+}
+function lscWheel(e) {          // мышь: колесо крутит вбок; у края — обычная прокрутка страницы
+  const el = e.currentTarget, max = el.scrollWidth - el.clientWidth
+  if (!el.parentElement.classList.contains('sc') || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || (e.deltaY < 0 ? el.scrollLeft <= 0 : el.scrollLeft >= max - 1)) return
+  e.preventDefault(); el.scrollLeft += e.deltaY
+}
+const vLsc = {
+  mounted(el) { el.addEventListener('scroll', () => lscSync(el), { passive: true }); el.addEventListener('wheel', lscWheel, { passive: false }); if (window.ResizeObserver) { el._ro = new ResizeObserver(() => lscSync(el)); el._ro.observe(el) } lscSync(el) },
+  updated: lscSync,
+  unmounted(el) { el._ro?.disconnect() },
+}
 function ltCells(x, u) {
   const v = ltOf(x); if (!v) return []
   const cols = ltCols(stepsOf(x).length), rsAt = resumeOf(x, u)?.at ?? -1
@@ -451,13 +469,7 @@ const rvWords = computed(() => Object.keys(snap).map(k => review.items[k] && { .
   .map(x => ({ ...x, lv: x.now == null ? 'weak' : levelOf(x.now) })).sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })))
 // при наведении кружок тихо проигрывается
 const hover = (e, on) => { const v = e.currentTarget.querySelector('video'); if (!v) return; if (on) v.play().catch(() => {}); else { v.pause(); v.currentTime = 0 } }
-// те же экраны — тот же массив: иначе правка эталона в плеере перезапускала бы экран
-let lastSteps = []
-const steps = computed(() => {
-  const n = open.value ? stepsOf(open.value) : []
-  if (n.length !== lastSteps.length || n.some((s, k) => s !== lastSteps[k])) lastSteps = n
-  return lastSteps
-})
+const steps = computed(() => (open.value ? stepsOf(open.value) : []))
 // 08.12.2026: кнопка «Графики» — круглая, в ряду справа вверху (PresenceBar); состояние общее (composables/useLessonGraphs.js)
 const gAvail = computed(() => !!(open.value && graphsOk.value && steps.value.length && !props.of && auth.role === 'teacher'))
 watch(gAvail, (v) => { lg.avail = v }, { immediate: true })
@@ -592,7 +604,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             <svg v-if="state(x) === 'done'" viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="11" /><path d="M7 12.3l3.2 3.2 6.3-6.8" /></svg>
           </button>
           <div class="cap" role="button" tabindex="0" @click="tap(x)" @keydown.enter="tap(x)"><span v-if="state(x) === 'current'" class="start" :style="{ '--c': (T[x.type] ?? T.lesson).c }">Сейчас</span><span class="ct" :title="x.title || (T[x.type] ?? T.lesson).t">{{ x.title || (T[x.type] ?? T.lesson).t }}</span><span v-if="x.sub" class="csub">{{ x.sub }}</span><small>{{ [x.type === 'lesson' ? '' : (T[x.type] ?? T.lesson).t, ltOf(x) ? '' : qnOf(x, u), ready(x) ? `≈ ${lessonMin(stepsOf(x))} мин` : ''].filter(Boolean).join(' · ') }}</small>          <!-- 26.11.2026: у урока слово «Урок» не пишем — лишнее --><span v-if="ltOf(x)" class="ltt">⏱ {{ durExact(ltOf(x).total) }}</span></div>
-          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint', ov: stepsOf(x).length > 10 }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f, go: canGo(x) }" :role="canGo(x) ? 'button' : null" :tabindex="canGo(x) ? 0 : null" :title="`Упражнение ${c.q}${c.x > 1 ? ` · проходили ×${c.x}` : ''}${canGo(x) ? ' · нажмите, чтобы открыть' : ''}`" @click.stop="goQ(x, c.k)" @keydown.enter.stop="goQ(x, c.k)"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
+          <div v-if="ltOf(x)" class="lt" :class="{ ck: x.type === 'checkpoint', ov: stepsOf(x).length > 10, sc: stepsOf(x).length > 20 }" :style="{ '--n': ltCols(stepsOf(x).length) }"><div v-lsc class="lsc"><div v-for="c in ltCells(x, u)" :key="c.id" class="lc" :class="{ d: c.done, rs: c.rs, f: c.f, go: canGo(x) }" :role="canGo(x) ? 'button' : null" :tabindex="canGo(x) ? 0 : null" :title="`Упражнение ${c.q}${c.x > 1 ? ` · проходили ×${c.x}` : ''}${canGo(x) ? ' · нажмите, чтобы открыть' : ''}`" @click.stop="goQ(x, c.k)" @keydown.enter.stop="goQ(x, c.k)"><b>{{ c.t }}</b><i>{{ c.q }}<em v-if="c.x > 1" class="xn">×{{ c.x }}</em></i></div></div></div>          <!-- время по вопросам: кружок = вопрос, не пройденные серые -->
           <div v-if="resumeOf(x, u)" class="rsr"><span v-if="resumeOf(x, u)" class="rsm" :title="`Остановились: упражнение ${resumeOf(x, u).at + 1} из ${resumeOf(x, u).n}`"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Остановились: упражнение {{ resumeOf(x, u).at + 1 }} из {{ resumeOf(x, u).n }}<template v-if="resumeOf(x, u).name"> · «{{ resumeOf(x, u).name }}»</template></span></div>          <!-- «Остановились: упражнение N из M» — отдельной строкой под уроком, как раньше -->
           <!-- карточка урока перед стартом -->
           <div v-if="peek === x.id" class="pv" @click.stop>
@@ -954,6 +966,13 @@ html.sim-mobile nav.nav { display: none }
 .lt.ov .lc:nth-child(even) b { transform: translateY(calc(var(--dot) + 26px)) }
 .lt.ov .lc.rs i { z-index: 2 }
 .lt.ov .lc .xn { right: -2px }
+/* больше 20 — прокрутка с угасанием краёв */
+.lsc { display: contents }
+.lt.sc { display: block }
+.lt.sc .lsc { display: grid; grid-template-columns: repeat(var(--n), 22px); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 6px 6px 0; --l: #000; --r: #000; -webkit-mask-image: linear-gradient(90deg, var(--l), #000 40px, #000 calc(100% - 40px), var(--r)); mask-image: linear-gradient(90deg, var(--l), #000 40px, #000 calc(100% - 40px), var(--r)) }
+.lt.sc .lsc::-webkit-scrollbar { display: none }
+.lt.sc .lsc.fl { --l: transparent } .lt.sc .lsc.fr { --r: transparent }
+.lt.ov.sc .lc { --dot: 26px }
 @media (max-width: 600px) { .vrow > .lt.ov { flex: 0 0 100%; position: relative; z-index: 1 } .vrow > .lt.ov ~ .rsr { margin-top: 0 } }          /* телефон: карточка на всю ширину под уроком */
 /* надписи у урока не переносим — обрезаем «…», чтобы виджет влезал напротив урока */
 .cap > .ct, .cap > small, .cap > .csub { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
