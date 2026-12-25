@@ -70,7 +70,7 @@ const IC = {
 <template>
   <template v-if="part === 'body'">
     <ExHead :step="step" :def="J.head" />
-    <div class="wcd" :class="{ low: !p.edit, ed: fix }">
+    <div class="wcd" :class="{ low: !p.edit, ed: fix, top: can && !p.edit }">
       <!-- как в Telegram: карандаш в углу, в правке — ✕ и ✓. Углы не двигают текст -->
       <div v-if="can && !p.edit && p.st.done" class="bar">
         <template v-if="fix">
@@ -112,6 +112,7 @@ const IC = {
 .wcd > b { font-size: 30px }
 .wcd > span { font-size: 22px; color: var(--hint) }
 .wcd.low { margin-block: auto }
+.wcd.top { padding-top: 54px }          /* своя строка для карандаша и ✕ ✓ — иначе они ложатся на плашку звука; место занято и до «Показать ответ», карточка не прыгает */
 /* правка: мягкая голубая подсветка */
 .wcd.ed { background: color-mix(in srgb, var(--blue) 10%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--blue) 32%, transparent) }
 
