@@ -92,8 +92,8 @@ export function recordStep(step: Step, res: { ok?: boolean | null; wrong?: numbe
 }
 
 
-/** Слово, которое ученик сам выбрал в уроке (WordPop): ложится как «Новое», без оценки */
-export function addWord(word: { text: string; tr?: string; kind?: 'word' | 'phrase' }, ctx: { lesson?: string; course?: string; courseId?: string }) {
+/** Слово, которое ученик добавил сам — выбрал в уроке (WordPop) или вписал в Review: ложится как «Новое», без оценки */
+export function addWord(word: { text: string; tr?: string; kind?: 'word' | 'phrase' }, ctx: { lesson?: string; course?: string; courseId?: string; ex?: string }) {
   const key = keyOf(word.text); if (!key) return
   applyHits(review.items, [{ ...word, ok: null }], { ex: 'Выбрано в уроке', ...ctx })
   const x = review.items[key]          // слово уже было — берём то, что ученик вписал сейчас

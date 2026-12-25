@@ -2,7 +2,8 @@
 // Review — как «Your vocabulary» в Busuu: слова и фразы из пройденных уроков, сила каждого (слабое / среднее / сильное).
 // Нажал на строку — история: где встречалось, верно / ошибка, когда повторить. Пока — данные этого браузера (pages/review/store.ts).
 import { ref, reactive, computed, watch } from 'vue'
-import { review, resetReview, removeReview, toggleFav, answerWord } from '../store'
+import { review, resetReview, removeReview, toggleFav, answerWord, addWord } from '../store'
+import WordCard from '../../courses/components/WordCard.vue'
 import { apiRequest, isDemo, API, fb } from '../../../firebase'
 import { useAuthStore } from '../../../stores/auth'
 import { askable } from '../../../utils/practice'
@@ -126,6 +127,9 @@ async function cleanOrphans() {
   openKey.value = null; filter.value = 'all'
   if (await dropKeys(keys)) { if (!props.items) showToast(`Убрано: ${n}`) } else showToast('Не удалось убрать на сервере — попробуйте ещё раз', null, 'bad')
 }
+// «+ Добавить» — вписать своё слово или фразу прямо в словарь (только в своём)
+const adding = ref(false)
+function onAdd(w) { addWord(w, { ex: 'Добавлено вручную' }); filter.value = 'all' }
 // «Очистить» — с подтверждением; удаляется весь словарь (и на сервере), прохождение курса не меняется
 async function reset() {
   if (!(await ask('Очистить словарь?', { text: 'Все слова и фразы и их сила удалятся — и на сервере, на всех устройствах. Прохождение курса не меняется.', ok: 'Очистить', danger: true }))) return
@@ -180,6 +184,7 @@ async function reset() {
         <slot name="actions" />          <!-- карточка ученика: «Сбросить прогресс» -->
         <button v-if="canDel && orphans.length" class="ghost dsh" title="Упражнения, чьих курсов или уроков уже нет: повторить их нельзя, а в графике «сейчас» они остаются" @click="cleanOrphans">Очистить удалённые ({{ orphans.length }})</button>
         <button v-if="canDel && filter !== 'all' && shown.length" class="ghost dsh" :title="'Удалить из словаря всё, что сейчас в списке'" @click="delShown">Удалить показанные ({{ shown.length }})</button>
+        <button v-if="!readonly && !items" class="go" title="Добавить своё слово или фразу в словарь" @click="adding = true">+ Добавить</button>
         <template v-if="!readonly"><button class="ghost" title="Только для проверки алгоритма" @click="reset">Очистить</button>
         <button class="go" :disabled="!toAsk.length" :title="toAsk.length ? `Короткая тренировка: до 10 слов из списка, сначала слабые` : 'В списке нет слов с переводом или звуком'" @click="practice">Повторить эти слова</button></template>
       </div>
@@ -208,6 +213,7 @@ async function reset() {
       </div>
     </div>
     </template>
+    <Teleport to="body"><WordCard v-if="adding" :word="{ text: '' }" @close="adding = false" @add="onAdd" /></Teleport>
     <Teleport to="body"><div v-if="prSteps" class="prc"><LessonPlayer :steps="prSteps" :resolve="resolve" closable close-text="К словарю" track :mem="mem" @answer="onPrAnswer" @close="prSteps = null" /></div></Teleport>
   </div>
 </template>

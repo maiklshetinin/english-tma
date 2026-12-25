@@ -1,6 +1,6 @@
 <script setup>
-// Карточка добавления слова в словарь: слово уже подставлено, перевод вписывает ученик.
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+// Карточка добавления слова в словарь: из урока слово уже подставлено, перевод вписывает ученик; из Review (word.text пустой) — вписывает и слово.
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { review } from '../../review/store'
 import { keyOf, kindOf } from '../../review/utils'
 
@@ -9,7 +9,11 @@ const emit = defineEmits(['close', 'add'])
 
 const old = review.items[keyOf(props.word.text)]          // уже в словаре — подставляем сохранённое
 const text = ref(props.word.text), tr = ref(old?.tr ?? ''), kind = ref(old?.kind ?? kindOf(props.word.text))
-const added = ref(false), trEl = ref(null)
+const added = ref(false), trEl = ref(null), textEl = ref(null)
+const fresh = !props.word.text          // новая запись из Review
+let picked = false          // «Слово / Фраза» нажали сами — больше не угадываем
+function setKind(k) { kind.value = k; picked = true }
+watch(text, (t) => { if (fresh && !picked) kind.value = review.items[keyOf(t)]?.kind ?? kindOf(t) })
 const exists = computed(() => !!review.items[keyOf(text.value)])
 
 let timer = 0
@@ -28,7 +32,8 @@ async function paste() {
     if (t && !tr.value && t.toLowerCase() !== text.value.trim().toLowerCase()) { tr.value = t; nextTick(() => trEl.value?.select()) }
   } catch { /* буфер недоступен */ }
 }
-onMounted(() => { addEventListener('keydown', onKey); trEl.value?.focus(); paste() })
+// у новой записи буфер не читаем: в нём скорее само слово, а не перевод
+onMounted(() => { addEventListener('keydown', onKey); if (fresh) textEl.value?.focus(); else { trEl.value?.focus(); paste() } })
 onUnmounted(() => { removeEventListener('keydown', onKey); clearTimeout(timer) })
 </script>
 
@@ -37,10 +42,10 @@ onUnmounted(() => { removeEventListener('keydown', onKey); clearTimeout(timer) }
     <div class="wc" role="dialog" aria-label="Добавить в словарь">
       <button type="button" class="wcx" aria-label="Закрыть" @click="emit('close')">✕</button>
       <div class="wcr" role="group" aria-label="Куда добавить">
-        <button type="button" class="wcs" :class="{ on: kind === 'word' }" :aria-pressed="kind === 'word'" @click="kind = 'word'">Слово</button>
-        <button type="button" class="wcs" :class="{ on: kind === 'phrase' }" :aria-pressed="kind === 'phrase'" @click="kind = 'phrase'">Фраза</button>
+        <button type="button" class="wcs" :class="{ on: kind === 'word' }" :aria-pressed="kind === 'word'" @click="setKind('word')">Слово</button>
+        <button type="button" class="wcs" :class="{ on: kind === 'phrase' }" :aria-pressed="kind === 'phrase'" @click="setKind('phrase')">Фраза</button>
       </div>
-      <input v-model="text" maxlength="200" aria-label="Слово или фраза" />
+      <input ref="textEl" v-model="text" maxlength="200" placeholder="Слово или фраза" aria-label="Слово или фраза" @keydown.enter="trEl.focus()" />
       <input ref="trEl" v-model="tr" maxlength="200" placeholder="Перевод" aria-label="Перевод" @keydown.enter="add" />
       <button type="button" class="wcb" :disabled="added || !text.trim()" @click="add">{{ added ? '✓ В словаре' : exists ? 'Сохранить' : 'Добавить' }}</button>
     </div>
