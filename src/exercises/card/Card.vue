@@ -70,7 +70,7 @@ const IC = {
 <template>
   <template v-if="part === 'body'">
     <ExHead :step="step" :def="J.head" />
-    <div class="wcd" :class="{ low: !p.edit, ed: fix, top: can && !p.edit }">
+    <div class="wcd" :class="{ low: !p.edit, ed: fix }">
       <!-- как в Telegram: карандаш в углу, в правке — ✕ и ✓. Углы не двигают текст -->
       <div v-if="can && !p.edit && p.st.done" class="bar">
         <template v-if="fix">
@@ -82,7 +82,7 @@ const IC = {
 
       <ExMedia v-if="p.edit || step.image" :step="step" :kinds="['image']" :audio="true" ph="Фото" />
       <CardWave v-else-if="step.audio" ref="player" :src="p.src(step.audio, 'audio')" />
-      <div v-else-if="can" class="slot" />          <!-- место под звук: когда он появится, ничего не сдвинется -->
+      <div v-else-if="!p.edit" class="slot" />          <!-- место под звук есть и у карточки без него: фраза у всех начинается на одной высоте -->
 
       <!-- @keydown.stop — чтобы горячие клавиши плеера не срабатывали при наборе -->
       <textarea v-if="fix" ref="wordEl" v-model="step.word" class="in word" rows="1" :aria-label="J.fields.word.label" @keydown.stop @keydown.enter.exact.prevent="done" @keydown.esc.stop="cancel" />
@@ -111,9 +111,10 @@ const IC = {
 .wcd { position: relative; width: 100%; max-width: 380px; align-self: center; display: grid; justify-items: center; gap: 14px; padding: 30px 20px 14px; border-radius: 24px; text-align: center; overflow-wrap: anywhere; box-shadow: 0 0 0 1.5px transparent; transition: background-color .2s, box-shadow .2s }
 .wcd > b { font-size: 30px }
 .wcd > span { font-size: 22px; color: var(--hint) }
-.wcd.low { margin-block: auto }
+.wcd.low { margin-bottom: auto; padding-top: 54px }          /* сверху своя строка для карандаша и ✕ ✓; она есть у всех карточек, чтобы звук не менял высоту */
 .ghost::after { content: attr(data-tr); visibility: hidden }          /* невидимый перевод: занимает своё место, но в тексте страницы его нет */
-.wcd.top { padding-top: 54px }          /* своя строка для карандаша и ✕ ✓ — иначе они ложатся на плашку звука; место занято и до «Показать ответ», карточка не прыгает */
+/* не по центру, а на постоянном отступе сверху: при центровке звук прыгал от длины фразы. В уменьшенном экране на ветке (.embedded) отступа нет */
+:global(.lp:not(.embedded) .wcd.low) { margin-top: min(9vh, 90px) }
 /* правка: мягкая голубая подсветка */
 .wcd.ed { background: color-mix(in srgb, var(--blue) 10%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--blue) 32%, transparent) }
 
