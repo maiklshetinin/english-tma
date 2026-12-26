@@ -28,6 +28,9 @@ export function parse(src) {
 }
 export const plain = (src) => parse(src).map((x) => x.ch).join('')
 
+/** одиночный перенос внутри абзаца (следы вставки из PDF) → пробел; пустая строка и пункт («•», «-», «1.») — остаются */
+export const unwrap = (src) => String(src || '').replace(/\r/g, '').replace(/([^\n])[ \t]*\n(?![ \t]*(?:\n|[•\-–—]|\d{1,2}[.)]\s))[ \t]*/g, '$1 ').trim()
+
 /** [{ ch, b, i, c }] → разметка */
 export function serialize(chars) {
   const lines = [[]]

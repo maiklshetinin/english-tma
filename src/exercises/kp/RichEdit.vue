@@ -101,7 +101,7 @@ onBeforeUnmount(() => document.removeEventListener('selectionchange', place))
 
 <style scoped>
 .re { position: relative }
-.reb { min-height: 120px; padding: 10px 12px; background: #fff; border: 1px solid #d9b98a; border-radius: 8px; font: 400 21px/1.6 'Times New Roman', 'PT Serif', Georgia, serif; -webkit-text-stroke: .2px; color: #1c0f05; white-space: pre-wrap; word-break: break-word; cursor: text; user-select: text !important; -webkit-user-select: text !important }
+.reb { min-height: 120px; padding: 10px 12px; background: #fff; border: 1px solid #d9b98a; border-radius: 8px; font: 400 23px/1.6 'Times New Roman', 'PT Serif', Georgia, serif; -webkit-text-stroke: .2px; color: #1c0f05; white-space: pre-wrap; word-break: break-word; cursor: text; user-select: text !important; -webkit-user-select: text !important }
 .reb :deep(*) { user-select: text !important; -webkit-user-select: text !important }
 .reb :deep(b) { font-weight: 700 }
 .rem { position: absolute; z-index: 20; transform: translate(-50%, calc(-100% - 8px)); display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: #351a05; box-shadow: 0 4px 14px rgba(53, 26, 5, .3); width: max-content; max-width: 100%; flex-wrap: wrap; justify-content: center }

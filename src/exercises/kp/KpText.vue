@@ -7,7 +7,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, inject } from 'vue'
 import { apiRequest } from '../../firebase'
 import { directCover } from './cover'
-import { styledWords, runs } from './rich'
+import { styledWords, runs, unwrap } from './rich'
 import RichEdit from './RichEdit.vue'
 import { kpNet, netOf, openSession, txShow as txOpen } from './session'
 const props = defineProps({ step: { type: Object, required: true }, done: Boolean, edit: Boolean, idle: Boolean })
@@ -26,7 +26,7 @@ const cov = computed(() => {
   const r = directCover(props.step.ideal || '', trTxt.value, dKeep, dKeepT, props.step.lang); dKeep = r.hit.slice(); dKeepT = r.tail.slice(); return r
 })
 // оформление по словам; открытый хвост слова (cov.tail) режем прямо по буквам
-const styled = computed(() => styledWords(props.step.ideal))
+const styled = computed(() => styledWords(unwrap(props.step.ideal)))
 function parts(j) {
   const chars = styled.value[j]?.chars ?? [...cov.value.words[j].w].map((ch) => ({ ch })), n = cov.value.hit[j] ? cov.value.tail?.[j] || 0 : 0
   const L = chars.map((x, k) => (/[\p{L}\p{N}]/u.test(x.ch) ? k : -1)).filter((k) => k >= 0), a = n ? L[Math.max(0, L.length - n)] : -1, z = n ? L.at(-1) : -1
@@ -51,7 +51,7 @@ watch(() => cov.value.hit, (h) => {
 const cr = inject('exCourse', null)
 const canFix = computed(() => !!(cr?.canWrite && cr.item && !props.edit && !props.idle && props.done))
 const draft = ref(null), saving = ref(false), saveErr = ref('')          // draft === null — не правим
-const fix = () => { draft.value = props.step.ideal || ''; saveErr.value = '' }
+const fix = () => { draft.value = unwrap(props.step.ideal); saveErr.value = '' }
 const cancel = () => { draft.value = null }
 watch([() => props.step.id, () => props.done], cancel)          // карандаш только после «Готово»
 async function save() {
@@ -103,11 +103,10 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
     <section v-if="draft !== null" class="kbtx kbfx" @keydown.stop @keydown.esc="cancel">
       <RichEdit v-model="draft" @keydown.ctrl.enter.prevent="save" @keydown.meta.enter.prevent="save" />
       <p v-if="saveErr" role="alert">{{ saveErr }}</p>
-      <div><button type="button" :disabled="saving" @click="cancel">Отмена</button><button type="button" class="ok" :disabled="saving || !draft.trim()" @click="save">{{ saving ? 'Сохраняю…' : 'Сохранить' }}</button></div>
+      <div class="kbfb"><button type="button" :disabled="saving" @click="cancel">Отмена</button><button type="button" class="ok" :disabled="saving || !draft.trim()" @click="save">{{ saving ? 'Сохраняю…' : 'Сохранить' }}</button></div>
     </section>
-    <section v-else-if="txOpen || idle || edit" class="kbtx" :class="{ fx: canFix }">
-      <button v-if="canFix" type="button" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button>
-      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="r.cls" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template></p>
+    <section v-else-if="txOpen || idle || edit" class="kbtx">
+      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="r.cls" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template><button v-if="canFix" type="button" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button></p>
     </section>
     <!-- что расслышал Transcribe — по этому тексту открывается текст выше -->
     <section v-if="!edit && !idle" class="kbhr" :class="{ cp: trTxt }" aria-live="polite">
@@ -118,12 +117,11 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 </template>
 
 <style scoped>
-.kbtx.fx { position: relative; padding-right: 48px }
-.kbpen { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 7px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer }
+.kbpen { display: inline-block; vertical-align: middle; width: 36px; height: 36px; margin: -8px 0 -8px 4px; padding: 8px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer }
 .kbpen svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
-.kbfx div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
-.kbfx div button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; cursor: pointer }
-.kbfx div button.ok { background: #7a4424; color: #fff }
+.kbfx .kbfb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
+.kbfx .kbfb button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; cursor: pointer }
+.kbfx .kbfb button.ok { background: #7a4424; color: #fff }
 .kbfx button:disabled { opacity: .5 }
 .kbfx p { color: #b3261e; margin: 6px 0 0 }
 /* фон страницы домашки (#ffeccf), текст — тёмно-коричневый, акцент — оранжевый (tools/lib/kp-json.py → style.colors); невыбранный экран (idle) — подвал тоже коричневый */
@@ -146,17 +144,17 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kptx { position: relative; margin: -4px 0 10px }
 @media (min-width: 900px) { :global(.lp:not(.embedded):not(.single)) .kptx { margin-top: -8px } }
 .kbtx { margin: 0 0 10px; padding: 16px 20px 18px; border-radius: 20px; background: #fff6e8; border: 1px solid #f1dcbc; display: flex; flex-direction: column; gap: 12px }
-.kbtxq { margin: 0; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 21px; font-weight: 400; -webkit-text-stroke: .2px; line-height: 1.65; color: #1c0f05; user-select: text; -webkit-user-select: text; cursor: text }
+.kbtxq { margin: 0; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 23px; font-weight: 400; -webkit-text-stroke: .2px; line-height: 1.65; color: #1c0f05; user-select: text; -webkit-user-select: text; cursor: text }
 /* выделение должно работать, даже если внешняя оболочка (плеер, холст редактора) запретила его на всём окне */
 .kptx .kbtxq, .kptx .kbtxq * { user-select: text !important; -webkit-user-select: text !important }
 .kbtxq ::selection { background: #f5c46b; color: #351a05 }          /* выделение слов эталона */
 /* слова эталона: размыто — не сказано, открыто — сказано */
-.kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #7b4224; background: #fff3dc; border-radius: 3px } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
+.kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #7b4224 } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
 .kbtxq .ms { color: #b3261e; opacity: .8; text-decoration: underline dashed rgba(179, 38, 30, .45); text-underline-offset: 4px }
-.kbtxq .pk { background: #fff3dc; border-radius: 4px; box-shadow: 0 0 0 1px #e9c99c; color: #7b4224 } .kbtxq .hd { cursor: pointer }
-@media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 18px } }
+.kbtxq .pk { color: #7b4224 } .kbtxq .hd { cursor: pointer }
+@media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 20px } }
 /* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
-@container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 18px } }
+@container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 20px } }
 /* оформление эталона; цвет — только у открытых слов: размытые и «не прозвучало» красятся по состоянию */
 .kbtxq .fb { font-weight: 700 } .kbtxq .fi { font-style: italic } .kbtxq .fu { text-decoration: underline; text-underline-offset: 3px }
 .kbtxq :is(.on, .nw, .ms, .pk) .c-own, .kbtxq > .c-own { color: var(--c) }
@@ -177,4 +175,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbtx:not(.kbfx) { background: transparent; border-color: transparent }
 .kbtx:not(.kbfx) { margin-top: -14px; padding-top: 0; padding-bottom: 8px }          /* эталон — вплотную под вопросом, как в PDF: гасим gap плеера (18px) вместе с -4px у .kptx */
 @media (max-width: 899px) { .kbtx:not(.kbfx) { margin-top: -10px } }          /* на узком экране gap 14px */
+/* поля эталона равные и по тексту вопроса (17px + 1px рамки = 18px); по ширине — только на широком экране */
+.kbtx:not(.kbfx) { padding-left: 17px; padding-right: 17px }
+@media (min-width: 561px) { .kbtx:not(.kbfx) .kbtxq { text-align: justify } }
 </style>

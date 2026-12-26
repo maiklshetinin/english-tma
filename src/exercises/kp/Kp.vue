@@ -347,4 +347,10 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kqw.kqtx .kqt { background: #fdf2e4; -webkit-text-stroke: .4px }          /* жирный Times чуть плотнее, как заголовки в PDF */
 .kqw.kqtx .kqg { border-left: 0 }
 .krb.kx, .krb.kx:hover, .krb.kx.on { background: #7b4224; color: #fff }
+/* подложка вопроса — по длине текста, спидометр и «Эталон» остаются справа */
+.kqw.kqtx .kqt { flex: 0 1 auto }
+.kqw.kqtx .kqg { margin-left: auto }
+/* звезда — на левом верхнем углу подложки, как в PDF */
+.kq:has(.kst) { padding-top: 8px }
+.kqw.kqtx .kst { position: absolute; left: -13px; top: -13px; width: 34px; height: 34px; margin: 0; transform: rotate(-12deg) }
 </style>
