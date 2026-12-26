@@ -4,10 +4,8 @@
 // Процент и «не прозвучало» считаются отсюда же и уходят в «Готово» (kpNet[id].res). Сессия экрана открывается здесь (session.js, openSession);
 // голос в неё — микрофоном упражнения (Kp.vue → startDictate).
 // Размытое слово можно нажать — покажется на 3 с (в процент не идёт). Весь текст эталона сворачивается кнопкой «Эталон» у вопроса.
-import { ref, computed, watch, onMounted, onBeforeUnmount, inject, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, inject } from 'vue'
 import { apiRequest } from '../../firebase'
-import { usePlay } from '../ctx'
-import { kpResult } from './check'
 import { directCover } from './cover'
 import { kpNet, netOf, openSession, txShow as txOpen } from './session'
 const props = defineProps({ step: { type: Object, required: true }, done: Boolean, edit: Boolean, idle: Boolean })
@@ -31,8 +29,8 @@ const cov = computed(() => {
 const peek = ref(new Set())
 function look(k) { if (!window.getSelection()?.isCollapsed) return; const s = new Set(peek.value);          // тянули выделение — это не клик, слово не открываем
    s.add(k); peek.value = s; setTimeout(() => { const t = new Set(peek.value); t.delete(k); peek.value = t }, 3000) }
-// итог для «Готово» (LessonPlayer.kpDone): процент и «не прозвучало»
-const liveRes = () => { const nn = cov.value.matched ?? 0, pct = cov.value.pct; netOf(props.step.id).res = { pct, missed: [...cov.value.missed], total: nn, ok: nn, note: `Открыто слов эталона: ${nn} из ${cov.value.words.length} · покрыто ${pct}% текста эталона` } }
+// итог для «Готово» (LessonPlayer.kpDone): процент и «не прозвучало». После «Готово» он заморожен — правка эталона его не меняет
+const liveRes = () => { if (props.done) return; const nn = cov.value.matched ?? 0, pct = cov.value.pct; netOf(props.step.id).res = { pct, missed: [...cov.value.missed], total: nn, ok: nn, note: `Открыто слов эталона: ${nn} из ${cov.value.words.length} · покрыто ${pct}% текста эталона` } }
 
 // свежеоткрытые слова подсвечиваем на ~2 с; итог для «Готово» обновляем по ходу речи
 const dNew = ref(new Set()); let dPrev = new Set(), dTm = 0
@@ -43,7 +41,7 @@ watch(() => cov.value.hit, (h) => {
 })
 
 // ---------- Карандаш: преподаватель правит эталон прямо в плеере ----------
-const p = usePlay(), cr = inject('exCourse', null)
+const cr = inject('exCourse', null)
 const canFix = computed(() => !!(cr?.canWrite && cr.item && !props.edit && !props.idle && props.done))
 const draft = ref(null), saving = ref(false), saveErr = ref('')          // draft === null — не правим
 const fix = () => { draft.value = props.step.ideal || ''; saveErr.value = '' }
@@ -59,9 +57,7 @@ async function save() {
     if (!r.ok) throw new Error(String(r.status))
     step.ideal = (await r.json()).ideal
     if (step !== props.step) return
-    draft.value = null
-    await nextTick()
-    if (trTxt.value) { liveRes(); if (props.done && p?.st.kp) { p.st.kp = kpResult(step); p.st.res = p.st.kp.ok } }          // итог после «Готово» — по новому эталону
+    draft.value = null          // итог «Готово» не пересчитываем: процент остаётся тем, что набран по прежнему эталону
   } catch (e) { saveErr.value = `Не сохранилось (${e.message}). Попробуйте ещё раз` } finally { saving.value = false }
 }
 

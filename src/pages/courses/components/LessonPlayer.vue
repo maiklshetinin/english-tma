@@ -6,7 +6,7 @@
 // В конструкторе (single) показывает один экран без перемешивания — чтобы правки было видно на месте.
 // На ветке урока в редакторе (embedded) — один живой экран: отвечаешь, «Продолжить» → emit('next', счёт экрана);
 // прогресс (pct) и итог (stats) приходят от ветки; на итоге — «Заново» и «Во весь экран».
-import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
+import { shallowRef, ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
 import { useTelegram } from '../../../composables/useTelegram'
 import { sfxResult, sfxTick } from '../../../composables/useSfx'
 import BackButton from '../../../components/BackButton.vue'
@@ -49,7 +49,11 @@ const score = reactive({ ok: 0, all: 0 })
 // Как в Busuu: ошибся в упражнении — оно встаёт в конец урока, пока не ответишь верно (только при прохождении урока, не в редакторе)
 const retry = !props.single && !props.embedded
 const seq = ref(props.steps.map((_, k) => k))                          // очередь экранов: номера в steps, ошибочные добавляются в конец
-watch(() => props.steps, (v) => { seq.value = v.map((_, k) => k) })
+// Урок «тот же», пока в нём те же экраны в том же порядке. CourseViewer пересобирает массив и без смены урока (поправили эталон карандашом — список заново фильтруется по stepIssue):
+// на новый массив с теми же экранами не реагируем, иначе сбросились бы надиктованное, время и очередь повторов
+const list = shallowRef(props.steps)
+watch(() => props.steps, (v) => { const o = list.value; if (v.length !== o.length || v.some((s, k) => s !== o[k])) list.value = v })
+watch(list, (v) => { seq.value = v.map((_, k) => k) })
 
 const cur = computed(() => (retry ? seq.value[i.value] : i.value))
 const step = computed(() => props.steps[cur.value])
@@ -326,7 +330,7 @@ function flushKp() {
   emit('answer', { ...a, ok: g > 1, grade: g })          // ok — «зачтено» для навыков, ошибок урока и счётчиков Review; сама оценка — в память экрана (FSRS)
 }
 // всё объявлено — теперь можно запускать (immediate вызывает setup сразу)
-watch([i, () => (props.single || props.embedded ? JSON.stringify(step.value) : props.steps)], setup, { immediate: true })     // в конструкторе — заново при каждой правке
+watch([i, () => (props.single || props.embedded ? JSON.stringify(step.value) : list.value)], setup, { immediate: true })     // в конструкторе — заново при каждой правке
 watch(() => props.start, (v) => { i.value = v })          // ветка в редакторе: экраны добавили / переставили — этот кадр показывает свой экран
 watch(isFinal, (v) => { if (v && !endT.value) { endT.value = Date.now(); emit('done', { ...score, sec: Math.round(spent.value / 1000) }) } }, { immediate: true })          // sec — сумма времён выполнения (24.11.2026)
 const onKey = (e) => { if (kpBar.value && /^[1-4]$/.test(e.key) && !/INPUT|TEXTAREA/.test(e.target?.tagName)) { grade(+e.key); return }
