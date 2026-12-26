@@ -1,5 +1,5 @@
 // Оформление эталона: **жирный**, _курсив_, ==оранжевый==, __подчёркнутый__, {#a1b2c3:…} (свой цвет), {red:…} {green:…} {blue:…}, «• » — пункт. Чистые функции, без импортов.
-export const COLORS = { orange: '#c2650c', red: '#c62828', green: '#2e7d32', blue: '#1f5fbf' }
+export const COLORS = { orange: '#cd8a30', red: '#db153b', green: '#2e7d32', blue: '#1fadff' }
 const ALNUM = /[\p{L}\p{N}]/u
 
 /** разметка → [{ ch, b, i, c }] без служебных знаков */

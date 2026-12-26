@@ -158,8 +158,8 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 /* оформление эталона; цвет — только у открытых слов: размытые и «не прозвучало» красятся по состоянию */
 .kbtxq .fb { font-weight: 700 } .kbtxq .fi { font-style: italic } .kbtxq .fu { text-decoration: underline; text-underline-offset: 3px }
 .kbtxq :is(.on, .nw, .ms, .pk) .c-own, .kbtxq > .c-own { color: var(--c) }
-.kbtxq :is(.on, .nw, .ms, .pk) .c-orange, .kbtxq > .c-orange { color: #c2650c } .kbtxq :is(.on, .nw, .ms, .pk) .c-red, .kbtxq > .c-red { color: #c62828 }
-.kbtxq :is(.on, .nw, .ms, .pk) .c-green, .kbtxq > .c-green { color: #2e7d32 } .kbtxq :is(.on, .nw, .ms, .pk) .c-blue, .kbtxq > .c-blue { color: #1f5fbf }
+.kbtxq :is(.on, .nw, .ms, .pk) .c-orange, .kbtxq > .c-orange { color: #cd8a30 } .kbtxq :is(.on, .nw, .ms, .pk) .c-red, .kbtxq > .c-red { color: #db153b }
+.kbtxq :is(.on, .nw, .ms, .pk) .c-green, .kbtxq > .c-green { color: #2e7d32 } .kbtxq :is(.on, .nw, .ms, .pk) .c-blue, .kbtxq > .c-blue { color: #1fadff }
 /* расшифровка Transcribe */
 .kbhr { display: flex; flex-direction: column; margin: 0 0 10px; padding: 4px 16px; border-radius: 16px; background: #fff6e8; border: 1px solid #f1dcbc }
 .kbhr { position: relative } .kbhr.cp .kbhl { padding-right: 28px }          /* место под кнопку — текст под неё не заезжает */

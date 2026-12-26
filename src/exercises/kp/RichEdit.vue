@@ -5,7 +5,8 @@ import { COLORS, parse, serialize, runs } from './rich'
 const props = defineProps({ modelValue: { type: String, default: '' } })
 const emit = defineEmits(['update:modelValue'])
 const box = ref(null), wrap = ref(null), menu = ref(null)          // menu — где показать: { x, y }
-const NAMES = { orange: 'Оранжевый', red: 'Красный', green: 'Зелёный', blue: 'Синий' }
+// цвета меню: имя из набора или свой #rrggbb; «green» в меню нет, но старый зелёный текст читается
+const MENU = { orange: 'Оранжевый', '#7b4224': 'Коричневый', red: 'Красный', blue: 'Голубой', '#5e17eb': 'Фиолетовый', '#cb6ce6': 'Сиреневый' }
 const BYCOLOR = Object.fromEntries(Object.entries(COLORS).map(([n, h]) => [h, n]))
 const BASE = '#351a05'
 /** любой цвет из поля → '' (обычный), имя из набора или свой #rrggbb */
@@ -66,11 +67,11 @@ function place() {
   const s = window.getSelection()
   if (!box.value || !s?.rangeCount || s.isCollapsed || !box.value.contains(s.anchorNode) || !box.value.contains(s.focusNode)) { menu.value = null; return }
   const r = s.getRangeAt(0).getBoundingClientRect(), w = wrap.value.getBoundingClientRect()
-  const half = Math.min(205, w.width / 2)
+  const half = Math.min(235, w.width / 2)
   menu.value = { x: Math.max(half, Math.min(w.width - half, r.left + r.width / 2 - w.left)), y: r.top - w.top }
 }
 function cmd(name, val) { box.value.focus(); document.execCommand(name, false, val); sync(); place() }
-const color = (c) => cmd('foreColor', c ? COLORS[c] : BASE)
+const color = (c) => cmd('foreColor', c ? COLORS[c] || c : BASE)
 function paste(e) { document.execCommand('insertText', false, e.clipboardData.getData('text/plain')) }
 
 onMounted(() => {
@@ -88,7 +89,7 @@ onBeforeUnmount(() => document.removeEventListener('selectionchange', place))
       <button type="button" title="Жирный (Ctrl+B)" @click="cmd('bold')"><b>Ж</b></button>
       <button type="button" title="Курсив (Ctrl+I)" @click="cmd('italic')"><i>К</i></button>
       <button type="button" title="Подчеркнуть (Ctrl+U)" @click="cmd('underline')"><u>Ч</u></button>
-      <button v-for="(h, n) in COLORS" :key="n" type="button" :title="NAMES[n]" :aria-label="NAMES[n]" @click="color(n)"><span :style="{ background: h }" /></button>
+      <button v-for="(name, c) in MENU" :key="c" type="button" :title="name" :aria-label="name" @click="color(c)"><span :style="{ background: COLORS[c] || c }" /></button>
       <button v-if="canDrop" type="button" title="Пипетка: взять цвет с экрана" aria-label="Пипетка" @click="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4 9-9 3 3-9 9zM13 6l5 5M15 8l3-4 2 2-4 3" /></svg></button>
       <button type="button" title="Свой цвет из палитры" aria-label="Свой цвет из палитры" @click="palette"><span class="any" /></button>
       <button type="button" title="Обычный цвет" @click="color('')"><span class="def" /></button>
