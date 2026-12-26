@@ -161,8 +161,8 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbtxq :is(.on, .nw, .ms, .pk) .c-orange, .kbtxq > .c-orange { color: #c2650c } .kbtxq :is(.on, .nw, .ms, .pk) .c-red, .kbtxq > .c-red { color: #c62828 }
 .kbtxq :is(.on, .nw, .ms, .pk) .c-green, .kbtxq > .c-green { color: #2e7d32 } .kbtxq :is(.on, .nw, .ms, .pk) .c-blue, .kbtxq > .c-blue { color: #1f5fbf }
 /* расшифровка Transcribe */
-.kbhr { display: flex; flex-direction: column; margin: 0 0 10px; padding: 4px 5px; border-radius: 16px; background: #fff6e8; border: 1px solid #f1dcbc }
-.kbhr { position: relative } .kbhr.cp .kbhl { padding-right: 36px }          /* место под кнопку — текст под неё не заезжает */
+.kbhr { display: flex; flex-direction: column; margin: 0 0 10px; padding: 4px 16px; border-radius: 16px; background: #fff6e8; border: 1px solid #f1dcbc }
+.kbhr { position: relative } .kbhr.cp .kbhl { padding-right: 28px }          /* место под кнопку — текст под неё не заезжает */
 .kbcp { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: #f2dab5; color: #7b4224; cursor: pointer }
 .kbcp:hover { background: #ebcd9f } .kbcp.ok, .kbcp.ok:hover { background: #d7ffb8; color: #2e8b00 }
 .kbcp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
@@ -177,5 +177,6 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 @media (max-width: 899px) { .kbtx:not(.kbfx) { margin-top: -10px } }          /* на узком экране gap 14px */
 /* эталон без боковых полей — текст от края до края подложек; по ширине — только на широком экране */
 .kbtx:not(.kbfx) { padding-left: 0; padding-right: 0; border-left: 0; border-right: 0 }
+.kbtx:not(.kbfx) .kbtxq { padding: 0 5px }
 @media (min-width: 561px) { .kbtx:not(.kbfx) .kbtxq { text-align: justify } }
 </style>
