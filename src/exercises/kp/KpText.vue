@@ -146,7 +146,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kptx { position: relative; margin: -4px 0 10px }
 @media (min-width: 900px) { :global(.lp:not(.embedded):not(.single)) .kptx { margin-top: -8px } }
 .kbtx { margin: 0 0 10px; padding: 16px 20px 18px; border-radius: 20px; background: #fff6e8; border: 1px solid #f1dcbc; display: flex; flex-direction: column; gap: 12px }
-.kbtxq { margin: 0; font-family: 'PT Serif', Georgia, serif; font-size: 19px; font-weight: 400; line-height: 1.75; color: #351a05; user-select: text; -webkit-user-select: text; cursor: text }
+.kbtxq { margin: 0; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 21px; font-weight: 400; -webkit-text-stroke: .2px; line-height: 1.65; color: #1c0f05; user-select: text; -webkit-user-select: text; cursor: text }
 /* выделение должно работать, даже если внешняя оболочка (плеер, холст редактора) запретила его на всём окне */
 .kptx .kbtxq, .kptx .kbtxq * { user-select: text !important; -webkit-user-select: text !important }
 .kbtxq ::selection { background: #f5c46b; color: #351a05 }          /* выделение слов эталона */
@@ -154,9 +154,9 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #7b4224; background: #fff3dc; border-radius: 3px } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
 .kbtxq .ms { color: #b3261e; opacity: .8; text-decoration: underline dashed rgba(179, 38, 30, .45); text-underline-offset: 4px }
 .kbtxq .pk { background: #fff3dc; border-radius: 4px; box-shadow: 0 0 0 1px #e9c99c; color: #7b4224 } .kbtxq .hd { cursor: pointer }
-@media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 16px } }
+@media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 18px } }
 /* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
-@container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 16px } }
+@container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 18px } }
 /* оформление эталона; цвет — только у открытых слов: размытые и «не прозвучало» красятся по состоянию */
 .kbtxq .fb { font-weight: 700 } .kbtxq .fi { font-style: italic } .kbtxq .fu { text-decoration: underline; text-underline-offset: 3px }
 .kbtxq :is(.on, .nw, .ms, .pk) .c-own, .kbtxq > .c-own { color: var(--c) }
@@ -173,4 +173,6 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbhl { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding: 9px 0; font-size: 15px; font-weight: 600; color: #5c4632; line-height: 1.4; word-break: break-word }
 .kbhl + .kbhl { border-top: 1px solid #f1dcbc }
 .kbhl .em { color: #b9a58d; font-weight: 500 }
+/* эталон без карточки — прямо на фоне (редактор карандаша рамку сохраняет) */
+.kbtx:not(.kbfx) { background: transparent; border-color: transparent }
 </style>

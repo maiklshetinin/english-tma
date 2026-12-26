@@ -202,8 +202,8 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 /* вопрос — как заголовок вопроса в ответах домашки: номер и текст на подложке, звезда наползает слева */
 .kqw { position: relative; flex: 1; min-width: 0; display: flex; align-items: center }
 .kq:has(.kqtx) { min-height: 0 }          /* 26.11.2026: без пустоты под вопросом — ниже сразу эталон / список */
-.kqw.kqtx { align-items: stretch; border-radius: 10px; background: #f2dab5 } .kqw.kqtx .kqt { background: transparent }
-.kqw.kqtx .krb.kx { align-self: center; margin: 0 0 0 2px; border-radius: 10px }          /* 29.11.2026: вопрос в 2 строки — «Эталон» по центру плашки по высоте, вплотную к правому краю (без полоски фона справа), скругление как у плашки (10px) */
+.kqw.kqtx { align-items: stretch; border-radius: 24px; background: #fdf2e4 } .kqw.kqtx .kqt { background: transparent }
+.kqw.kqtx .krb.kx { align-self: center; margin: 0 0 0 2px; border-radius: 24px }          /* 29.11.2026: вопрос в 2 строки — «Эталон» по центру плашки по высоте, вплотную к правому краю (без полоски фона справа), скругление как у плашки (10px) */
 .kqg { flex: none; display: flex; align-items: center; gap: 6px; margin: 6px 0; padding: 0 12px; border-left: 1px solid rgba(123, 66, 36, .18) }
 .kqg svg { width: 34px; height: 19px; overflow: visible } .kqg .tr { fill: none; stroke: rgba(0, 0, 0, .1); stroke-width: 13; stroke-linecap: round }
 .kqg .fl { fill: none; stroke: #ff9600; stroke-width: 13; stroke-linecap: round } .kqg.ok .fl { stroke: #58cc02 } .kqg.low .fl { stroke: #ff4b4b }
@@ -228,7 +228,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   .kqh .krb.kx { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 2px 0 0; padding: 0; border-radius: 12px } .kqh .krb.kx svg { display: block; width: 20px; height: 20px; min-width: 20px }          /* глаз был крошечный и прижат к углу (25.11.2026) */
   .kqw.kqtx .kqg, .kqw.kqtx ~ .krb.kx:not(.kxh), .kq .krb.kx:not(.kxh) { display: none }
 }
-.kqt { flex: 1; min-width: 0; padding: 5px 12px; border-radius: 10px; background: #f2dab5; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 22px; font-style: italic; font-weight: 700; line-height: 1.3; color: #7b4224 }
+.kqt { flex: 1; min-width: 0; padding: 7px 18px; border-radius: 24px; background: #fdf2e4; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 22px; font-style: italic; font-weight: 700; line-height: 1.3; color: #7b4224 }
 .kqt :deep(.exf) { background: transparent } .kqn { margin-right: .3em }
 .kst { flex: none; width: 30px; height: 30px; margin: 0 -9px 0 -6px; padding: 0; border: 0; background: none; position: relative; z-index: 1 } button.kst { cursor: pointer }
 .kst svg { display: block; width: 100%; height: 100% } .kst .s1 { fill: #ff3b3b } .kst .s2 { fill: #d10f0f }
@@ -321,7 +321,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kjw { position: relative; display: inline-flex }
 @media (min-width: 900px) {
   .lp:not(.embedded):not(.single) .kqt, .lp:not(.embedded):not(.single) .kr { font-size: 20px }
-  .lp:not(.embedded):not(.single) .kqt { font-size: 26px }
+  .lp:not(.embedded):not(.single) .kqt { font-size: 29px }
   .lp:not(.embedded):not(.single) .ka { height: 150px; font-size: 18px }
   .lp:not(.embedded):not(.single) .ka.done { height: auto }          /* 20.11.2026: высота 150 перебивала «после проверки — по тексту», длинный ответ наезжал на «Не прозвучало» */
 }
@@ -342,4 +342,9 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .krb.kx { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border-radius: 12px; background: #f2dab5; color: #7b4224 } .krb.kx:hover { background: #ebcd9f }          /* 26.11.2026: скрыт — цвет плашки вопроса */
 .kxp { flex: none; margin-left: 6px; padding: 3px 9px; border-radius: 999px; background: #fff6e8; box-shadow: inset 0 0 0 1px #f1dcbc; color: #cd8a30; font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums } .kxp.bad { color: #d92d20 }          /* «· текст»: процент — в строке вопроса */
 .krb.kx.on { background: #7b4224; color: #fff } .krb.kx svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round }
+/* без общей подложки: плашка только у вопроса, спидометр и кнопка «Эталон» стоят сами; кнопка всегда коричневая */
+.kqw.kqtx { background: transparent; align-items: center; gap: 8px }
+.kqw.kqtx .kqt { background: #fdf2e4 }
+.kqw.kqtx .kqg { border-left: 0 }
+.krb.kx, .krb.kx:hover, .krb.kx.on { background: #7b4224; color: #fff }
 </style>
