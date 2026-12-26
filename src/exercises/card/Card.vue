@@ -89,7 +89,7 @@ const IC = {
       <ExText v-else v-model="step.word" tag="b" ph="слово или фраза" />
       <textarea v-if="fix" v-model="step.tr" class="in tr" rows="1" :aria-label="J.fields.tr.label" @keydown.stop @keydown.enter.exact.prevent="done" @keydown.esc.stop="cancel" />
       <ExText v-else-if="p.edit || p.st.done" v-model="step.tr" tag="span" ph="перевод" />
-      <span v-else aria-hidden="true">&nbsp;</span>          <!-- место под перевод: при «Показать ответ» ничего не прыгает -->
+      <span v-else class="ghost" :data-tr="step.tr" aria-hidden="true" />          <!-- место под перевод ровно по его высоте (он может быть в несколько строк): при «Показать ответ» ничего не прыгает -->
 
       <!-- звук: место занято всегда, поэтому правка не сдвигает карточку -->
       <div v-if="can && !p.edit" class="dock" :class="{ on: fix }">
@@ -112,6 +112,7 @@ const IC = {
 .wcd > b { font-size: 30px }
 .wcd > span { font-size: 22px; color: var(--hint) }
 .wcd.low { margin-block: auto }
+.ghost::after { content: attr(data-tr); visibility: hidden }          /* невидимый перевод: занимает своё место, но в тексте страницы его нет */
 .wcd.top { padding-top: 54px }          /* своя строка для карандаша и ✕ ✓ — иначе они ложатся на плашку звука; место занято и до «Показать ответ», карточка не прыгает */
 /* правка: мягкая голубая подсветка */
 .wcd.ed { background: color-mix(in srgb, var(--blue) 10%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--blue) 32%, transparent) }
