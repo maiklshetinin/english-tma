@@ -149,9 +149,9 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kptx .kbtxq, .kptx .kbtxq * { user-select: text !important; -webkit-user-select: text !important }
 .kbtxq ::selection { background: #f5c46b; color: #351a05 }          /* выделение слов эталона */
 /* слова эталона: размыто — не сказано, открыто — сказано */
-.kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #7b4224 } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
+.kbtxq .bt { font-style: normal; color: #c9a77c; filter: blur(4px); cursor: pointer } .kbtxq .bt.pk { filter: none; color: #1c0f05 } .kbtxq .hd { color: #c9a77c; filter: blur(5px) } .kbtxq .nw { background: #fde3b4; box-shadow: 0 2px 0 #cd8a30; border-radius: 3px; transition: background 1s }
 .kbtxq .ms { color: #b3261e; opacity: .8; text-decoration: underline dashed rgba(179, 38, 30, .45); text-underline-offset: 4px }
-.kbtxq .pk { color: #7b4224 } .kbtxq .hd { cursor: pointer }
+.kbtxq .pk { color: #1c0f05 } .kbtxq .hd { cursor: pointer }
 @media (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 20px } }
 /* то же в карточке редактора: ширина — по карточке (390), а не по окну браузера */
 @container lpc (max-width: 560px) { .kbtx { padding: 12px 14px } .kbtxq { font-size: 20px } }

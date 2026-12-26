@@ -356,7 +356,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kqw.kqtx .kqg { margin-left: auto }
 /* звезда — на левом верхнем углу подложки, как в PDF */
 .kq:has(.kst) { padding-top: 8px }
-.kqw.kqtx .kst { position: absolute; left: -28px; top: 0; width: 33px; height: 33px; margin: 0; transform: rotate(-12deg) }          /* звезда — слева от плашки, напротив первой строки */
+.kqw.kqtx .kst { position: absolute; left: -21px; top: 3px; width: 28px; height: 28px; margin: 0; transform: rotate(-12deg) }          /* звезда — слева от плашки, напротив первой строки */
 @media (max-width: 560px) { .kqw.kqtx .kst { left: -12px; top: 5px; width: 22px; height: 22px } }
 @container lpc (max-width: 560px) { .kqw.kqtx .kst { left: -12px; top: 5px; width: 22px; height: 22px } }
 </style>
