@@ -175,7 +175,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbtx:not(.kbfx) { background: transparent; border-color: transparent }
 .kbtx:not(.kbfx) { margin-top: -14px; padding-top: 0; padding-bottom: 8px }          /* эталон — вплотную под вопросом, как в PDF: гасим gap плеера (18px) вместе с -4px у .kptx */
 @media (max-width: 899px) { .kbtx:not(.kbfx) { margin-top: -10px } }          /* на узком экране gap 14px */
-/* поля эталона равные и по тексту вопроса (17px + 1px рамки = 18px); по ширине — только на широком экране */
-.kbtx:not(.kbfx) { padding-left: 17px; padding-right: 17px }
+/* эталон без боковых полей — текст от края до края подложек; по ширине — только на широком экране */
+.kbtx:not(.kbfx) { padding-left: 0; padding-right: 0; border-left: 0; border-right: 0 }
 @media (min-width: 561px) { .kbtx:not(.kbfx) .kbtxq { text-align: justify } }
 </style>
