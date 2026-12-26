@@ -344,12 +344,12 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .krb.kx.on { background: #7b4224; color: #fff } .krb.kx svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round }
 /* без общей подложки: плашка только у вопроса, спидометр и кнопка «Эталон» стоят сами; кнопка всегда коричневая */
 .kqw.kqtx { background: transparent; align-items: center; gap: 8px }
-.kqw.kqtx .kqt { background: #fdf2e4; -webkit-text-stroke: .4px }          /* жирный Times чуть плотнее, как заголовки в PDF */
+.kqw.kqtx .kqt { background: #f3dbb4; font-style: normal; font-weight: 400; color: #351a05; -webkit-text-stroke: .2px }          /* вопрос — как в PDF: прямой Times на бежевой плашке */
 .kqw.kqtx .kqg { border-left: 0 }
 .krb.kx, .krb.kx:hover, .krb.kx.on { background: #7b4224; color: #fff }
 /* подложка вопроса — по длине текста, спидометр и «Эталон» остаются справа */
 .kqw.kqtx .kqt { flex: 0 1 auto }
-.kqw.kqtx .kqt { padding-left: 5px; padding-right: 5px }          /* вопрос — боковые поля 5px, как у эталона */
+.kqw.kqtx .kqt { padding-left: 9px; padding-right: 9px }          /* вопрос — боковые поля 9px, как у эталона */
 .kq:has(.kst) .kqw.kqtx .kqt { padding-left: 14px }          /* у вопроса со звездой — место, чтобы она не легла на номер */
 .kqw.kqtx .kqg { margin-left: auto }
 /* звезда — на левом верхнем углу подложки, как в PDF */

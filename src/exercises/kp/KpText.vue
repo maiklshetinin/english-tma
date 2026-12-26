@@ -177,6 +177,6 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 @media (max-width: 899px) { .kbtx:not(.kbfx) { margin-top: -10px } }          /* на узком экране gap 14px */
 /* эталон без боковых полей — текст от края до края подложек; по ширине — только на широком экране */
 .kbtx:not(.kbfx) { padding-left: 0; padding-right: 0; border-left: 0; border-right: 0 }
-.kbtx:not(.kbfx) .kbtxq { padding: 0 5px }
+.kbtx:not(.kbfx) .kbtxq { padding: 0 9px }
 @media (min-width: 561px) { .kbtx:not(.kbfx) .kbtxq { text-align: justify } }
 </style>
