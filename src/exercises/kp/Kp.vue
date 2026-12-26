@@ -349,6 +349,8 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .krb.kx, .krb.kx:hover, .krb.kx.on { background: #7b4224; color: #fff }
 /* подложка вопроса — по длине текста, спидометр и «Эталон» остаются справа */
 .kqw.kqtx .kqt { flex: 0 1 auto }
+.kqw.kqtx .kqt { padding-left: 0; padding-right: 0 }          /* вопрос — без боковых полей, вровень с эталоном */
+.kq:has(.kst) .kqw.kqtx .kqt { padding-left: 14px }          /* у вопроса со звездой — место, чтобы она не легла на номер */
 .kqw.kqtx .kqg { margin-left: auto }
 /* звезда — на левом верхнем углу подложки, как в PDF */
 .kq:has(.kst) { padding-top: 8px }
