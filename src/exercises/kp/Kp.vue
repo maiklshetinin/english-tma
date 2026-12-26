@@ -321,7 +321,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kjw { position: relative; display: inline-flex }
 @media (min-width: 900px) {
   .lp:not(.embedded):not(.single) .kqt, .lp:not(.embedded):not(.single) .kr { font-size: 20px }
-  .lp:not(.embedded):not(.single) .kqt { font-size: 29px }
+  .lp:not(.embedded):not(.single) .kqt { font-size: 23px }
   .lp:not(.embedded):not(.single) .ka { height: 150px; font-size: 18px }
   .lp:not(.embedded):not(.single) .ka.done { height: auto }          /* 20.11.2026: высота 150 перебивала «после проверки — по тексту», длинный ответ наезжал на «Не прозвучало» */
 }
@@ -344,7 +344,9 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .krb.kx.on { background: #7b4224; color: #fff } .krb.kx svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round }
 /* без общей подложки: плашка только у вопроса, спидометр и кнопка «Эталон» стоят сами; кнопка всегда коричневая */
 .kqw.kqtx { background: transparent; align-items: center; gap: 8px }
-.kqw.kqtx .kqt { background: #f3dbb4; font-style: normal; font-weight: 400; color: #351a05; -webkit-text-stroke: .2px }          /* вопрос — как в PDF: прямой Times на бежевой плашке */
+.kqw.kqtx .kqt { background: #f3dbb4; font-size: 23px; font-style: normal; font-weight: 400; color: #351a05; -webkit-text-stroke: .2px }          /* вопрос — как в PDF: прямой Times на бежевой плашке */
+@media (max-width: 560px) { .kqw.kqtx .kqt { font-size: 20px } }          /* на телефоне эталон 20px — вопрос такой же */
+@container lpc (max-width: 560px) { .kqw.kqtx .kqt { font-size: 20px } }
 .kqw.kqtx .kqg { border-left: 0 }
 .krb.kx, .krb.kx:hover, .krb.kx.on { background: #7b4224; color: #fff }
 /* подложка вопроса — по длине текста, спидометр и «Эталон» остаются справа */
