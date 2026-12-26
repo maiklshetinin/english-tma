@@ -175,4 +175,5 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbhl .em { color: #b9a58d; font-weight: 500 }
 /* эталон без карточки — прямо на фоне (редактор карандаша рамку сохраняет) */
 .kbtx:not(.kbfx) { background: transparent; border-color: transparent }
+.kbtx:not(.kbfx) { margin-top: -6px; padding-top: 0; padding-bottom: 8px }          /* эталон — сразу под вопросом, как в PDF */
 </style>

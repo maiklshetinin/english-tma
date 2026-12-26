@@ -344,7 +344,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .krb.kx.on { background: #7b4224; color: #fff } .krb.kx svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round }
 /* без общей подложки: плашка только у вопроса, спидометр и кнопка «Эталон» стоят сами; кнопка всегда коричневая */
 .kqw.kqtx { background: transparent; align-items: center; gap: 8px }
-.kqw.kqtx .kqt { background: #fdf2e4 }
+.kqw.kqtx .kqt { background: #fdf2e4; -webkit-text-stroke: .4px }          /* жирный Times чуть плотнее, как заголовки в PDF */
 .kqw.kqtx .kqg { border-left: 0 }
 .krb.kx, .krb.kx:hover, .krb.kx.on { background: #7b4224; color: #fff }
 </style>
