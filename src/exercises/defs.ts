@@ -2,19 +2,19 @@
 // Здесь только чистые описания (def.ts), без .vue: этот файл тянет utils/lesson.ts, а не наоборот.
 // Упражнения, которых тут ещё нет (mf), живут по-старому — их типы зашиты в utils/lesson.ts и LessonPlayer.vue (идёт перенос, см. MIGRATION.md).
 import type { ExerciseDef } from './_core/define'
-import odd from './odd/def'
-import tip from './tip/def'
-import intro from './intro/def'
-import speak from './speak/def'
-import pairs from './pairs/def'
-import choice from './choice/def'
-import order from './order/def'
-import gap from './gap/def'
-import answer from './answer/def'
-import sort from './sort/def'
+import odd from './uchebnik/odd/def'
+import tip from './busuu/tip/def'
+import intro from './busuu/intro/def'
+import speak from './busuu/speak/def'
+import pairs from './busuu/pairs/def'
+import choice from './busuu/choice/def'
+import order from './busuu/order/def'
+import gap from './busuu/gap/def'
+import answer from './busuu/answer/def'
+import sort from './uchebnik/sort/def'
 import talk from './talk/def'
-import kp from './kp/def'
-import card from './card/def'
+import kp from './karta-polaka/kp/def'
+import card from './karta-polaka/card/def'
 
 /** ← сюда одна строка на каждое перенесённое упражнение (и import выше) */
 export const DEFS: ExerciseDef[] = [odd, tip, intro, speak, pairs, choice, order, gap, answer, sort, kp, talk, card]          // kp перед talk: в меню вкладки «Karta Polaka» «Ответ по смыслу» стоит первым

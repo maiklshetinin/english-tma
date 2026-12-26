@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { assemble } from './assemble'
-import { BALL } from './kp/defaults'
+import { BALL } from './karta-polaka/kp/defaults'
 
 describe('«Как собирается»: что уйдёт в модели', () => {
   it('«Ответ по смыслу»: роль стенографа с подставленными вопросом и эталоном, функция heard, порог', () => {

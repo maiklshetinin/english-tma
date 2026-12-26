@@ -1,5 +1,5 @@
 <script setup>
-// Вкладка «ИИ» панели разработчика (19.11.2026): мост с чатом для упражнения «Ответ по смыслу» (src/exercises/kp).
+// Вкладка «ИИ» панели разработчика (19.11.2026): мост с чатом для упражнения «Ответ по смыслу» (src/exercises/karta-polaka/kp).
 // Ключей Gemini больше нет: проверку делает открытый чат (ChatGPT / Gemini / Claude) в браузере преподавателя — скрипт Tampermonkey
 // public/ai-bridge.user.js забирает задания с сервера (server/ai.ts) и отдаёт ответ чата. Здесь — в сети ли мост и строка подключения.
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'

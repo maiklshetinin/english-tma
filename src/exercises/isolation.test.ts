@@ -21,7 +21,7 @@ const WIRING = ['exercises/defs.ts', 'exercises/index.js']          // две с
 
 /** файлы вне папки типа, которые на него ссылаются: импортом (кроме подключения и allow) и именем (idRe, кроме allow) */
 function leaks(kind: string, idRe: RegExp, allow: string[] = []) {
-  const outside = code.filter((p) => !rel(p).startsWith(`exercises/${kind}/`))
+  const outside = code.filter((p) => !new RegExp(`^exercises/([^/]+/)?${kind}/`).test(rel(p)))
   const imp = new RegExp(`from\\s+['"][^'"]*/${kind}/|import\\.meta\\.glob\\([^)]*${kind}`)
   return {
     imports: outside.filter((p) => !WIRING.includes(rel(p)) && !allow.includes(rel(p)) && imp.test(read(p))).map(rel),
@@ -40,7 +40,7 @@ describe('перенесённый тип talk подключён в одном 
 })
 
 describe('перенесённый тип kp подключён в одном месте', () => {
-  it('из exercises/kp/ импортирует только плеер (kpResult) — кроме defs.ts и index.js', () => {
+  it('из exercises/karta-polaka/kp/ импортирует только плеер (kpResult) — кроме defs.ts и index.js', () => {
     expect(leaks('kp', /^$/, [PLAYER]).imports).toEqual([])
   })
   it('kind и id плитки не зашиты в код вне папки (кроме плеера и подписи слова в CourseViewer)', () => {

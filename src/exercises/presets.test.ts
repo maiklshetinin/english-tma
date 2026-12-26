@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { setPresets } from './presets'
 import { presetJson, presetFromJson, presetKeys } from './presetJson'
-import { kpCfg } from './kp/defaults'
+import { kpCfg } from './karta-polaka/kp/defaults'
 import { talkCfg } from './talk/defaults'
 import { stepJson, applyStepJson } from '../utils/lesson'
 

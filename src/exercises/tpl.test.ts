@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import { DEFS, defOf } from './defs'
 import { tplOf, BOOK, fishStep, newStep } from '../utils/lesson'
-import { isWhole, hasHint } from './gap/model'
+import { isWhole, hasHint } from './busuu/gap/model'
 
 function legacyTplOf(s: any): string {
   if (s.bk && BOOK[s.bk]) return (s.bs === 'page' ? 'pg_' : '') + s.bk          // экран из группы «Тест · упражнения Насти» / «Учебник 1:1»

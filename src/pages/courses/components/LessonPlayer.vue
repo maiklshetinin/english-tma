@@ -19,8 +19,8 @@ import { defOf } from '../../../exercises/defs'          // перенесённ
 import { providePlay, useEdit } from '../../../exercises/ctx'
 import { durExact } from '../../../utils/runlog'
 import { lg } from '../../../composables/useLessonGraphs'
-import { kpResult } from '../../../exercises/kp/check'
-import { mfFields, mfCheck } from '../../../exercises/mf/data'
+import { kpResult } from '../../../exercises/karta-polaka/kp/check'
+import { mfFields, mfCheck } from '../../../exercises/murphy/mf/data'
 import { orderParts, gapParts, gapOk, gapList, BOOK, twCheck, speechMatch, isAuto } from '../../../utils/lesson'
 
 const props = defineProps({
@@ -360,7 +360,7 @@ function checkAny() {
   if (s.kind === 'sort') return verdict((s.items ?? []).every((_, k) => sortOkAt(k)))
   check()
 }
-// «Ответ по смыслу» (exercises/kp): итог уже посчитан по ходу речи — «Готово» подводит его сразу (kpResult — exercises/kp/check.js)
+// «Ответ по смыслу» (exercises/karta-polaka/kp): итог уже посчитан по ходу речи — «Готово» подводит его сразу (kpResult — exercises/karta-polaka/kp/check.js)
 function kpDone() { st.kp = kpResult(step.value); verdict(st.kp.ok) }
 onMounted(() => { if (!props.mini) addEventListener('keydown', onKey) }); onUnmounted(() => removeEventListener('keydown', onKey))
 

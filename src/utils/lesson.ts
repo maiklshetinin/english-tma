@@ -9,17 +9,17 @@
 //  • gap    — «Заполни пропуск»: фраза с пропуском в [квадратных скобках]; есть варианты (opts) — выбрать плашку, нет — вписать самому.
 //  • answer — «Ответь на вопрос»: фото и вопрос, подсказка; ученик отвечает устно (запись) или письменно, пример ответа — в tr.
 //  • odd    — «Найди лишнее» (книжный, экспериментальный): плитки слов (opts, цвет k), одна лишняя — ans; пояснение — note.
-//  • kp     — «Ответ по смыслу» (Karta Polaka): описан в exercises/kp/def.ts — вопрос (text), эталон (ideal), ответ голосом, слова эталона проявляются по мере речи.
+//  • kp     — «Ответ по смыслу» (Karta Polaka): описан в exercises/karta-polaka/kp/def.ts — вопрос (text), эталон (ideal), ответ голосом, слова эталона проявляются по мере речи.
 //  • sort   — «Распредели по колонкам» (книжный, экспериментальный): 2–3 колонки (cols), фразы (items: w, c — колонка, k — цвет).
 // «Аудиотест» — это «Выбери ответ» с фото вопроса (image) и звуком поверх, ответы текстом (шаблон в TEMPLATES).
 // Файл в поле image / audio / video: https-ссылка (фото и озвучка карточек), ключ файла курса в S3 (t/…/c/…)
 // или «idb:<id>» — файл пока только в этом браузере (без сервера или до загрузки), на сервер такой не уходит.
 
-import { mfClean, mfFields, mfTpl, MF_OPTS } from '../exercises/mf/data'
-import { MF_TPL } from '../exercises/mf/tpl'
+import { mfClean, mfFields, mfTpl, MF_OPTS } from '../exercises/murphy/mf/data'
+import { MF_TPL } from '../exercises/murphy/mf/tpl'
 import { defOf, DEFS } from '../exercises/defs'          // перенесённые упражнения: их тип описан в своей папке, а не тут — exercises/README.md
 import { shuffle, fish } from '../exercises/_core/util'
-import { OPT } from '../exercises/choice/model'
+import { OPT } from '../exercises/busuu/choice/model'
 
 export type StepKind = string          // перенесённые типы — из exercises/defs.ts (добавить / убрать тип можно, не трогая этот файл); тут описаны только ещё не перенесённый mf
 export interface Opt { w: string; t?: string; image?: string; audio?: string; k?: string }
@@ -40,7 +40,7 @@ export interface Step {
   tn?: string; td?: string                                           // своё упражнение из конструктора: название и описание плитки (вместо шаблона)
   bk?: string; bn?: number; bs?: 'page'                                           // из какого задания учебника (BOOK) — группа «Тест · упражнения Насти»; bn — свой номер задания, как в книге
   pv?: number          // пресет типа (24.11.2026): настройки «talkptt-2» из курса поверх базовых — src/exercises/presets.ts
-  mode?: string; no?: string; who?: string; post?: string; two?: boolean; inl?: boolean; copy?: boolean; below?: boolean; hints?: string[]          // «Красный Мерфи» (25.11.2026) — exercises/mf/data.ts
+  mode?: string; no?: string; who?: string; post?: string; two?: boolean; inl?: boolean; copy?: boolean; below?: boolean; hints?: string[]          // «Красный Мерфи» (25.11.2026) — exercises/murphy/mf/data.ts
   banks?: { t: string; w: string[]; x: string[] }[]
   cols?: { t: string }[]; items?: SortItem[]; mix?: boolean; hint?: boolean; tw?: boolean; rows?: number | any[]; cs?: boolean; noEx?: boolean   // tw — «Заполни таблицу» (Настя, 18.11.2026): rows — строк, cs — с учётом регистра, noEx — без образцов; «Распредели по колонкам» / «Найди лишнее»: mix: false — не перемешивать, hint: false — без подсказки
 }
@@ -150,7 +150,7 @@ export const TEMPLATES: { id: string; kind: StepKind; t: string; d: string; tab?
   // остальные перенесённые типы (talk…) — их плитки подключаются сами; порядок меню у них — в редакторе (вкладка, группа: tab / group в def.ts)
   ...DEFS.filter((d) => !LISTED.has(d.kind)).flatMap((d) => tplsOf(d.kind)),
 ]
-// «Красный Мерфи» (25.11.2026): своя вкладка меню — объяснение и упражнения (exercises/mf)
+// «Красный Мерфи» (25.11.2026): своя вкладка меню — объяснение и упражнения (exercises/murphy/mf)
 function mfMake(id: string): Step { const t = MF_TPL.find((x) => x.id === id)!; return { id: stepId(), kind: 'mf', ...JSON.parse(JSON.stringify(t.s)) } }
 for (const t of MF_TPL) TEMPLATES.push({ id: t.id, kind: 'mf', t: t.t, d: t.d, make: () => mfMake(t.id) })
 export const MF_IDS = MF_TPL.map((t) => t.id)
@@ -237,16 +237,16 @@ export function speechMatch(phrase?: string, heard?: string) {
   const n = words.filter(x => srWords(x.w).length).length
   return { words, score: n ? words.filter(x => x.ok).length / n : 0 }
 }
-/** «Заполни таблицу»: раскладка колонок и проверка — в exercises/sort/model.ts (нужны и описанию, и виду, и плееру) */
-export { twLayout, twCheck } from '../exercises/sort/model'
+/** «Заполни таблицу»: раскладка колонок и проверка — в exercises/uchebnik/sort/model.ts (нужны и описанию, и виду, и плееру) */
+export { twLayout, twCheck } from '../exercises/uchebnik/sort/model'
 /** Текст подсказки → кусочки: обычные и **жирные** */
 export const tipParts = (t?: string) => (t ?? '').split(/\*\*(.+?)\*\*/g).map((x, i) => ({ x, b: i % 2 === 1 })).filter(p => p.x)
-/** Фраза с пропуском, верные ответы, пропуски по порядку, сравнение ответа — в exercises/gap/model.ts (нужны и описанию, и виду) */
-export { gapParts, gapAlts, gapOk, gapList, GAPS_MAX, sameAnswer } from '../exercises/gap/model'
-/** Подсказка в скобках, фраза-перевод и «Правильный ответ» — тоже в exercises/gap/model.ts */
-export { hasHint, hintParts, isWhole, gapFull } from '../exercises/gap/model'
-/** Слова фразы и кусочки «Собери фразу / слово» — в exercises/order/model.ts (нужны и описанию, и виду) */
-export { phraseWords, orderParts } from '../exercises/order/model'
+/** Фраза с пропуском, верные ответы, пропуски по порядку, сравнение ответа — в exercises/busuu/gap/model.ts (нужны и описанию, и виду) */
+export { gapParts, gapAlts, gapOk, gapList, GAPS_MAX, sameAnswer } from '../exercises/busuu/gap/model'
+/** Подсказка в скобках, фраза-перевод и «Правильный ответ» — тоже в exercises/busuu/gap/model.ts */
+export { hasHint, hintParts, isWhole, gapFull } from '../exercises/busuu/gap/model'
+/** Слова фразы и кусочки «Собери фразу / слово» — в exercises/busuu/order/model.ts (нужны и описанию, и виду) */
+export { phraseWords, orderParts } from '../exercises/busuu/order/model'
 
 /** Карточка колоды → поля экрана */
 export interface CardLike { id?: string; front: string; back: string; example?: string; exampleTr?: string; image?: string; audio?: string; exampleAudio?: string }
@@ -343,7 +343,7 @@ function stepFrom(o: any): Step | null {
     if (s.ans != null && s.opts && s.ans >= s.opts.length) delete s.ans
   }
   defOf(o.kind)?.sanitize?.(o, s)          // перенесённый тип чистит и дописывает свои поля (talk: настройки разговора; def.ts)
-  if (o.kind === 'mf') { Object.assign(s, mfClean(o)) }          // «Красный Мерфи»: свои поля (exercises/mf/data.ts)
+  if (o.kind === 'mf') { Object.assign(s, mfClean(o)) }          // «Красный Мерфи»: свои поля (exercises/murphy/mf/data.ts)
   if (o.mix === false) s.mix = false
   if (o.hint === false) s.hint = false
   if (Array.isArray(o.cols)) s.cols = o.cols.map((x: any) => ({ t: String(typeof x === 'string' ? x : x?.t ?? '').trim() })).slice(0, SORT_COLS_MAX)

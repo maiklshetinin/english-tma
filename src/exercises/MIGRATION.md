@@ -78,7 +78,7 @@
 | 11 | `mf` | ⬜ | в этой сборке не перенесён: ветки `mf` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
 | 12 | `stt` | ❌ | удалён 09.12.2026 вместе с папкой `stt/`: экраны `stt` при загрузке JSON отбрасываются, сервер тихо пропускает их при сохранении курса |
 | 13 | `talk` | ⬜ | в этой сборке не перенесён: ветки `talk` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
-| 14 | `kp` | ✅ (10.12.2026: `kp/def.ts` + `kp/editor.ts`; плеер пока знает `kp` поимённо — уйдёт с новым интерфейсом плеера) | **08.12.2026: упражнение сведено к одному — `kpblurtext5` (все остальные варианты и флаги `ball*`, `engine`, `dic`, `look`, `plain`, `keys` удалены; всё в `exercises/kp/`: `Kp.vue`, `KpText.vue`, `session.js`, `cover.js`, `defaults.ts`, `kp.json`).** Перенос на `def.ts` теперь проще. До переноса: ветки `kp` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
+| 14 | `kp` | ✅ (10.12.2026: `kp/def.ts` + `kp/editor.ts`; плеер пока знает `kp` поимённо — уйдёт с новым интерфейсом плеера) | **08.12.2026: упражнение сведено к одному — `kpblurtext5` (все остальные варианты и флаги `ball*`, `engine`, `dic`, `look`, `plain`, `keys` удалены; всё в `exercises/karta-polaka/kp/`: `Kp.vue`, `KpText.vue`, `session.js`, `cover.js`, `defaults.ts`, `kp.json`).** Перенос на `def.ts` теперь проще. До переноса: ветки `kp` остались в `lesson.ts` / `LessonPlayer.vue` (в снимке от 05.12.2026 был 🔶) |
 | 15 | общее | ⬜ | `schema.ts`, `requests.ts`, `presets.ts`, `server/courses.ts` берут данные из `DEFS`; убрать однострочники из `lesson.ts`; `StepKind` и `Step` разбить по типам; регистрация через `import.meta.glob` + поле `order`; ленивая загрузка тяжёлых видов |
 
 Статусы: ⬜ не начато · 🔶 в работе · ✅ готово (тесты зелёные, смотрено руками).
@@ -127,7 +127,7 @@
 ```
 Проект: Vue 3, Vite, Pinia. Идёт перенос упражнений из src/exercises на контракт def.ts (по одному типу).
 Прочитай src/exercises/README.md (раздел «Описание типа») и src/exercises/MIGRATION.md целиком.
-Образец — src/exercises/odd/ (def.ts, odd.test.ts), реестр src/exercises/defs.ts, контракт src/exercises/_core/define.ts.
+Образец — src/exercises/uchebnik/odd/ (def.ts, odd.test.ts), реестр src/exercises/defs.ts, контракт src/exercises/_core/define.ts.
 Задача: перенеси следующий ⬜ тип из таблицы статуса (или: <тип>). Следуй «Правилам» и «Как перенести один тип».
 Поведение не менять. Найди ВСЕ упоминания типа грепом. Если контракту не хватает слота — расширь его
 (define.ts + таблица в README + defs.test.ts) и опиши в журнале.
