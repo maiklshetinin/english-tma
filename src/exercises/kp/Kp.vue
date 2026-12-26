@@ -135,7 +135,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
           <button type="button" class="krb kx kxh" :class="{ on: txShow }" :disabled="idle" :title="txShow ? 'Скрыть текст эталона' : 'Показать текст эталона'" @pointerdown.stop @click="txToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg></button>
         </span>
       </Teleport>
-      <div class="kqw" :class="{ kqtx: !p.edit }">
+      <div class="kqw" :class="{ kqtx: !p.edit }" :style="{ '--kqi': step.n ? `${String(step.n).length * 0.5 + 0.55}em` : '0em' }">
         <component :is="p.edit ? 'button' : 'span'" v-if="p.edit || step.star" :type="p.edit ? 'button' : undefined" class="kst" :class="{ off: p.edit && !step.star }" :title="p.edit ? (step.star ? 'Обязательный вопрос (звезда) — убрать' : 'Сделать обязательным (красная звезда)') : 'Ответ нужно знать обязательно'" @click="p.edit && toggleStar()"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 50L38.4 3.4L35.4 37.8Z" class="s1" /><path d="M50 50L38.4 3.4L57.1 32.4Z" class="s2" /><path d="M50 50L90.7 24.6L57.1 32.4Z" class="s1" /><path d="M50 50L90.7 24.6L69.0 51.3Z" class="s2" /><path d="M50 50L86.8 80.9L69.0 51.3Z" class="s1" /><path d="M50 50L86.8 80.9L54.6 68.4Z" class="s2" /><path d="M50 50L32.0 94.5L54.6 68.4Z" class="s1" /><path d="M50 50L32.0 94.5L33.9 60.1Z" class="s2" /><path d="M50 50L2.1 46.7L33.9 60.1Z" class="s1" /><path d="M50 50L2.1 46.7L35.4 37.8Z" class="s2" /></svg></component>
         <ExText v-model="step.text" tag="div" class="kqt" :ph="step.lang === 'en-US' ? 'What did you do yesterday?' : 'Kiedy i jak obchodzimy Mikołajki?'" multi>
           <template #before><span v-if="step.n" class="kqn">{{ step.n }}.</span></template>
@@ -352,9 +352,11 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 /* подложка вопроса — по длине текста, спидометр и «Эталон» остаются справа */
 .kqw.kqtx .kqt { flex: 0 1 auto }
 .kqw.kqtx .kqt { padding-left: 9px; padding-right: 9px }          /* вопрос — боковые поля 9px, как у эталона */
-.kq:has(.kst) .kqw.kqtx .kqt { padding-left: 14px }          /* у вопроса со звездой — место, чтобы она не легла на номер */
+.kqw.kqtx .kqt { padding-left: calc(9px + var(--kqi, 0em)); text-indent: calc(-1 * var(--kqi, 0em)) }          /* перенос вопроса — под текстом, а не под номером (как в PDF) */
 .kqw.kqtx .kqg { margin-left: auto }
 /* звезда — на левом верхнем углу подложки, как в PDF */
 .kq:has(.kst) { padding-top: 8px }
-.kqw.kqtx .kst { position: absolute; left: -13px; top: -13px; width: 34px; height: 34px; margin: 0; transform: rotate(-12deg) }
+.kqw.kqtx .kst { position: absolute; left: -24px; top: 8px; width: 28px; height: 28px; margin: 0; transform: rotate(-12deg) }          /* звезда — слева от плашки, напротив первой строки */
+@media (max-width: 560px) { .kqw.kqtx .kst { left: -11px; top: 8px; width: 20px; height: 20px } }
+@container lpc (max-width: 560px) { .kqw.kqtx .kst { left: -11px; top: 8px; width: 20px; height: 20px } }
 </style>
