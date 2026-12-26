@@ -228,7 +228,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   .kqh .krb.kx { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 2px 0 0; padding: 0; border-radius: 12px } .kqh .krb.kx svg { display: block; width: 20px; height: 20px; min-width: 20px }          /* глаз был крошечный и прижат к углу (25.11.2026) */
   .kqw.kqtx .kqg, .kqw.kqtx ~ .krb.kx:not(.kxh), .kq .krb.kx:not(.kxh) { display: none }
 }
-.kqt { flex: 1; min-width: 0; padding: 5px 12px; border-radius: 10px; background: #f2dab5; font-family: 'PT Serif', Georgia, serif; font-size: 18px; font-weight: 400; line-height: 1.35; color: #351a05 }
+.kqt { flex: 1; min-width: 0; padding: 5px 12px; border-radius: 10px; background: #f2dab5; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 22px; font-style: italic; font-weight: 700; line-height: 1.3; color: #7b4224 }
 .kqt :deep(.exf) { background: transparent } .kqn { margin-right: .3em }
 .kst { flex: none; width: 30px; height: 30px; margin: 0 -9px 0 -6px; padding: 0; border: 0; background: none; position: relative; z-index: 1 } button.kst { cursor: pointer }
 .kst svg { display: block; width: 100%; height: 100% } .kst .s1 { fill: #ff3b3b } .kst .s2 { fill: #d10f0f }
@@ -321,6 +321,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kjw { position: relative; display: inline-flex }
 @media (min-width: 900px) {
   .lp:not(.embedded):not(.single) .kqt, .lp:not(.embedded):not(.single) .kr { font-size: 20px }
+  .lp:not(.embedded):not(.single) .kqt { font-size: 26px }
   .lp:not(.embedded):not(.single) .ka { height: 150px; font-size: 18px }
   .lp:not(.embedded):not(.single) .ka.done { height: auto }          /* 20.11.2026: высота 150 перебивала «после проверки — по тексту», длинный ответ наезжал на «Не прозвучало» */
 }
