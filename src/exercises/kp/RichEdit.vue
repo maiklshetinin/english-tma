@@ -40,7 +40,10 @@ function read() {
   const nl = () => out.push({ ch: '\n' })
   let started = false
   const walk = (node, st) => {
-    if (node.nodeType === 3) { for (const ch of node.data.replace(/\u00a0/g, ' ').replace(/\n/g, ' ')) out.push({ ch, ...st }); if (node.data) started = true; return }
+    if (node.nodeType === 3) {
+      // Shift+Enter в поле с pre-wrap — это «\n» в тексте; последний «\n» в блоке браузер ставит только для курсора
+      const t = node.nextSibling ? node.data : node.data.replace(/\n$/, '')
+      for (const ch of t.replace(/\u00a0/g, ' ')) out.push(ch === '\n' ? { ch } : { ch, ...st }); if (node.data) started = true; return }
     if (node.nodeType !== 1) return
     const tag = node.tagName, s = { ...st }, css = node.style
     if (tag === 'BR') { if (node.nextSibling) { nl(); started = true } return }

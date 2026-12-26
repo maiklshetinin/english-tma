@@ -74,15 +74,15 @@ export function runs(chars, extra = () => '') {
 /** буквы по словам — в том же порядке, что cov.words (cover.js, splitD): знаки без букв («—», «•») липнут к следующему слову */
 export function styledWords(src) {
   const all = parse(src), words = []
-  let cur = [], pre = [], br = false
+  let cur = [], pre = [], br = 0
   const flush = () => {
     if (!cur.length) return
-    if (cur.some((x) => ALNUM.test(x.ch))) { words.push({ chars: cur, pre, br: br && words.length > 0 }); pre = []; br = false }
+    if (cur.some((x) => ALNUM.test(x.ch))) { words.push({ chars: cur, pre, br: words.length ? br : 0 }); pre = []; br = 0 }
     else pre.push(...cur, { ch: ' ' })
     cur = []
   }
   all.forEach((x, k) => {
-    if (/\s/.test(x.ch)) { flush(); if (x.ch === '\n') br = true; return }
+    if (/\s/.test(x.ch)) { flush(); if (x.ch === '\n') br++; return }
     cur.push(x)
     const t = (j) => all[j]?.ch || ''
     if (/[-‐‑–—]/.test(x.ch) && ALNUM.test(t(k - 1)) && ALNUM.test(t(k - 2)) && ALNUM.test(t(k + 1)) && ALNUM.test(t(k + 2))) flush()
