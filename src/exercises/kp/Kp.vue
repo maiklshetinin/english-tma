@@ -352,11 +352,11 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 /* подложка вопроса — по длине текста, спидометр и «Эталон» остаются справа */
 .kqw.kqtx .kqt { flex: 0 1 auto }
 .kqw.kqtx .kqt { padding-left: 9px; padding-right: 9px }          /* вопрос — боковые поля 9px, как у эталона */
-.kqw.kqtx .kqt { padding-left: calc(9px + var(--kqi, 0em)); text-indent: calc(-1 * var(--kqi, 0em)) }          /* перенос вопроса — под текстом, а не под номером (как в PDF) */
+.kqw.kqtx .kqt { padding-top: 2px; padding-bottom: 2px; padding-left: calc(9px + var(--kqi, 0em)); text-indent: calc(-1 * var(--kqi, 0em)) }          /* перенос вопроса — под текстом, а не под номером (как в PDF) */
 .kqw.kqtx .kqg { margin-left: auto }
 /* звезда — на левом верхнем углу подложки, как в PDF */
 .kq:has(.kst) { padding-top: 8px }
-.kqw.kqtx .kst { position: absolute; left: -24px; top: 8px; width: 28px; height: 28px; margin: 0; transform: rotate(-12deg) }          /* звезда — слева от плашки, напротив первой строки */
-@media (max-width: 560px) { .kqw.kqtx .kst { left: -11px; top: 8px; width: 20px; height: 20px } }
-@container lpc (max-width: 560px) { .kqw.kqtx .kst { left: -11px; top: 8px; width: 20px; height: 20px } }
+.kqw.kqtx .kst { position: absolute; left: -28px; top: 0; width: 33px; height: 33px; margin: 0; transform: rotate(-12deg) }          /* звезда — слева от плашки, напротив первой строки */
+@media (max-width: 560px) { .kqw.kqtx .kst { left: -12px; top: 5px; width: 22px; height: 22px } }
+@container lpc (max-width: 560px) { .kqw.kqtx .kst { left: -12px; top: 5px; width: 22px; height: 22px } }
 </style>
