@@ -1,17 +1,17 @@
 <script setup>
 // «Карточка слова». Один шаблон и для ученика, и для правки (p.edit). «Показать перевод», четыре оценки и FSRS — в плеере.
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import ExHead from '../../parts/ExHead.vue'
-import ExMedia from '../../parts/ExMedia.vue'
+import ExHead from '../parts/ExHead.vue'
+import ExMedia from '../parts/ExMedia.vue'
 import CardWave from './CardWave.vue'
-import ExText from '../../parts/ExText.vue'
-import { usePlay } from '../../ctx'
+import ExText from '../parts/ExText.vue'
+import { usePlay } from '../ctx'
 import J from './card.json'
-import TtsDialog from '../../../components/TtsDialog.vue'
-import { useAuthStore } from '../../../stores/auth'
-import { review, editWord } from '../../../pages/review/store'
-import { useCardMedia, online } from '../../../composables/useCardMedia'
-import { showToast } from '../../../composables/useToast'
+import TtsDialog from '../../components/TtsDialog.vue'
+import { useAuthStore } from '../../stores/auth'
+import { review, editWord } from '../../pages/review/store'
+import { useCardMedia, online } from '../../composables/useCardMedia'
+import { showToast } from '../../composables/useToast'
 
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
 const p = usePlay()

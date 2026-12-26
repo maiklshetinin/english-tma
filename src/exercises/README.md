@@ -6,7 +6,7 @@
 
 - `busuu/`: intro, tip, choice, pairs, order, speak, gap, answer («Как в Busuu»; у gap и answer есть и книжные плитки)
 - `uchebnik/`: odd, sort («Настины · из учебника» и «Как в учебнике»)
-- `karta-polaka/`: kp, card
+- `kp/`, `card/`: Karta Polaka, лежат без общей папки
 - `murphy/`: mf («Красный Мерфи»)
 - `talk/`: разговор на всех языках
 - `parts/`, `_core/`: общее; `stt/`: вне групп

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { requests } from './requests'
 import { overlay } from '../utils/overlay'
-import { kpFields } from './karta-polaka/kp/defaults'
+import { kpFields } from './kp/defaults'
 import { talkFields } from './talk/defaults'
 import { presetFromJson } from './presetJson'
 

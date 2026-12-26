@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { kpCfg, kpFields, kpShown, PASS } from './defaults'
-import { applyStepJson, stepJson, tplOf, TEMPLATES } from '../../../utils/lesson'
-import { stepSchema, checkKeys } from '../../schema'
-import { assemble } from '../../assemble'
+import { applyStepJson, stepJson, tplOf, TEMPLATES } from '../../utils/lesson'
+import { stepSchema, checkKeys } from '../schema'
+import { assemble } from '../assemble'
 
 describe('«Ответ по смыслу»: настройки в JSON экрана', () => {
   it('умолчания кода: зачёт 60 %, язык польский', () => {

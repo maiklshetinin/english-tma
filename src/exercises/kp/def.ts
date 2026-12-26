@@ -1,13 +1,13 @@
 // «Ответ по смыслу» — всё, что приложение должно знать про этот тип, кроме вида (Kp.vue), порога зачёта (defaults.ts) и проверки (check.js).
 // Один тип — одна плитка (kp; до 13.12.2026 — kpblurtext5); язык польский, в имени типа приставки нет («kp»).
 // Эталон показан под размытием, ученик отвечает голосом, слова открываются по ходу речи; «Готово» — итог в процентах, от порога — верно.
-import { defineExercise } from '../../_core/define'
-import { presetNo } from '../../_core/util'
+import { defineExercise } from '../_core/define'
+import { presetNo } from '../_core/util'
 import { kpDefaults, kpFields, kpShown, kpTpl } from './defaults'
 import J from './kp.json'
 
 // поля экрана «Ответа по смыслу» — только у него: описание лежит тут, а не в utils/lesson.ts (удалили папку — исчезли и поля)
-declare module '../../../utils/lesson' {
+declare module '../../utils/lesson' {
   interface Step {
     ideal?: string                                                // эталон; оформление как в домашке: **жирный**, ==оранжевый термин==, _курсив_, «• » — пункт (модели уходит без разметки)
     star?: boolean; n?: number; autoplay?: boolean                // красная звезда (знать обязательно), номер вопроса, как в домашке, звук вопроса сам играет

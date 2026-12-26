@@ -5,13 +5,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 
 const { editWord, items } = vi.hoisted(() => ({ editWord: vi.fn(), items: { kot: { key: 'kot' } } as Record<string, unknown> }))
-vi.mock('../../../pages/review/store', () => ({ review: { items }, editWord }))
-vi.mock('../../../composables/useCardMedia', () => ({ online: true, useCardMedia: () => ({ attach: async (c: any, k: string) => { c[k] = 'https://api/media/f/t/u/d/words/a.wav'; return true } }) }))
-vi.mock('../../../components/TtsDialog.vue', () => ({ default: { props: ['text'], emits: ['close', 'save'], template: '<i class="tts" @click="$emit(\'save\', {})" />' } }))
+vi.mock('../../pages/review/store', () => ({ review: { items }, editWord }))
+vi.mock('../../composables/useCardMedia', () => ({ online: true, useCardMedia: () => ({ attach: async (c: any, k: string) => { c[k] = 'https://api/media/f/t/u/d/words/a.wav'; return true } }) }))
+vi.mock('../../components/TtsDialog.vue', () => ({ default: { props: ['text'], emits: ['close', 'save'], template: '<i class="tts" @click="$emit(\'save\', {})" />' } }))
 
 import Card from './Card.vue'
-import { providePlay } from '../../ctx'
-import { useAuthStore } from '../../../stores/auth'
+import { providePlay } from '../ctx'
+import { useAuthStore } from '../../stores/auth'
 
 const host = (step: any, st: any, role = 'teacher') => {
   setActivePinia(createPinia()); useAuthStore().role = role as any

@@ -13,8 +13,8 @@ import gap from './busuu/gap/def'
 import answer from './busuu/answer/def'
 import sort from './uchebnik/sort/def'
 import talk from './talk/def'
-import kp from './karta-polaka/kp/def'
-import card from './karta-polaka/card/def'
+import kp from './kp/def'
+import card from './card/def'
 
 /** ← сюда одна строка на каждое перенесённое упражнение (и import выше) */
 export const DEFS: ExerciseDef[] = [odd, tip, intro, speak, pairs, choice, order, gap, answer, sort, kp, talk, card]          // kp перед talk: в меню вкладки «Karta Polaka» «Ответ по смыслу» стоит первым

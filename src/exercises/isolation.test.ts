@@ -40,7 +40,7 @@ describe('перенесённый тип talk подключён в одном 
 })
 
 describe('перенесённый тип kp подключён в одном месте', () => {
-  it('из exercises/karta-polaka/kp/ импортирует только плеер (kpResult) — кроме defs.ts и index.js', () => {
+  it('из exercises/kp/ импортирует только плеер (kpResult) — кроме defs.ts и index.js', () => {
     expect(leaks('kp', /^$/, [PLAYER]).imports).toEqual([])
   })
   it('kind и id плитки не зашиты в код вне папки (кроме плеера и подписи слова в CourseViewer)', () => {

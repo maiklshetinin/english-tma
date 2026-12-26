@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import { TEMPLATES, isGraded } from '../../../utils/lesson'
-import { hitsOf } from '../../../pages/review/utils'
-import LessonPlayer from '../../../pages/courses/components/LessonPlayer.vue'
+import { TEMPLATES, isGraded } from '../../utils/lesson'
+import { hitsOf } from '../../pages/review/utils'
+import LessonPlayer from '../../pages/courses/components/LessonPlayer.vue'
 
 const card = () => document.querySelector('.wcd')?.textContent ?? ''
 const step = { id: 'card-0', kind: 'card', key: 'prezent', word: 'prezent', tr: 'подарок' }

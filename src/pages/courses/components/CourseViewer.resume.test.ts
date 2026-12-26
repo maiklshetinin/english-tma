@@ -7,7 +7,7 @@ import CourseViewer from './CourseViewer.vue'
 import LessonPlayer from './LessonPlayer.vue'
 
 // «С места»: ответил на упражнение, не нажал «Продолжить», вышел «К курсу» — под уроком «Остановились: упражнение 2 из 3», позиция переживает перезагрузку
-import { netOf } from '../../../exercises/karta-polaka/kp/session'          // итог «Ответа по смыслу» уже посчитан по ходу речи — кладём его, как это делает KpText
+import { netOf } from '../../../exercises/kp/session'          // итог «Ответа по смыслу» уже посчитан по ходу речи — кладём его, как это делает KpText
 ;(Element.prototype as any).scrollIntoView ??= () => {}
 const kp = (i: number) => ({ id: 'k' + i, kind: 'kp', text: 'Pytanie ' + i, ideal: 'Odpowiedz ' + i, n: i + 1 })
 const course = { id: 'c1', title: 'C', items: [{ id: 'u1', type: 'unit', title: 'U' }, { id: 'L1', type: 'lesson', title: 'Урок A', steps: [kp(0), kp(1), kp(2)] }, { id: 'L2', type: 'lesson', title: 'Урок B', steps: [kp(3)] }] }

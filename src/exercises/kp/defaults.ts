@@ -7,8 +7,8 @@
 // (их и храним в экране и на сервере). Поля прежнего стенографа (ballPrompt, ballTool, topic, request) убраны вместе с Live: в сохранённых экранах
 // и настройках курсов они просто игнорируются.
 
-import { same } from '../../../utils/overlay'
-import { presetFor } from '../../presets'
+import { same } from '../../utils/overlay'
+import { presetFor } from '../presets'
 
 export const PASS = 60                                    // зачёт — от 60 % (рекомендация курса: 60–70 % «идеального» ответа — уже хорошо)
 /** язык по умолчанию — польский; английский — "lang": "en-US" (плитка en_kp) */

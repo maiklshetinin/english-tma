@@ -4,17 +4,17 @@
 // Здесь — рамка экрана: вопрос (номер, звезда, озвучка, «Эталон»), спидометр процента, «рация» микрофона и «Готово» в подвале, журнал нейросети колонкой,
 // кнопки правки. Вид — как домашка курса: кремовый фон, шрифт PT Serif.
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
-import { sfxMicOn, sfxMicOff } from '../../../composables/useSfx'          // «тр-тр-тр» микрофона
-import ExHead from '../../parts/ExHead.vue'
-import ExText from '../../parts/ExText.vue'
-import ExTool from '../../parts/ExTool.vue'
-import { usePlay, useEdit } from '../../ctx'
-import { aiIcon, kpPlain } from '../../../utils/ai'
-import TtsDialog from '../../../components/TtsDialog.vue'
-import { modelName } from '../../../utils/tts'
+import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'          // «тр-тр-тр» микрофона
+import ExHead from '../parts/ExHead.vue'
+import ExText from '../parts/ExText.vue'
+import ExTool from '../parts/ExTool.vue'
+import { usePlay, useEdit } from '../ctx'
+import { aiIcon, kpPlain } from '../../utils/ai'
+import TtsDialog from '../../components/TtsDialog.vue'
+import { modelName } from '../../utils/tts'
 import { firstKey, liveName } from './live'
 import KpText from './KpText.vue'
-import '../../../assets/fonts/pt-serif.css'          // шрифт домашки
+import '../../assets/fonts/pt-serif.css'          // шрифт домашки
 import { kpNet, startDictate, txShow } from './session'
 import { kpCfg } from './defaults'
 import J from './kp.json'

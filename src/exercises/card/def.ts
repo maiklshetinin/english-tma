@@ -1,6 +1,6 @@
 // «Карточка слова» — всё, что приложение должно знать про этот тип, кроме вида (Card.vue).
 // Преподаватель кладёт её в урок; «Повторить эти слова» (Review) собирает такие же экраны из словаря.
-import { defineExercise } from '../../_core/define'
+import { defineExercise } from '../_core/define'
 import J from './card.json'
 
 const FISH = { word: 'prezent', tr: 'подарок' }

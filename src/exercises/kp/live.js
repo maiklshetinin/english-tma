@@ -1,7 +1,7 @@
-// Расшифровка речи Gemini 3.5 Transcribe Live — для упражнения «Ответ по смыслу (exercises/karta-polaka/kp)». Файл свой, ни с какими другими упражнениями не общий (20.12.2026).
+// Расшифровка речи Gemini 3.5 Transcribe Live — для упражнения «Ответ по смыслу (exercises/kp)». Файл свой, ни с какими другими упражнениями не общий (20.12.2026).
 // WebSocket прямо из браузера, ключ — из профиля (utils/gemini.js).
-import { ai } from '../../../utils/gemini'
-import { overlay } from '../../../utils/overlay'
+import { ai } from '../../utils/gemini'
+import { overlay } from '../../utils/overlay'
 const API = 'https://generativelanguage.googleapis.com/v1beta/models'
 const WS = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='
 /** setup модели расшифровки (…transcribe-live): только текст сказанного */

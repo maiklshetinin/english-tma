@@ -2,8 +2,8 @@
 // ни строки в requests.ts / assemble.ts; удалили папку kp — исчезли и эти разделы.
 import { kpCfg } from './defaults'
 import { sttSetup } from './live'
-import { ws, type Req } from '../../_core/api'
-import type { Part } from '../../assemble'
+import { ws, type Req } from '../_core/api'
+import type { Part } from '../assemble'
 
 /** что уйдёт в модели из JSON экрана — по частям; warn — чего не хватает, чтобы работало как задумано. Промптов у экрана нет: Transcribe только пишет услышанное */
 function assemble(raw: any): { parts: Part[]; warn: string[] } {

@@ -5,7 +5,7 @@
 // голос в неё — микрофоном упражнения (Kp.vue → startDictate).
 // Размытое слово можно нажать — покажется на 3 с (в процент не идёт). Весь текст эталона сворачивается кнопкой «Эталон» у вопроса.
 import { ref, computed, watch, onMounted, onBeforeUnmount, inject } from 'vue'
-import { apiRequest } from '../../../firebase'
+import { apiRequest } from '../../firebase'
 import { directCover } from './cover'
 import { kpNet, netOf, openSession, txShow as txOpen } from './session'
 const props = defineProps({ step: { type: Object, required: true }, done: Boolean, edit: Boolean, idle: Boolean })
