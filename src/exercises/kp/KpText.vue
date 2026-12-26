@@ -178,5 +178,5 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 /* эталон без боковых полей — текст от края до края подложек; по ширине — только на широком экране */
 .kbtx:not(.kbfx) { padding-left: 0; padding-right: 0; border-left: 0; border-right: 0 }
 .kbtx:not(.kbfx) .kbtxq { padding: 0 9px }
-@media (min-width: 561px) { .kbtx:not(.kbfx) .kbtxq { text-align: justify } }
+@media (min-width: 561px) { .kbtx:not(.kbfx) .kbtxq { text-align: left } }
 </style>
