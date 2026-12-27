@@ -5,6 +5,7 @@
 // играет очередью; перебили (serverContent.interrupted) — очередь глушится. Расшифровка обеих сторон — inputTranscription / outputTranscription.
 import { ai } from '../../utils/gemini'
 import { overlay } from '../../utils/overlay'
+import { DUPLEX, startDuplex } from './duplex'
 const API = 'https://generativelanguage.googleapis.com/v1beta/models'
 const WS = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='
 // 24.11.2026: тела запросов — общими функциями: ими же собирается вкладка «Запрос в API» окна JSON (exercises/requests.ts), показ = отправка
@@ -65,6 +66,7 @@ registerProcessor('tma-mic', Mic)`
 /** silenceMs — пауза до «договорил», endSens — 'low' | 'high' (чувствительность конца речи), temperature — null: как у модели,
  *  noiseSuppression — шумодав браузера (по умолчанию выкл.: режет sz, cz, ś, ć). Умолчания — как было до 20.11.2026 (kp, kplive) */
 export function startTalk({ key, model, system, voice, opener, lang = 'pl-PL', tools = null, micLater = false, quiet = false, rec = null, silenceMs = 1200, endSens = 'low', temperature = null, noiseSuppression = false, manual = false, gated = false, noInterrupt = false, echoGuard = false, extra = null, tap = null, on = {} }) {          // tap(pcm) — копия каждого куска звука, ушедшего в модель (02.12.2026: им же кормим вторую расшифровку, Transcribe); gated — звук уходит только пока открыт gate(true) (рация-переключатель шара Live); rec(pcm, rms) — свой голос для «Теста речи»: только пока Gemini молчит
+  if (model === DUPLEX) return startDuplex(arguments[0])          // другой API и транспорт — duplex.js
   let gateOn = false          // gated: микрофон включён кнопкой
   let talking = false          // manual (рация, 21.11.2026): голос уходит в модель только между talkStart() и talkEnd()
   let ws = null, ready = false, plain = false, hushed = !!quiet, mic = null, ctxIn = null, ctxOut = null, outAn = null, outBuf = null, node = null, src = null, nextAt = 0, done = false, muted = false

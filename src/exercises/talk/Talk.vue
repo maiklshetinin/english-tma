@@ -11,6 +11,7 @@ import { reqOf } from '../../utils/overlay'
 import ExText from '../parts/ExText.vue'
 import { usePlay, useEdit, inEditor } from '../ctx'
 import { startTalk, startTranscribe, sttModel, liveModels, liveName, firstKey } from './live'
+import { DUPLEX } from './duplex'
 import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'
 import { ai } from '../../utils/gemini'
 import { aiIcon } from '../../utils/ai'
@@ -35,7 +36,7 @@ const icon = aiIcon('Gemini')
 
 // модели и голос — в правке; модели — из ключа
 const cfg = computed(() => talkCfg(props.step))          // действующие настройки: свои поля экрана поверх умолчаний
-const models = computed(() => tp.models), voice = computed(() => cfg.value.voice)
+const models = computed(() => (tp.models.length ? [...tp.models.filter((m) => m !== 'gemini-live-1'), 'gemini-live-1', ...(props.step.ptt ? [] : [DUPLEX])] : tp.models)), voice = computed(() => cfg.value.voice)
 const lessonModel = computed(() => (cfg.value.model === 'auto' ? '' : cfg.value.model))          // 'auto' — самая свежая Live-модель ключа
 onMounted(() => { if (!p?.idle) loadModels(); if (p?.mini && props.part === 'body') demo() })
 // Миниатюра в меню «Exercise» (24.11.2026): экран «в работе» — разговор идёт, в чате видно, чем вариант отличается:
@@ -96,7 +97,7 @@ const grades = computed(() => lines.value.map((l, i) => {
 const dif = (t, fix) => diffWords(t, fix)          // слова ученика (зачёркнутые ошибки) и эталона (подсвеченные исправления)
 const gSpin = (g, l) => !!g?.wait && st.value === 'live' && now.value - l.gt < 20000          // кружок: проверяется (не дольше 20 с)
 function push(role, chunk) {
-  const last = lines.value.at(-1)
+  const last = sess?.noText ? [...lines.value].reverse().find((x) => x.role === role && !x.closed) : lines.value.at(-1)
   if (last && last.role === role && !last.closed) last.t += chunk; else lines.value.push({ role, t: chunk.replace(/^\s+/, ''), closed: false, ...(role === 'me' ? { gt: Date.now() } : {}) })
   if (atEnd.value) nextTick(() => toEnd(false))          // как в Telegram: внизу — новые реплики прокручивают чат сами; отмотали вверх — не дёргаем, есть «↓»
 }
@@ -123,6 +124,7 @@ async function start() {
   const key = firstKey()
   if (!key) { err.value = 'Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini»'; unqueue(); return }
   let m = pick.value || lessonModel.value
+  if (ptt.value && m === DUPLEX) m = ''          // рацию Duplex не умеет
   if (!m) { const l = await liveModels(key); m = l[0] }
   used.value = m
   if (!m) { err.value = 'Google не дал этому ключу ни одной Live-модели'; unqueue(); return }
@@ -142,6 +144,7 @@ async function start() {
     },
     text: (role, t) => { lg(role === 'ai' ? 'said' : 'live', t, true); if (ptt.value && role === 'me') return; push(role, t); if (ptt.value && role === 'ai') aiGuard() },          // рация: свою речь пишет Transcribe
     turn: () => { lg('turn', 'Gemini закончила ход'); const l = lines.value.at(-1); if (l) l.closed = true; if (C.value?.pt === 'wait') C.value.pt = 'idle' },
+    done: (role) => { const l = [...lines.value].reverse().find((x) => x.role === role && !x.closed); if (l) l.closed = true },          // Duplex: реплики идут внахлёст
     level: (v) => { level.value = level.value * 0.6 + v * 0.4 },          // рация: громкость — с микрофона самой Live (идёт только пока нажато) — волна в подвале
   } })
   st.value = 'connecting'
@@ -224,6 +227,7 @@ function onDrop(e) { const f = [...(e.dataTransfer?.files || [])].find(attachabl
 const IMG_REPEAT = [700, 1400], IMG_LAG = 2200
 function deliver(t, a) {
   if (!sess) return false
+  if (sess.noText) { draft.value = t; showToast('Duplex 1 понимает только голос — для текста и файлов выберите другую модель', null, 'bad'); return false }
   const s = sess, later = (f) => (a?.im ? setTimeout(() => { if (sess === s) f() }, IMG_LAG) : f())          // сессия закрылась за это время — не шлём
   if (a?.im && !sess.sendImage(a.im.data, a.im.mime)) { showToast('Соединение с Gemini закрыто — картинка не ушла', null, 'bad'); return false }
   if (a?.im) {
