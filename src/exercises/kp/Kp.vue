@@ -295,6 +295,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kcm, .kcst { width: 100%; box-sizing: border-box }
 .kcst { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; padding: 0 10px; font-size: 12px; line-height: 1.2 }
 .kcst > * { flex: none } .kcst .kbr { white-space: nowrap }
+.kcst .kstt { width: auto; height: 18px; min-height: 0; margin: 0; padding: 0 2px }          /* в одну строку со статусом, высота строки не растёт */
 .ksp { flex: 1 1 0 !important } .kcn { color: #8f8f8f; font-size: 12.5px; font-weight: 500 }
 .kcst .kdm { height: 28px; max-width: 165px; margin-left: 0; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: #3a3a3a; font-size: 12.5px; font-weight: 600; cursor: pointer } .kcst .kdm:hover:not(:disabled) { background: #f0f0f0 } .kcst .kdm:disabled { color: #b0b0b0; background: transparent }
 .kcst .kbr { font-size: 12.5px; font-weight: 600 }
