@@ -1,13 +1,11 @@
 <script setup>
 // Кто сейчас в приложении — кружки вверху, как во Figma / Google Таблицах: у каждого своё фото из Telegram и свой цвет
 // (тем же цветом в редакторе курсов — его курсор и выделение). Нажатие — список: кто и где сейчас (вкладка, курс).
-// На странице курсов в ряду ещё и время за сегодня («⏱ сегодня 53:35») — то же, что в строке прогресса курса (11.12.2026).
 // inline — внутри панели редактора курсов; иначе — на компьютере плавает в правом верхнем углу, на телефоне — тонкая строка
 // над страницей (и только если в приложении есть кто-то ещё). Без соединения (демо) — не видно.
 import { ref, computed, watchEffect } from 'vue'
 import { devtools } from '../composables/useNetLog'
 import { live, people, WHERE } from '../composables/useLive'
-import { durExact } from '../utils/runlog'
 import AppIcon from './AppIcon.vue'
 import ThemeToggle from './ThemeToggle.vue'
 import { lg } from '../composables/useLessonGraphs'          // «Графики» урока — круглая кнопка в этом ряду (08.12.2026)
@@ -39,7 +37,6 @@ const label = (p) => (p.where === 'courses' ? 'в редакторе курсо�
   <div v-if="has || (theme && !inline)" class="pb" :class="{ inline, solo: people.length < 2, has, lpo: lg.open && !inline }" :style="lg.open && lg.cy != null && !inline ? { '--lpt': (lg.cy - 18) + 'px' } : null">
     <ThemeToggle v-if="theme && !inline" />
     <button v-if="lg.avail && !inline" class="cur gr" :class="{ on: lg.on }" :aria-pressed="lg.on" :title="lg.on ? 'Скрыть графики' : 'Графики Review: куда ушло слово после ответа'" aria-label="Графики" @click="lg.on = !lg.on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg></button>
-    <span v-if="lg.today && !inline" class="tdy" title="Время выполнения упражнений за сегодня по всем главам курса. Считается в этом браузере и обнуляется каждый день">⏱ сегодня <b>{{ durExact(lg.today) }}</b></span>
     <button v-if="auth.isDev && !has" class="cur tag" :class="{ on: devtools.open }" :aria-pressed="devtools.open" title="Панель разработчика (Ctrl + `)" aria-label="Панель разработчика" @click="devtools.open = !devtools.open">&lt;/&gt;</button>
     <template v-if="has">
     <button v-if="!inline" class="nt" :class="{ on: chatOn }" :aria-pressed="chatOn" :title="`Чат${unreadCount ? ' — новых: ' + unreadCount : ''}`" aria-label="Чат" @click="toggleChat(); open = false">
@@ -74,9 +71,6 @@ const label = (p) => (p.where === 'courses' ? 'в редакторе курсо�
 .cur.gr svg { fill: none; stroke-width: 2.2; stroke-linecap: round } .cur.gr.on { background: #1cb0f6 }
 .cur:hover { color: var(--text) } .cur.on { background: #0d99ff; color: #fff }
 .cur.tag { background: #3c4043; color: #fff; font: 700 11.5px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: -.5px } .cur.tag:hover { background: #202124; color: #fff } .cur.tag.on { background: #0d99ff }          /* «</>» — тёмная, видно, что для разработчика */
-.tdy { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; box-sizing: border-box; border-radius: 999px; background: var(--card); box-shadow: 0 2px 10px rgba(0, 0, 0, .1), 0 0 0 1px rgba(0, 0, 0, .04); font-size: 13px; font-weight: 700; color: var(--hint); white-space: nowrap }
-.tdy b { font-size: 18px; font-weight: 800; line-height: 1; color: #0f7f52; font-variant-numeric: tabular-nums }      /* «сегодня» — серым, время крупно зелёным: как в строке прогресса курса */
-html[data-theme='dark'] .tdy b { color: #5fd49a }
 .nt { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--hint); box-shadow: 0 2px 10px rgba(0, 0, 0, .1), 0 0 0 1px rgba(0, 0, 0, .04); cursor: pointer }
 .nt:hover, .nt.on { color: var(--blue) }
 .nt em { position: absolute; right: -4px; top: -4px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: var(--red); color: #fff; font-style: normal; font-size: 10px; font-weight: 900; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--card) }
