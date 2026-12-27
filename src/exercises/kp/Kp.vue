@@ -14,6 +14,8 @@ import TtsDialog from '../../components/TtsDialog.vue'
 import { modelName } from '../../utils/tts'
 import { firstKey, liveName } from './live'
 import KpText from './KpText.vue'
+import EvalBar from './EvalBar.vue'
+import { evalOn } from './speechEval'
 import '../../assets/fonts/pt-serif.css'          // шрифт домашки
 import { kpNet, startDictate, txShow, sttPick, STT_CHOICES } from './session'
 import { kpCfg } from './defaults'
@@ -81,11 +83,11 @@ const trShow = computed(() => { const t = trSt.value; if (!t || dic.value !== 'l
 const liveLine = computed(() => {
   const n = net.value; if (!n) return null
   if (n.cover.st === 'err') return { st: 'error', t: n.cover.txt }
-  const T = n.tr, nm = trName.value
-  if (T?.st === 'err') return { st: 'error', t: nm + ': ' + T.err }
-  if (dic.value === 'live') return { st: 'rec', t: nm + ' · слушает — говорите подряд' }
-  if (T?.st === 'busy') return { st: 'connecting', t: nm + ' · подключаюсь' }
-  return { st: T?.st === 'on' ? 'open' : '', t: nm + ' · ' + (T?.st === 'on' ? 'на связи' : 'ждёт речь') }
+  const T = n.tr
+  if (T?.st === 'err') return { st: 'error', t: T.err }
+  if (dic.value === 'live') return { st: 'rec', t: 'слушает — говорите подряд' }
+  if (T?.st === 'busy') return { st: 'connecting', t: 'подключаюсь' }
+  return { st: T?.st === 'on' ? 'open' : '', t: T?.st === 'on' ? 'на связи' : 'ждёт речь' }
 })
 
 // ---------- Вопрос: «Эталон» и спидометр (в шапке урока — на телефоне) ----------
@@ -167,10 +169,12 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
   </template>
   <template v-else-if="part === 'fb' && p.st.done && r">
     <small>{{ tierT[tier] }}</small><span class="fs">{{ r.feedback }}</span>
+    <EvalBar v-if="evalOn" :id="step.id" />
   </template>
   <!-- строка ввода в подвале: «рация» (нажал — говоришь, нажал ещё раз — выключил) и «Готово»; под ней — тихо: состояние и расшифровка -->
   <template v-else-if="part === 'fb' && !p.st.done && !p.edit">
     <div class="kpt" :class="[dic, { off: idle }]" @pointerdown.stop>
+      <EvalBar v-if="evalOn" :id="step.id" />
       <div v-if="trShow" class="kcd kct" aria-live="polite"><small class="kcl">{{ trName }} слышит</small>{{ trShow }}</div>
       <div v-if="dicErr" class="kcd er" aria-live="polite">{{ dicErr }}</div>
       <div class="kpr">
@@ -185,9 +189,16 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
       </div>
     </div>
     <div class="kcst">
-      <span v-if="liveLine" class="knt" :class="liveLine.st"><i />{{ liveLine.t }}<em v-if="liveLine.st === 'connecting' && !/с$/.test(liveLine.t)" class="kdd"><b>.</b><b>.</b><b>.</b></em><small v-if="liveLine.s" class="knts">{{ liveLine.s }}</small></span>
+      <!-- точка, сеть и состояние — одна кнопка: прозрачный список лежит поверх, нажатие в любом месте его открывает -->
+      <span class="kpick" :class="{ off: dic !== 'idle' }" :title="liveLine?.st === 'error' ? liveLine.t : 'Выбрать модель расшифровки речи'">
+        <span class="knt kdot" :class="liveLine?.st"><i /></span>
+        <span class="kpn">{{ STT_CHOICES.find((c) => c[0] === sttPick)?.[1] }}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        <span v-if="liveLine" class="knt ktx" :class="liveLine.st">· {{ liveLine.t }}<em v-if="liveLine.st === 'connecting'" class="kdd"><b>.</b><b>.</b><b>.</b></em></span>
+        <select v-model="sttPick" class="kstt" :disabled="dic !== 'idle'" aria-label="Модель расшифровки" @pointerdown.stop><option v-for="c in STT_CHOICES" :key="c[0]" :value="c[0]">{{ c[1] }}</option></select>
+      </span>
       <span class="ksp" />
-      <select v-model="sttPick" class="kstt" :disabled="dic !== 'idle'" aria-label="Модель расшифровки" title="Модель расшифровки речи" @pointerdown.stop><option v-for="c in STT_CHOICES" :key="c[0]" :value="c[0]">{{ c[1] }}</option></select>
+      <label class="kevsw" @pointerdown.stop><span>Оценивать речь</span><input v-model="evalOn" type="checkbox" class="sw" /></label>
     </div>
   </template>
   <template v-else-if="part === 'tools'">
@@ -295,6 +306,20 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kcm, .kcst { width: 100%; box-sizing: border-box }
 .kcst { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; padding: 0 10px; font-size: 12px; line-height: 1.2 }
 .kcst > * { flex: none } .kcst .kbr { white-space: nowrap }
+/* «Оценивать речь»: переключатель как в Профиле, чуть меньше; строка подвала не переносится — сжимается подпись состояния и список моделей */
+.kcst { flex-wrap: nowrap; column-gap: 6px }
+.kcst > .kpick { position: relative; display: flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; margin-left: -8px; padding: 6px 10px 6px 8px; border-radius: 10px; transition: background .15s }
+.kpick:not(.off):hover, .kpick:not(.off):active, .kpick:focus-within { background: #ececec }
+.kpick > * { flex: none } .kpick .kpn { font-weight: 700; white-space: nowrap }
+.kpick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round } .kpick.off svg { opacity: .35 }
+.kpick > .ktx { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.kpick > .ktx.error { white-space: normal }          /* текст ошибки виден целиком */
+.kcst .kpick > .kstt { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer } .kcst .kpick > .kstt:disabled { cursor: default }
+.kcst > .ksp { flex: 1 1 0 }
+.kevsw { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer }
+.kevsw .sw { appearance: none; -webkit-appearance: none; flex: none; width: 36px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 11px; background: var(--border); position: relative; cursor: pointer; transition: background .15s }
+.kevsw .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s }
+.kevsw .sw:checked { background: var(--green) } .kevsw .sw:checked::after { transform: translateX(14px) }
 .kcst .kstt { width: auto; height: 18px; min-height: 0; margin: 0; padding: 0 2px }          /* в одну строку со статусом, высота строки не растёт */
 .ksp { flex: 1 1 0 !important } .kcn { color: #8f8f8f; font-size: 12.5px; font-weight: 500 }
 .kcst .kdm { height: 28px; max-width: 165px; margin-left: 0; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: #3a3a3a; font-size: 12.5px; font-weight: 600; cursor: pointer } .kcst .kdm:hover:not(:disabled) { background: #f0f0f0 } .kcst .kdm:disabled { color: #b0b0b0; background: transparent }
