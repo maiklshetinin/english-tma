@@ -24,6 +24,7 @@ import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speec
 import J from './talk.json'
 import { gradeFromReply } from './grade'
 import { diffWords } from './diff'
+import { avgLevel } from './evalAvg'
 import { LANGS, talkCfg, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean, talkSystem } from './defaults'
 import { showToast } from '../../composables/useToast'
 import { apiRequest } from '../../firebase'
@@ -375,7 +376,10 @@ async function sendEval(final = false) {
   catch (e) { S.st = 'err'; S.err = e.message }
   finally { evBusy = false; if (speechSec.value - sentAt >= STEP) sendEval() }
 }
-function resetEval() { recA.length = 0; segs.value = []; speechSec.value = 0; sentAt = 0 }
+function resetEval() { recA.length = 0; segs.value = []; speechSec.value = 0; sentAt = 0; repOpen.value = true }
+const repOpen = ref(true)          // отчёт в поле ввода: после разговора раскрыт, можно свернуть
+const avg = computed(() => avgLevel(segs.value.map((x) => x.rep)))
+const evLeft = computed(() => Math.max(0, Math.ceil(STEP - (speechSec.value - sentAt))))
 function mute() { muted.value = !muted.value; sess?.mute(muted.value) }
 onBeforeUnmount(() => { if (props.part !== 'body') return; reportRun(); trDone(trTok); waveRun(false); sess?.stop(); dropNotes(); clearInterval(clock); clearTimeout(scT); delete tp.busy[props.step.id]; delete tp.ctl[props.step.id] })
 const hasKeys = computed(() => ai.keys.length > 0)
@@ -566,12 +570,12 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
           </div>
         </div>
       </div>
-      <div v-if="evalOn && (st === 'live' || segs.length)" class="evb">
+      <div v-if="!newUi && evalOn && (st === 'live' || segs.length)" class="evb">
         <div class="evh"><b v-if="lastRep" class="lv">≈ {{ lastRep.level }}{{ lastRep.plus ? '+' : '' }}</b><span v-if="lastRep">понятность {{ lastRep.intelligibility }}%</span>
           <small>ваша речь: {{ Math.round(speechSec) }} с<template v-if="!segs.length"> · первая оценка — после {{ STEP }} с</template></small></div>
         <div v-if="segs.length" class="evs"><span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · ${g.rep.mistakes.length} ош.` }}</span></div>
       </div>
-      <SpeechReport v-if="evalOn && st === 'ended' && lastRep" :report="lastRep" bare />
+      <SpeechReport v-if="!newUi && evalOn && st === 'ended' && lastRep" :report="lastRep" bare />
       <p v-if="!hasKeys" class="er">Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini».</p>
       <p v-if="err" class="er">{{ err }}</p>
       <div v-if="newUi && pinLine" class="pin" :style="pinPos" @pointerdown.stop><div class="pinc" :class="{ big: pinBig }"><img :src="pinLine.img" alt="Фото, отправленное Gemini" @click="pinBig = !pinBig" /><button type="button" class="pinx" aria-label="Открепить фото — вернуть в чат" title="Открепить — фото вернётся в чат" @click="pinOff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button></div></div>
@@ -596,6 +600,18 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
         <div class="dock" :class="[st, { mu: muted, big: tall || !!att || !!docState }]" @click.self="taEl?.focus()" @dragover.prevent @drop.prevent="onDrop">
           <div v-if="docState && !att" class="att"><div class="ath doc" :class="{ bad: docState.err }"><span class="adc"><i v-if="docState.busy" class="adsp" /><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ docState.name }}</b><small>{{ docState.busy ? 'Читаю файл… PDF может занять до минуты' : docState.err }}</small></span></span><button v-if="!docState.busy" type="button" class="atx" aria-label="Убрать" title="Убрать" @click="docState = null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
           <div v-if="att" class="att"><div class="ath" :class="{ doc: !att.im }"><img v-if="att.im" :src="att.url" alt="Прикреплённая картинка" /><span v-else class="adc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ att.name }}</b><small>{{ att.doc.kind === 'pdf' ? 'PDF' : 'JSON' }} · {{ att.doc.chars.toLocaleString('ru-RU') }} зн.{{ att.doc.cut ? ' · обрежем' : '' }}</small></span></span><button type="button" class="atx" aria-label="Убрать вложение" title="Убрать вложение" @click="attClear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
+          <!-- 27.12.2026: «Оценивать речь» — в самом поле ввода: строка проверок и среднее справа; после разговора поле раздвигается под отчёт с графиками -->
+          <div v-if="evalOn" class="dev">
+            <div class="devr">
+              <div class="devs">
+                <span v-if="!segs.length" class="sg">{{ st === 'live' ? `первая оценка через ${evLeft} с` : st === 'ended' ? 'мало речи для оценки' : `первая оценка — после ${STEP} с речи` }}</span>
+                <span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · ${g.rep.mistakes.length} ош.` }}</span>
+              </div>
+              <b v-if="avg" class="deva">Среднее ≈ {{ avg }}</b>
+              <button v-if="st === 'ended' && lastRep" type="button" class="devx" :aria-expanded="repOpen" @click="repOpen = !repOpen">{{ repOpen ? 'Свернуть' : 'Отчёт' }}</button>
+            </div>
+            <div v-if="st === 'ended' && lastRep && repOpen" class="devrep" @wheel.stop><SpeechReport :report="lastRep" bare /></div>
+          </div>
           <div class="drow" @click.self="taEl?.focus()">
             <button type="button" class="dk pl" :disabled="imgBusy" aria-label="Прикрепить файл" title="Прикрепить картинку, PDF или JSON — Gemini увидит или прочитает и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
             <input ref="fileEl" type="file" accept="image/*,application/pdf,.pdf,application/json,.json" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
@@ -923,4 +939,13 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 @container lpc (max-width: 420px) { .dt { display: none } .dk { width: 38px; height: 38px } }
 @container lpc (max-width: 340px) { .dk { width: 36px; height: 36px } :global(.foot:has(.dockw)) { padding-left: 8px; padding-right: 8px } }
 @media (max-width: 380px) { .dk { width: 36px; height: 36px } }
+/* 27.12.2026: оценка речи внутри поля ввода */
+.dev { display: grid; gap: 6px; margin: 2px 0 4px; padding: 6px 8px; border-radius: 12px; background: rgba(75, 141, 248, .07); cursor: default }
+.devr { display: flex; align-items: center; gap: 8px }
+.devs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; max-height: 46px; overflow-y: auto }          /* проверок много — список листается, поле не растёт */
+.deva { flex: none; padding: 3px 10px; border-radius: 8px; background: #2557b8; color: #fff; font-size: 12.5px; white-space: nowrap }
+.devx { flex: none; padding: 3px 8px; border: 0; border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
+.devrep { max-height: min(55vh, 520px); overflow-y: auto; overscroll-behavior: contain; animation: devrep .8s ease-out backwards }
+@keyframes devrep { from { max-height: 0; opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .devrep { animation: none } }
 </style>
