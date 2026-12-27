@@ -15,7 +15,7 @@ import { modelName } from '../../utils/tts'
 import { firstKey, liveName } from './live'
 import KpText from './KpText.vue'
 import '../../assets/fonts/pt-serif.css'          // шрифт домашки
-import { kpNet, startDictate, txShow } from './session'
+import { kpNet, startDictate, txShow, sttPick, STT_CHOICES } from './session'
 import { kpCfg } from './defaults'
 import J from './kp.json'
 const props = defineProps({ step: { type: Object, required: true }, part: { type: String, default: 'body' } })
@@ -187,6 +187,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
     <div class="kcst">
       <span v-if="liveLine" class="knt" :class="liveLine.st"><i />{{ liveLine.t }}<em v-if="liveLine.st === 'connecting' && !/с$/.test(liveLine.t)" class="kdd"><b>.</b><b>.</b><b>.</b></em><small v-if="liveLine.s" class="knts">{{ liveLine.s }}</small></span>
       <span class="ksp" />
+      <select v-model="sttPick" class="kstt" :disabled="dic !== 'idle'" aria-label="Модель расшифровки" title="Модель расшифровки речи" @pointerdown.stop><option v-for="c in STT_CHOICES" :key="c[0]" :value="c[0]">{{ c[1] }}</option></select>
     </div>
   </template>
   <template v-else-if="part === 'tools'">
@@ -258,6 +259,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 @media (prefers-reduced-motion: reduce) { .kdd { animation: none } }
 .kl.pdf label, .pdf .kht { padding: 2px 10px; border-radius: 7px; background: #f2dab5; font-family: 'PT Serif', Georgia, serif; font-size: 14px; font-style: italic; font-weight: 700; color: #7b4224; text-transform: none; letter-spacing: 0 }
 .kh { display: flex; align-items: center; gap: 4px; font-family: var(--font); font-size: 12px; font-weight: 800; color: #6b5a48; text-transform: uppercase; letter-spacing: .3px }
+.kstt { border: 0; background: transparent; color: var(--hint); font: inherit; font-size: 12px; text-align: left; cursor: pointer }
 .kct { color: #351a05; font-style: normal; font-weight: 600 } .kct small, .kcl { display: block; font-size: 12px; font-style: normal; font-weight: 700; margin-bottom: 1px; color: #9a8268 }          /* «· + Transcribe»: окно слышит */
 .kcd { color: #6f6f6f; font-family: var(--font); font-size: 15px; font-style: italic; font-weight: 500; line-height: 1.55 } .kcd.er { color: #b3261e; font-size: 12.5px; font-style: normal; font-weight: 700 }
 .kpt { display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid rgba(0, 0, 0, .1); border-radius: 20px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .04) } .kpt.off { opacity: .55; pointer-events: none }

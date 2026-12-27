@@ -7,7 +7,7 @@
 //  3. Слова эталона в тексте ищет и открывает KpText.vue (directCover). Процент и «не прозвучало» — оттуда же; итог для «Готово» — kpNet[id].res.
 //  Статусы — kpNet[id], их рисует подвал (Kp.vue). Никаких промптов и ролей модели у экрана нет: Transcribe только пишет услышанное.
 import { reactive, ref, watch } from 'vue'
-import { firstKey, startTranscribe, sttModel } from './live'
+import { firstKey, startTranscribe } from './live'
 
 try { localStorage.removeItem('tma.ball.en') } catch { /* переключатели Live/Transcribe убраны — старая настройка не нужна */ }
 
@@ -16,6 +16,11 @@ export const kpNet = reactive({})
 // показан ли размытый текст эталона — кнопка «Эталон» у вопроса (Kp.vue) и карточка (KpText) делят одно значение; помнится
 export const txShow = ref((() => { try { return localStorage.getItem('tma.balltext.open') !== '0' } catch { return true } })())
 watch(txShow, (v) => { try { localStorage.setItem('tma.balltext.open', v ? '1' : '0') } catch { /* */ } })
+
+// модель расшифровки — выбор в подвале, помнится в браузере; по умолчанию новая (27.12.2026)
+export const STT_CHOICES = [['gemini-transcribe-live-1', 'Transcribe Live 1 (новая)'], ['gemini-3.5-transcribe-live', '3.5 Transcribe Live (старая)']]
+export const sttPick = ref((() => { try { const v = localStorage.getItem('tma.kp.stt'); return STT_CHOICES.some((c) => c[0] === v) ? v : STT_CHOICES[0][0] } catch { return STT_CHOICES[0][0] } })())
+watch(sttPick, (v) => { try { localStorage.setItem('tma.kp.stt', v) } catch { /* */ } })
 
 export const netOf = (id) => (kpNet[id] ??= { cover: { st: 'off', txt: 'ждёт речь' }, tr: { st: 'off', model: '', text: '', interim: '', err: '' } })
 
@@ -34,7 +39,7 @@ export function openSession({ id, lang = 'pl-PL' }) {
     if (closed || trBusy) return
     trDead = false; T.st = 'busy'; T.err = ''; trBusy = true
     try {
-      const m = await sttModel(key); if (closed) return
+      const m = sttPick.value
       T.model = m
       tr = startTranscribe({ key, model: m, lang, ownMic: true, on: {
         level: (v) => { hearH?.level?.(v) },          // громкость микрофона — для волны в подвале
@@ -60,7 +65,8 @@ export function openSession({ id, lang = 'pl-PL' }) {
         wait = true; n.cover = { st: 'on', txt: 'досчитывает последнюю фразу' }
         clearTimeout(waitTm); waitTm = setTimeout(endWait, 1500); return
       }
-      hearH = h; if (!tr || trDead) { tr = null; await open() }          // Transcribe закрылся (лимит 10 минут / ошибка) — открываем заново
+      hearH = h; if (tr && T.model !== sttPick.value) { tr.stop(); tr = null }          // выбрали другую модель — подключаемся заново
+      if (!tr || trDead) { tr = null; await open() }          // Transcribe закрылся (лимит 10 минут / ошибка) — открываем заново
       if (hearH !== h) return          // выключили, пока микрофон включался — ответа не было
       if (trDead || closed) throw new Error(T.err || 'Transcribe не подключился')
       talking = true; hold(false); n.cover = { st: 'on', txt: 'слушает' }
