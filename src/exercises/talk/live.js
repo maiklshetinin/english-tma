@@ -31,6 +31,7 @@ export const micOpts = (noiseSuppression = false) => ({ audio: { echoCancellatio
 export const imageMsg = (data, mimeType = 'image/jpeg') => ({ realtimeInput: { video: { data, mimeType } } })
 /** Кусок звука в Live — так идёт речь ученика, по 100 мс */
 export const audioMsg = (data) => ({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } })
+const DEFAULT_LIVE = 'gemini-4-live'          // «авто»: всегда она, пока есть у ключа; новые модели сами её не сменят
 const LK = 'tma.live.models'
 const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d } catch { return d } }
 const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* приватный режим */ } }
@@ -45,7 +46,7 @@ export async function liveModels(key, fetcher = fetch) {
     if (!r.ok) return c.list
     const list = (JSON.parse(await r.text()).models ?? []).filter((m) => (m.supportedGenerationMethods ?? []).includes('bidiGenerateContent'))
       .map((m) => String(m.name).replace(/^models\//, '')).filter((n) => !/translate|transcribe/i.test(n))
-      .sort((a, b) => (/think/i.test(a) ? 1 : 0) - (/think/i.test(b) ? 1 : 0) || ver(b) - ver(a) || a.length - b.length)
+      .sort((a, b) => (b === DEFAULT_LIVE) - (a === DEFAULT_LIVE) || (/think/i.test(a) ? 1 : 0) - (/think/i.test(b) ? 1 : 0) || ver(b) - ver(a) || a.length - b.length)
     if (list.length) wr(LK, { at: Date.now(), list })
     return list.length ? list : c.list
   } catch { return c.list }

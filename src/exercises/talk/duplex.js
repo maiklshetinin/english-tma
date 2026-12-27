@@ -33,8 +33,19 @@ export function startDuplex({ key, model = DUPLEX, system, voice, opener, lang =
     return Math.min(1, Math.sqrt(s / buf.length) * 5)
   }
 
-  function onEvent(e) {
-    let m; try { m = JSON.parse(e.data) } catch { return }
+  const seen = new Set()          // какие события приходили — по одной строке в журнал на каждый вид
+  const note = (x) => { if (!seen.has(x)) { seen.add(x); log('app', 'Duplex прислал: ' + x) } }
+  let queue = Promise.resolve()          // сообщения разбираются по порядку, даже если приходят не строкой
+  const onMessage = (e) => { queue = queue.then(async () => {
+    const d = e.data
+    const raw = typeof d === 'string' ? d : d?.text ? await d.text() : new TextDecoder().decode(d)
+    onEvent(raw)
+  }).catch((err) => note('сообщение не разобралось: ' + (err?.message || err))) }
+
+  function onEvent(raw) {
+    if (done) return
+    const m = JSON.parse(raw)
+    note(m.event_type || 'без event_type: ' + Object.keys(m).join(', '))
     if (m.event_type === 'output.transcript.start') roles.set(m.transcript_id, m.source === 'user' ? 'me' : 'ai')
     else if (m.event_type === 'output.transcript.delta') { if (m.transcription_type !== 'interim' && m.text) on.text?.(roles.get(m.transcript_id) || (m.source === 'user' ? 'me' : 'ai'), m.text) }
     else if (m.event_type === 'output.transcript.stop') { const r = roles.get(m.transcript_id); roles.delete(m.transcript_id); if (r) on.done?.(r) }
@@ -70,7 +81,9 @@ export function startDuplex({ key, model = DUPLEX, system, voice, opener, lang =
     }
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') stop('Связь с Duplex оборвалась') }
     dc = pc.createDataChannel('events')
-    dc.onmessage = onEvent
+    dc.binaryType = 'arraybuffer'
+    dc.onmessage = onMessage
+    pc.ondatachannel = (e) => { note('свой канал ' + e.channel.label); e.channel.binaryType = 'arraybuffer'; e.channel.onmessage = onMessage }          // если сервер шлёт события по своему каналу
     dc.onopen = () => { if (!done) { live = true; on.state?.('live') } }
     dc.onclose = () => { if (!done) stop(live ? '' : 'Duplex закрыл соединение') }
 
