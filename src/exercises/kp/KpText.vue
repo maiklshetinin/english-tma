@@ -100,13 +100,16 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 <template>
   <div class="kptx" :class="{ idle }" @pointerdown.stop>
     <!-- эталон под размытием: открыто — сказано, новое — только что открылось, размыто — не сказано; после «Готово» несказанное — красным -->
-    <section v-if="draft !== null" class="kbtx kbfx" @keydown.stop @keydown.esc="cancel">
-      <RichEdit v-model="draft" @keydown.ctrl.enter.prevent="save" @keydown.meta.enter.prevent="save" />
-      <p v-if="saveErr" role="alert">{{ saveErr }}</p>
-      <div class="kbfb"><button type="button" :disabled="saving" @click="cancel">Отмена</button><button type="button" class="ok" :disabled="saving || !draft.trim()" @click="save">{{ saving ? 'Сохраняю…' : 'Сохранить' }}</button></div>
+    <!-- правка карандашом — на том же месте, без белого окна: тот же шрифт и переносы, кнопки справа в последней строке, высота не меняется -->
+    <section v-if="draft !== null" class="kbtx" @keydown.stop @keydown.esc="cancel">
+      <div class="kbfx">
+        <RichEdit v-model="draft" @keydown.ctrl.enter.prevent="save" @keydown.meta.enter.prevent="save" />
+        <div class="kbfb"><button type="button" :disabled="saving" @click="cancel">Отмена</button><button type="button" class="ok" :disabled="saving || !draft.trim()" @click="save">{{ saving ? 'Сохраняю…' : 'Сохранить' }}</button></div>
+      </div>
+      <p v-if="saveErr" class="kbfe" role="alert">{{ saveErr }}</p>
     </section>
     <section v-else-if="txOpen || idle || edit" class="kbtx">
-      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="[r.cls, { hd: !cov.hit[j] && !done && !peek.has('t' + j) }]" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template><button v-if="canFix" type="button" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button></p>
+      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="[r.cls, { hd: !cov.hit[j] && !done && !peek.has('t' + j) }]" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template><span v-if="canFix" class="kbslot"><button type="button" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button></span></p>
     </section>
     <!-- что расслышал Transcribe — по этому тексту открывается текст выше -->
     <section v-if="!edit && !idle" class="kbhr" :class="{ cp: trTxt }" aria-live="polite">
@@ -117,13 +120,19 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 </template>
 
 <style scoped>
-.kbpen { display: inline-block; vertical-align: middle; width: 36px; height: 36px; margin: -8px 0 -8px 4px; padding: 8px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer }
-.kbpen svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
-.kbfx .kbfb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px }
-.kbfx .kbfb button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; cursor: pointer }
-.kbfx .kbfb button.ok { background: #7a4424; color: #fff }
-.kbfx button:disabled { opacity: .5 }
-.kbfx p { color: #b3261e; margin: 6px 0 0 }
+.kbslot { display: inline-block; width: 200px; height: 0; vertical-align: middle; white-space: nowrap; line-height: 0 }          /* место под «Отмена» и «Сохранить» — чтобы при правке текст не переезжал */
+.kbpen { width: 36px; height: 36px; margin: -18px 0 0 4px; padding: 8px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; vertical-align: top }
+.kbpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
+.kbfx { position: relative }
+.kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: 2px dashed #d9a86a; outline-offset: 4px; line-height: 1.65 }
+.kbfx :deep(.reb > div:last-child)::after { content: ''; display: inline-block; width: 200px; margin-left: 6px }
+.kbfb { position: absolute; right: 9px; bottom: 1px; display: flex; gap: 8px }
+.kbfb button { height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
+.kbfb button.ok { background: #7a4424; color: #fff }
+.kbfb button:disabled { opacity: .5 }
+.kbfe { margin: 0; padding: 0 9px; color: #b3261e }
+@media (max-width: 560px) { .kbfx :deep(.reb) { font-size: 20px } .kbfb { bottom: 0 } .kbfb button { height: 32px } }
+@container lpc (max-width: 560px) { .kbfx :deep(.reb) { font-size: 20px } .kbfb { bottom: 0 } .kbfb button { height: 32px } }
 /* фон страницы домашки (#ffeccf), текст — тёмно-коричневый, акцент — оранжевый (tools/lib/kp-json.py → style.colors); невыбранный экран (idle) — подвал тоже коричневый */
 :global(.lp:has(.kptx:not(.idle))), :global(.lp:has(.kptx:not(.idle)) .body), :global(.lp:has(.kptx:not(.idle)) .foot:not(.good):not(.bad)) { background: #ffeccf !important }
 :global(.lp:has(.kptx.idle) .foot:not(.good):not(.bad)) { background: #ffeccf !important }
@@ -171,12 +180,12 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbhl { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding: 9px 0; font-size: 15px; font-weight: 600; color: #5c4632; line-height: 1.4; word-break: break-word }
 .kbhl + .kbhl { border-top: 1px solid #f1dcbc }
 .kbhl .em { color: #b9a58d; font-weight: 500 }
-/* эталон без карточки — прямо на фоне (редактор карандаша рамку сохраняет) */
-.kbtx:not(.kbfx) { background: transparent; border-color: transparent }
-.kbtx:not(.kbfx) { margin-top: -14px; padding-top: 0; padding-bottom: 8px }          /* эталон — вплотную под вопросом, как в PDF: гасим gap плеера (18px) вместе с -4px у .kptx */
-@media (max-width: 899px) { .kbtx:not(.kbfx) { margin-top: -10px } }          /* на узком экране gap 14px */
+/* эталон без карточки — прямо на фоне (и при правке карандашом) */
+.kbtx { background: transparent; border-color: transparent }
+.kbtx { margin-top: -14px; padding-top: 0; padding-bottom: 8px }          /* эталон — вплотную под вопросом, как в PDF: гасим gap плеера (18px) вместе с -4px у .kptx */
+@media (max-width: 899px) { .kbtx { margin-top: -10px } }          /* на узком экране gap 14px */
 /* эталон без боковых полей — текст от края до края подложек; по ширине — только на широком экране */
-.kbtx:not(.kbfx) { padding-left: 0; padding-right: 0; border-left: 0; border-right: 0 }
-.kbtx:not(.kbfx) .kbtxq { padding: 0 9px }
-@media (min-width: 561px) { .kbtx:not(.kbfx) .kbtxq { text-align: left } }
+.kbtx { padding-left: 0; padding-right: 0; border-left: 0; border-right: 0 }
+.kbtx .kbtxq { padding: 0 9px }
+@media (min-width: 561px) { .kbtx .kbtxq { text-align: left } }
 </style>
