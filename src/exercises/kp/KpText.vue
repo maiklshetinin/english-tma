@@ -126,7 +126,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbfx { position: relative }
 .kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: none; line-height: 1.35 }
 .kbfx :deep(.reb > div:last-child)::after { content: ''; display: inline-block; width: 200px; margin-left: 6px }
-.kbfb { position: absolute; right: 9px; bottom: 1px; display: flex; gap: 8px }
+.kbfb { position: absolute; right: 0; bottom: 1px; display: flex; gap: 8px }
 .kbfb button { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .kbfb button.ok { background: #7a4424; color: #fff }
 .kbfb button:disabled { opacity: .5 }
