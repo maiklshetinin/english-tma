@@ -143,7 +143,8 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 :global(.lp:has(.kptx) .fb) { min-width: 0; grid-template-columns: minmax(0, 1fr) }          /* на телефоне подвал уезжал за правый край (auto-поля в сетке) — ширина подвала только на компьютере */
 /* подвал компактнее — без линии сверху (сообщения обрываются прямо у белой карточки с микрофоном), меньше отступы и до края экрана */
 :global(.lp:has(.kptx) .foot:not(.good):not(.bad)) { border-top: 0; padding-top: 0 }
-:global(.lp:has(.kptx) .foot) { padding-bottom: 0 !important }          /* 13.12.2026: снизу подвала отступа нет совсем, в любом состоянии (!important — на общий .foot плеера, где 18px) */
+:global(.lp:has(.kptx) .foot:not(.good):not(.bad)) { padding-bottom: 0 !important }          /* пока отвечают, снизу подвала отступа нет (!important — на общий .foot плеера, где 18px) */
+:global(.lp:has(.kptx) .foot:is(.good, .bad)) { padding-top: 16px !important; padding-bottom: 16px !important }          /* итог: сверху и снизу поровну — «Продолжить» не лежит на краю */
 :global(.lp:has(.kptx) .kpt) { padding: 8px 10px }
 :global(.lp:has(.kptx) .kptt), :global(.lp:has(.kptx) .kpdone) { min-height: 42px }
 :global(.lp:has(.kptx) .kcst) { margin-top: 0; min-height: 24px; gap: 0 14px }
