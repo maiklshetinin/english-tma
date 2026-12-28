@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import SpeechReport from './SpeechReport.vue'
 import MistakeFeed from './MistakeFeed.vue'
-const props = defineProps({ check: { type: Object, required: true }, waiting: { type: String, default: '' } })          // waiting — подпись, пока не отправляли
+const props = defineProps({ check: { type: Object, required: true }, waiting: { type: String, default: '' }, noFeed: Boolean })          // waiting — подпись, пока не отправляли; noFeed — без списка ошибок (ошибки только в отчёте)
 const rep = computed(() => props.check.rep)
 const pending = computed(() => (rep.value?.mistakes ?? []).map((m, id) => ({ ...m, id })).filter((m) => !props.check.ui.closed[m.id] && !props.check.ui.removed[m.id]))
 </script>
@@ -20,7 +20,7 @@ const pending = computed(() => (rep.value?.mistakes ?? []).map((m, id) => ({ ...
     </div>
     <template v-if="rep">
       <div v-if="check.open" class="svrep" @wheel.stop><SpeechReport :report="rep" :removed="check.ui.removed" bare /></div>
-      <MistakeFeed v-else :items="pending" :ui="check.ui" />
+      <MistakeFeed v-else-if="!noFeed" :items="pending" :ui="check.ui" />
     </template>
   </div>
 </template>

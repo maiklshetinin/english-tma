@@ -25,6 +25,14 @@ describe('одна отправка — один вердикт', () => {
     await w.find('.svb').trigger('click'); expect(w.text()).toContain('Ошибки · 30')
     await w.find('.no').trigger('click'); expect(w.text()).toContain('Ошибки · 29')
   })
+  it('noFeed (итоговый футер КП): списка ошибок нет, в отчёте они есть', async () => {
+    send.mockResolvedValue(rep('B2', 1) as any)
+    const c = newCheck()
+    await runCheck(c, chunks, {})
+    const w = mount(SpeechVerdict, { props: { check: c, noFeed: true } })
+    expect(w.find('.mf').exists()).toBe(false)
+    await w.find('.svb').trigger('click'); expect(w.text()).toContain('Ошибки · 1')
+  })
   it('опоздавший ответ прежней отправки не заменяет новый', async () => {
     let first: (v: any) => void = () => {}
     send.mockImplementationOnce(() => new Promise((r) => { first = r })).mockResolvedValueOnce(rep('B2', 1) as any)

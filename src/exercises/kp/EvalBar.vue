@@ -2,13 +2,13 @@
 import { computed } from 'vue'
 import SpeechVerdict from '../parts/SpeechVerdict.vue'
 import { kpEval } from './speechEval'
-const props = defineProps({ id: { type: String, required: true } })
+const props = defineProps({ id: { type: String, required: true }, noFeed: Boolean })          // noFeed — в итоговом футере: список ошибок менял бы его высоту
 const S = computed(() => kpEval[props.id])
 </script>
 
 <template>
   <div class="kev" @pointerdown.stop>
-    <SpeechVerdict v-if="S" :check="S.check" waiting="оценю, когда выключите микрофон" />
+    <SpeechVerdict v-if="S" :check="S.check" :no-feed="noFeed" waiting="оценю, когда выключите микрофон" />
     <span v-else class="kevt">оценю, когда выключите микрофон</span>
   </div>
 </template>
