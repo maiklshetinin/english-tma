@@ -31,7 +31,10 @@ describe('одна отправка — один вердикт', () => {
     await runCheck(c, chunks, {})
     const w = mount(SpeechVerdict, { props: { check: c, noFeed: true } })
     expect(w.find('.mf').exists()).toBe(false)
-    await w.find('.svb').trigger('click'); expect(w.text()).toContain('Ошибки · 1')
+    await w.find('.svb').trigger('click')
+    expect(document.body.querySelector('.svm')?.textContent).toContain('Ошибки · 1'); expect(w.find('.sr').exists() && w.element.contains(w.find('.sr').element)).toBe(false); expect(c.open).toBe(false)
+    ;(document.body.querySelector('.svx') as HTMLElement).click(); await new Promise((r) => setTimeout(r)); expect(document.body.querySelector('.svm')).toBeNull()
+    w.unmount()
   })
   it('опоздавший ответ прежней отправки не заменяет новый', async () => {
     let first: (v: any) => void = () => {}

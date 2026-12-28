@@ -65,7 +65,7 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(
 .srtop { display: flex; gap: 14px; align-items: center }
 .lvl { flex: none; display: grid; place-items: center; width: 92px; height: 78px; border-radius: 16px; background: linear-gradient(135deg, #4b8df8, #a35cf0); color: #fff; text-align: center }
 .lvl b { font-size: 30px; line-height: 1 } .lvl small { font-size: 10px; font-weight: 700; opacity: .9; padding: 0 4px }
-.intl { flex: 1; display: grid; gap: 6px } .ih { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700 } .ih b { font-size: 18px }
+.intl { flex: 1; display: grid; gap: 6px } .ih { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700 } .ih b { font-size: 18px; white-space: nowrap }
 i { display: block; height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden } i s { display: block; height: 100%; border-radius: 4px; background: #ff9600; text-decoration: none }
 .ok i s { background: #58cc02 } .low i s { background: #ff4b4b }
 .rd { padding: 10px 12px; border-radius: 12px; background: #fff4d6; color: #6b4a00; font-size: 13.5px; line-height: 1.45 } .rd b { font-weight: 800 } .rd small { display: block; margin-top: 4px; font-size: 12px; opacity: .85 }
@@ -79,4 +79,12 @@ i { display: block; height: 8px; border-radius: 4px; background: var(--surface);
 .no { grid-column: 2; min-height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } @media (max-width: 520px) { .two { grid-template-columns: 1fr } }
 .by { font-size: 11.5px; color: var(--hint) }
+/* отчёт стоит внутри подвала плеера, а тот красит и увеличивает все b и small (.fb :deep) — держим свои стили (повтор класса — чтобы быть сильнее) */
+.sr.sr.sr b { color: inherit }
+.sr.sr.sr .lvl b { color: #fff; font-size: 30px }
+.sr.sr.sr .lvl small { color: #fff; font-size: 10px; font-weight: 700; line-height: 1.25 }
+.sr.sr.sr .rd small { color: inherit; font-size: 12px }
+.sr.sr.sr h5 small, .sr.sr.sr .ms small { font-size: 12px }
+.srr > *, .srtop > * { min-width: 0 } .srr { overflow-wrap: anywhere }
+.lvl { height: auto; min-height: 78px; padding: 6px 0; box-sizing: border-box }
 </style>
