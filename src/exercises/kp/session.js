@@ -19,7 +19,7 @@ export const txShow = ref((() => { try { return localStorage.getItem('tma.ballte
 watch(txShow, (v) => { try { localStorage.setItem('tma.balltext.open', v ? '1' : '0') } catch { /* */ } })
 
 // модель расшифровки — выбор в подвале, помнится в браузере; по умолчанию Gemini 3.5 (28.12.2026)
-export const STT_CHOICES = [['gemini-3.5-transcribe-live', 'Gemini 3.5 Live'], ['gemini-transcribe-live-1', 'Gemini Live 1']]          // первая — по умолчанию
+export const STT_CHOICES = [['gemini-3.5-transcribe-live', 'Gemini 3.5 Transcribe'], ['gemini-transcribe-live-1', 'Gemini Transcribe 1']]          // первая — по умолчанию
 export const sttPick = ref((() => { try { const v = localStorage.getItem('tma.kp.stt'); return STT_CHOICES.some((c) => c[0] === v) ? v : STT_CHOICES[0][0] } catch { return STT_CHOICES[0][0] } })())
 watch(sttPick, (v) => { try { localStorage.setItem('tma.kp.stt', v) } catch { /* */ } })
 
