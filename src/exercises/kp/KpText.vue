@@ -121,18 +121,18 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 
 <style scoped>
 .kbslot { display: inline-block; width: 200px; height: 0; vertical-align: middle; white-space: nowrap; line-height: 0 }          /* место под «Отмена» и «Сохранить» — чтобы при правке текст не переезжал */
-.kbpen { width: 36px; height: 36px; margin: -18px 0 0 4px; padding: 8px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; vertical-align: top }
+.kbpen { width: 30px; height: 30px; margin: -15px 0 0 4px; padding: 6px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; vertical-align: top }
 .kbpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
 .kbfx { position: relative }
-.kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: 2px dashed #d9a86a; outline-offset: 4px; line-height: 1.65 }
+.kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: 2px dashed #d9a86a; outline-offset: 4px; line-height: 1.35 }
 .kbfx :deep(.reb > div:last-child)::after { content: ''; display: inline-block; width: 200px; margin-left: 6px }
 .kbfb { position: absolute; right: 9px; bottom: 1px; display: flex; gap: 8px }
-.kbfb button { height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
+.kbfb button { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .kbfb button.ok { background: #7a4424; color: #fff }
 .kbfb button:disabled { opacity: .5 }
 .kbfe { margin: 0; padding: 0 9px; color: #b3261e }
-@media (max-width: 560px) { .kbfx :deep(.reb) { font-size: 20px } .kbfb { bottom: 0 } .kbfb button { height: 32px } }
-@container lpc (max-width: 560px) { .kbfx :deep(.reb) { font-size: 20px } .kbfb { bottom: 0 } .kbfb button { height: 32px } }
+@media (max-width: 560px) { .kbfx :deep(.reb) { font-size: 20px } .kbfb { bottom: 0 } .kbfb button { height: 27px } }
+@container lpc (max-width: 560px) { .kbfx :deep(.reb) { font-size: 20px } .kbfb { bottom: 0 } .kbfb button { height: 27px } }
 /* фон страницы домашки (#ffeccf), текст — тёмно-коричневый, акцент — оранжевый (tools/lib/kp-json.py → style.colors); невыбранный экран (idle) — подвал тоже коричневый */
 :global(.lp:has(.kptx:not(.idle))), :global(.lp:has(.kptx:not(.idle)) .body), :global(.lp:has(.kptx:not(.idle)) .foot:not(.good):not(.bad)) { background: #ffeccf !important }
 :global(.lp:has(.kptx.idle) .foot:not(.good):not(.bad)) { background: #ffeccf !important }
@@ -153,7 +153,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kptx { position: relative; margin: -4px 0 10px }
 @media (min-width: 900px) { :global(.lp:not(.embedded):not(.single)) .kptx { margin-top: -8px } }
 .kbtx { margin: 0 0 10px; padding: 16px 20px 18px; border-radius: 20px; background: #fff6e8; border: 1px solid #f1dcbc; display: flex; flex-direction: column; gap: 12px }
-.kbtxq { margin: 0; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 23px; font-weight: 400; -webkit-text-stroke: .2px; line-height: 1.65; color: #1c0f05; user-select: text; -webkit-user-select: text; cursor: text }
+.kbtxq { margin: 0; font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 23px; font-weight: 400; -webkit-text-stroke: .2px; line-height: 1.35; color: #1c0f05; user-select: text; -webkit-user-select: text; cursor: text }
 /* выделение должно работать, даже если внешняя оболочка (плеер, холст редактора) запретила его на всём окне */
 .kptx .kbtxq, .kptx .kbtxq * { user-select: text !important; -webkit-user-select: text !important }
 .kbtxq ::selection { background: #f5c46b; color: #351a05 }          /* выделение слов эталона */
