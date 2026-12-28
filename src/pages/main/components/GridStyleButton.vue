@@ -8,7 +8,7 @@ import AppIcon from '../../../components/AppIcon.vue'
 import GhostIcon from './GhostIcon.vue'
 import WeekMoney from './WeekMoney.vue'
 import WeekMoneyPair from './WeekMoneyPair.vue'
-import { gridFrame, setGridFrame, LESSON_STYLES, lessonStyle, setLessonStyle, pastShade, setPastShade, GHOST_ICONS, ghostIcon, setGhostIcon, MONEY_STYLES, moneyStyle, setMoneyStyle } from '../../../utils/gridStyle'
+import { gridFrame, setGridFrame, LESSON_STYLES, lessonStyle, setLessonStyle, pastShade, setPastShade, GHOST_ICONS, ghostIcon, setGhostIcon, MONEY_STYLES, moneyStyle, setMoneyStyle, lessonPrice, setLessonPrice } from '../../../utils/gridStyle'
 defineProps({ auto: { type: Boolean, default: null }, autoTo: { type: String, default: '' },
   week: { type: Object, default: null }, month: { type: Object, default: null }, monthLabel: { type: String, default: 'месяц' } })      // деньги — чтобы в «Деньгах» показать настоящие плашки
 const emit = defineEmits(['auto'])
@@ -54,6 +54,11 @@ onUnmounted(() => removeEventListener('keydown', onKey))
           <span class="gs-tx"><b>{{ s.title }}</b><small>{{ s.sub }}</small></span>
           <span v-if="lessonStyle === s.id" class="gs-ok"><AppIcon name="check" :size="16" /></span>
         </button>
+        <label class="gs-r" role="menuitemcheckbox" :aria-checked="lessonPrice">
+          <span class="pr-pv" aria-hidden="true">800</span>
+          <span class="gs-tx"><b>Цена урока</b><small>под именем в расписании</small></span>
+          <input type="checkbox" class="sw" :checked="lessonPrice" @change="setLessonPrice($event.target.checked)" />
+        </label>
         <div class="gs-h sep">Деньги</div>
         <div class="mn-row" role="radiogroup" aria-label="Деньги над таблицей">
           <button v-for="m in MONEY_STYLES" :key="m.id" class="mn-it" :class="{ on: moneyStyle === m.id }" role="radio" :aria-checked="moneyStyle === m.id" @click="setMoneyStyle(m.id)">
@@ -86,6 +91,7 @@ onUnmounted(() => removeEventListener('keydown', onKey))
 .gs-r { display: flex; align-items: center; gap: 12px; width: 100%; height: 52px; padding: 0 14px; border: 0; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
 .gs-r + .gs-r { box-shadow: inset 0 1px 0 var(--border) } .gs-r:hover { background: var(--surface) }
 .gs-tx { flex: 1; display: grid; line-height: 1.25 } .gs-tx b { font-size: 15px } .gs-tx small { font-size: 12px; font-weight: 600; color: var(--hint) }
+.pr-pv { flex: none; width: 38px; text-align: center; font-size: 12px; font-weight: 900; color: var(--hint) }
 .gs-ok { color: var(--blue); display: grid }
 /* Превью */
 .gs-pv { flex: none; display: grid; grid-template-columns: repeat(3, 10px); gap: 2px; padding: 3px; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--border) }

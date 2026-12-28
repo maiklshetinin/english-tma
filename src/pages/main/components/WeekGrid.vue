@@ -4,10 +4,10 @@ import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { undo, redo, undoN, redoN, ctrlKey } from '../useScheduleUndo'
 import { HOURS, DAYS, hh, slotKey, nowTick, nowIn, tz, setTz, tzShort, TIMEZONES, slotPast } from '../../../store/app'
 import { dnd, pressStart } from '../../../composables/useDnd'
-import { gridStyle, gridFrame, lessonStyle, pastShade } from '../../../utils/gridStyle'
+import { gridStyle, gridFrame, lessonStyle, pastShade, lessonPrice } from '../../../utils/gridStyle'
 import TrialSticker from './TrialSticker.vue'
 import Avatar from '../../../components/Avatar.vue'
-import { sumMoney, fmtMoney, lessonMoney } from '../../../utils/price'
+import { sumMoney, fmtMoney, lessonMoney, priceAt } from '../../../utils/price'
 import { doneBurst, reducedMotion } from '../useCelebrate'
 // На телефоне суммы дня короче: 2 200 → «2,2к», 950 → «950»
 const kShort = (n) => (n >= 1000 ? String(Math.round(n / 100) / 10).replace('.', ',') + 'к' : String(n || 0))
@@ -36,6 +36,9 @@ const at = (d, h) => scheduleStore.lessonMap.get(slotKey(d, h)) ?? []
 const moneyByDay = computed(() => Object.fromEntries(props.dates.map(d => [d, sumMoney(scheduleStore.lessons.filter(l => l.date === d), studentStore.byId)])))
 const money = (d) => moneyByDay.value[d]
 
+// Цена урока (настройка): та же сумма, что идёт в деньги дня; у группы — за всех, кто не отменил. 0 — не пишем
+const priceOf = (l) => (lessonPrice.value && !l.trial ? lessonMoney(l, studentStore.byId).plan : 0)
+const ghostPrice = (g) => (lessonPrice.value ? g.studentIds.reduce((sum, id) => sum + priceAt(studentStore.byId(id), g.date, g.hour), 0) : 0)
 function dropState(d, h) {                       // подсветка ячейки под призраком: ok / swap / bad (в обеих таблицах одинаково)
   const o = dnd.over
   if (!dnd.active || o?.kind !== 'cell' || o.date !== d || o.hour !== h) return ''
@@ -277,10 +280,11 @@ onUnmounted(() => { cancelAnimationFrame(graf); removeEventListener('pointermove
             @pointerdown="down($event, l)" @click.stop="tapLesson(l, $event)" @contextmenu.stop="ctx($event, l)" @dragstart.prevent>
             <template v-if="isGroup(l)">
               <AvatarStack class="st-lg" :students="group(l)" :size="39" :max="3" :ring="ringOf(l)" /><AvatarStack class="st-sm" :students="group(l)" :size="26" :max="2" :ring="ringOf(l)" />
+              <span v-if="priceOf(l)" class="tx"><small class="pr">{{ fmtMoney(priceOf(l)) }}</small></span>
               <span v-if="l.done" class="tick" title="Проведён"><svg viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.9" /></svg></span>
             </template>
-            <template v-else-if="orphan(l)"><span class="q">?</span><span class="nm">{{ goneName(l) || 'Нет ученика' }}</span></template>
-            <template v-else><Avatar :s="first(l)" :size="39" /><span class="nm">{{ first(l).name }}</span><span v-if="l.done" class="tick" title="Проведён"><svg viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.9" /></svg></span></template>
+            <template v-else-if="orphan(l)"><span class="q">?</span><span class="tx"><span class="nm">{{ goneName(l) || 'Нет ученика' }}</span><small v-if="priceOf(l)" class="pr">{{ fmtMoney(priceOf(l)) }}</small></span></template>
+            <template v-else><Avatar :s="first(l)" :size="39" /><span class="tx"><span class="nm">{{ first(l).name }}</span><small v-if="priceOf(l)" class="pr">{{ fmtMoney(priceOf(l)) }}</small></span><span v-if="l.done" class="tick" title="Проведён"><svg viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.9" /></svg></span></template>
             <span v-if="unknown(l)" class="tick q" title="Урок прошёл — укажите статус: проведён или отменён">?</span>
             <span v-if="allOff(l)" class="tick x" title="Отменён"><svg viewBox="0 0 16 16"><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" /></svg></span><i v-else-if="offCount(l)" class="off" :title="`Отменили: ${offCount(l)}`">✕{{ offCount(l) }}</i>
             <i v-if="l.minute" class="min" :title="`Начало в ${hh(l.hour, l.minute)}`">:{{ String(l.minute).padStart(2, '0') }}</i>
@@ -292,7 +296,8 @@ onUnmounted(() => { cancelAnimationFrame(graf); removeEventListener('pointermove
         <!-- Призрак: бледный урок с прошлой недели. Нажать — урок создан; × — убрать подсказку -->
         <button v-for="g in [ghostAt(d, h)].filter(Boolean)" :key="g.key" class="chip ghost up" :class="{ hasmin: g.minute, group: ghostStu(g).length > 1, sel: isSelG(g) }" :data-pick="gk(g)" :title="`Как на этой неделе: ${ghostStu(g).map(s => s.name).join(', ')} — нажмите, чтобы поставить урок`" @click.stop="tapGhost(g, $event)" @contextmenu.stop="ctx($event, null, g)">
           <AvatarStack v-if="ghostStu(g).length > 1" class="st-lg" :students="ghostStu(g)" :size="39" :max="3" ring="var(--card)" /><AvatarStack v-if="ghostStu(g).length > 1" class="st-sm" :students="ghostStu(g)" :size="26" :max="2" ring="var(--card)" />
-          <template v-else><Avatar :s="ghostStu(g)[0]" :size="39" /><span class="nm">{{ ghostStu(g)[0].name }}</span></template>
+          <span v-if="ghostStu(g).length > 1 && ghostPrice(g)" class="tx"><small class="pr">{{ fmtMoney(ghostPrice(g)) }}</small></span>
+          <template v-else-if="ghostStu(g).length === 1"><Avatar :s="ghostStu(g)[0]" :size="39" /><span class="tx"><span class="nm">{{ ghostStu(g)[0].name }}</span><small v-if="ghostPrice(g)" class="pr">{{ fmtMoney(ghostPrice(g)) }}</small></span></template>
           <i v-if="g.minute" class="min">:{{ String(g.minute).padStart(2, '0') }}</i>
           <span class="gx" title="Убрать — урока на этой неделе не будет" @click.stop="emit('ghost-skip', g)">×</span>
         </button>
@@ -385,10 +390,14 @@ html[data-theme='dark'] .dsum.ok { color: var(--green) }
 @media (max-width: 719px) { .chip :deep(.av) { width: 31px !important; height: 31px !important; font-size: 13px !important } }
 @media (max-width: 420px) { .chip :deep(.av) { width: 29px !important; height: 29px !important } }
 .chip .nm { display: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; opacity: .85 }
+/* Имя и под ним цена; на телефоне в ячейке только аватарка */
+.chip .tx { display: none; min-width: 0; text-align: left; line-height: 1.15 }
+.chip .pr { overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 800; color: var(--hint) }
+.chip.done .pr { color: var(--hint-2) }
 /* Галочка «проведён» — как в GitHub: белая галочка в зелёном кружке */
 .chip .tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #1f883d } .chip .tick.x { background: #cf222e } .chip .tick.q { background: var(--orange); color: #fff; font-size: 11px; font-weight: 900; line-height: 1 } .chip .tick svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }  /* время в ячейке не пишем — только бирка «:30», если урок не с начала часа */
 .more { position: absolute; top: -6px; right: -4px; font-style: normal; font-size: 10px; font-weight: 900; background: var(--orange); color: #fff; border-radius: 99px; padding: 1px 5px }
-@media (min-width: 720px) { .chip .nm { display: block } .chip { justify-content: flex-start; padding: 0 6px 0 1px; gap: 7px; font-size: 13px } .cell { height: 46px } .g { grid-template-columns: 52px repeat(7, minmax(0, 1fr)) } }
+@media (min-width: 720px) { .chip .tx { display: grid } .chip .nm { display: block } .chip { justify-content: flex-start; padding: 0 6px 0 1px; gap: 7px; font-size: 13px } .cell { height: 46px } .g { grid-template-columns: 52px repeat(7, minmax(0, 1fr)) } }
 @media (max-width: 420px) { .dsum, .dlost { font-size: 10px; letter-spacing: -.2px } .wk { padding: 6px } .g { gap: 3px; grid-template-columns: 30px repeat(7, minmax(0, 1fr)) } .chip { padding: 0 } .cell { height: 36px } }
 
 /* На телефоне галочку «проведён» не показываем — кружок крупный, проведённый урок и так зелёный */

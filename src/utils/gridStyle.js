@@ -45,6 +45,11 @@ const PAST = 'tma.pastShade'
 export const pastShade = ref((() => { try { return localStorage.getItem(PAST) === '1' } catch { return false } })())
 export function setPastShade(on) { pastShade.value = !!on; try { localStorage.setItem(PAST, on ? '1' : '0') } catch { /* приватный режим */ } }
 
+// Цена урока под именем в расписании (меню «Вид сетки» → «Урок»). По умолчанию выключена
+const LP = 'tma.lessonPrice'
+export const lessonPrice = ref((() => { try { return localStorage.getItem(LP) === '1' } catch { return false } })())
+export function setLessonPrice(on) { lessonPrice.value = !!on; try { localStorage.setItem(LP, on ? '1' : '0') } catch { /* приватный режим */ } }
+
 // Фон в точку убран: выключаем у тех, у кого он был включён
 try { localStorage.removeItem('tma.bgDots'); localStorage.removeItem('tma.gridStyle') } catch { /* приватный режим */ }
 
