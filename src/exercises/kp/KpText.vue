@@ -37,7 +37,7 @@ const peek = ref(new Set())
 function look(k) { if (!window.getSelection()?.isCollapsed) return; const s = new Set(peek.value);          // тянули выделение — это не клик, слово не открываем
    s.add(k); peek.value = s; setTimeout(() => { const t = new Set(peek.value); t.delete(k); peek.value = t }, 3000) }
 // итог для «Готово» (LessonPlayer.kpDone): процент и «не прозвучало». После «Готово» он заморожен — правка эталона его не меняет
-const liveRes = () => { if (props.done) return; const nn = cov.value.matched ?? 0, pct = cov.value.pct; netOf(props.step.id).res = { pct, missed: [...cov.value.missed], total: nn, ok: nn, note: `Открыто слов эталона: ${nn} из ${cov.value.words.length} · покрыто ${pct}% текста эталона` } }
+const liveRes = () => { if (props.done) return; const nn = cov.value.matched ?? 0, pct = cov.value.pct; netOf(props.step.id).res = { pct, missed: [...cov.value.missed], total: nn, ok: nn, note: `Покрыто ${pct}% текста` } }
 
 // свежеоткрытые слова подсвечиваем на ~2 с; итог для «Готово» обновляем по ходу речи
 const dNew = ref(new Set()); let dPrev = new Set(), dTm = 0
