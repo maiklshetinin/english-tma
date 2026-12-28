@@ -69,7 +69,7 @@ export async function assessSpeech({ blob, sec, transcript, context = '', lang =
     mark(x, true)
     let o; try { o = JSON.parse(JSON.parse(raw).candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '') } catch { last = new Error('Модель ответила не JSON — попробуйте ещё раз'); continue }
     const tn = norm(transcript), clamp = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)))
-    const mistakes = (o.mistakes ?? []).filter((x2) => x2?.quote && norm(x2.quote) && tn.includes(norm(x2.quote))).slice(0, 8)          // цитаты только из того, что правда сказано
+    const mistakes = (o.mistakes ?? []).filter((x2) => x2?.quote && norm(x2.quote) && tn.includes(norm(x2.quote)))          // цитаты только из того, что правда сказано
     const cap = o.read_aloud ? 50 : sec < 60 ? 70 : sec < 120 ? 85 : 100          // уверенность — не выше, чем позволяет запись (модели её завышают)
     return { level: String(o.level || '?'), plus: !!o.level_plus, confidence: Math.min(cap, clamp(o.confidence)), intelligibility: clamp(o.intelligibility),
       scores: Object.fromEntries(Object.keys(CRIT).map((k) => [k, clamp(o.scores?.[k])])), mistakes, dropped: (o.mistakes?.length ?? 0) - mistakes.length,

@@ -25,7 +25,9 @@ import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speec
 import J from './talk.json'
 import { gradeFromReply } from './grade'
 import { diffWords } from './diff'
-import { avgLevel } from './evalAvg'
+import MistakeFeed from '../parts/MistakeFeed.vue'
+import { useSpeechSum, newMistakeUi } from '../parts/speechSum'
+import { avgLevel } from '../parts/speechLevel'
 import { LANGS, talkCfg, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean, talkSystem } from './defaults'
 import { showToast } from '../../composables/useToast'
 import { apiRequest } from '../../firebase'
@@ -362,15 +364,17 @@ const outLevel = () => sess?.outLevel?.() ?? 0          // громкость г
 // После «Завершить» — полный отчёт последней оценки, ничего ждать не надо
 const STEP = 20, MAX_SEC = 180
 const evalOn = computed(() => tp.eval)
-const recA = [], segs = ref([]), speechSec = ref(0)
-let sentAt = 0, evBusy = false
+const recA = [], segs = ref([]), speechSec = ref(0), mistakeUi = ref(newMistakeUi())
+const { groups, report, pending, newIn } = useSpeechSum(() => segs.value, () => mistakeUi.value)
+let sentAt = 0, evBusy = false, evTail = false          // evTail — хвост речи пришёл, пока шла проверка: отправим следом
 const lastRep = computed(() => [...segs.value].reverse().find((x) => x.rep)?.rep ?? null)
 function onRec(pcm, rms) {
   recA.push(pcm); if (rms > 0.015) speechSec.value += pcm.length / 16000
   if (speechSec.value - sentAt >= STEP) sendEval()
 }
 async function sendEval(final = false) {
-  if (evBusy || !recA.length || (!final && speechSec.value - sentAt < STEP)) return
+  if (evBusy) { evTail ||= final; return }
+  if (!recA.length || (!final && speechSec.value - sentAt < STEP)) return
   evBusy = true; sentAt = speechSec.value
   const keep = recA.slice(-Math.round(MAX_SEC * 10)), { blob, sec: s2 } = wavOf(keep)
   const me = lines.value.filter((l) => l.role === 'me').map((l) => l.t).join(' '), them = lines.value.filter((l) => l.role === 'ai').map((l) => l.t).join('\n')
@@ -378,9 +382,9 @@ async function sendEval(final = false) {
   segs.value.push(seg); const S = segs.value.at(-1)
   try { S.rep = await assessSpeech({ blob, sec: Math.max(s2, 20), transcript: me, context: them, lang: lang.value, prompt: cfg.value.evalPrompt, ask: cfg.value.evalAsk, extra: reqOf(cfg.value, 'eval') }); S.st = 'done' }          // промпт и сообщение оценки — из JSON экрана (evalPrompt, evalAsk)
   catch (e) { S.st = 'err'; S.err = e.message }
-  finally { evBusy = false; if (speechSec.value - sentAt >= STEP) sendEval() }
+  finally { evBusy = false; const tail = evTail; evTail = false; if (tail || speechSec.value - sentAt >= STEP) sendEval(tail) }
 }
-function resetEval() { recA.length = 0; segs.value = []; speechSec.value = 0; sentAt = 0; repOpen.value = true }
+function resetEval() { recA.length = 0; segs.value = []; speechSec.value = 0; sentAt = 0; evTail = false; mistakeUi.value = newMistakeUi(); repOpen.value = true }
 const repOpen = ref(true)          // отчёт в поле ввода: после разговора раскрыт, можно свернуть
 const avg = computed(() => avgLevel(segs.value.map((x) => x.rep)))
 const evLeft = computed(() => Math.max(0, Math.ceil(STEP - (speechSec.value - sentAt))))
@@ -577,9 +581,10 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
       <div v-if="!newUi && evalOn && (st === 'live' || segs.length)" class="evb">
         <div class="evh"><b v-if="lastRep" class="lv">≈ {{ lastRep.level }}{{ lastRep.plus ? '+' : '' }}</b><span v-if="lastRep">понятность {{ lastRep.intelligibility }}%</span>
           <small>ваша речь: {{ Math.round(speechSec) }} с<template v-if="!segs.length"> · первая оценка — после {{ STEP }} с</template></small></div>
-        <div v-if="segs.length" class="evs"><span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · ${g.rep.mistakes.length} ош.` }}</span></div>
+        <div v-if="segs.length" class="evs"><span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · +${newIn(g.n)} ош.` }}</span></div>
       </div>
-      <SpeechReport v-if="!newUi && evalOn && st === 'ended' && lastRep" :report="lastRep" bare />
+      <SpeechReport v-if="!newUi && evalOn && st === 'ended' && report" :report="report" :groups="groups" :removed="mistakeUi.removed" bare />
+      <MistakeFeed v-else-if="!newUi && evalOn" :items="pending" :ui="mistakeUi" />
       <p v-if="!hasKeys" class="er">Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini».</p>
       <p v-if="err" class="er">{{ err }}</p>
       <div v-if="newUi && pinLine" class="pin" :style="pinPos" @pointerdown.stop><div class="pinc" :class="{ big: pinBig }"><img :src="pinLine.img" alt="Фото, отправленное Gemini" @click="pinBig = !pinBig" /><button type="button" class="pinx" aria-label="Открепить фото — вернуть в чат" title="Открепить — фото вернётся в чат" @click="pinOff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button></div></div>
@@ -609,12 +614,13 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
             <div class="devr">
               <div class="devs">
                 <span v-if="!segs.length" class="sg">{{ st === 'live' ? `первая оценка через ${evLeft} с` : st === 'ended' ? 'мало речи для оценки' : `первая оценка — после ${STEP} с речи` }}</span>
-                <span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · ${g.rep.mistakes.length} ош.` }}</span>
+                <span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · +${newIn(g.n)} ош.` }}</span>
               </div>
               <b v-if="avg" class="deva">Среднее ≈ {{ avg }}</b>
               <button v-if="st === 'ended' && lastRep" type="button" class="devx" :aria-expanded="repOpen" @click="repOpen = !repOpen">{{ repOpen ? 'Свернуть' : 'Отчёт' }}</button>
             </div>
-            <div v-if="st === 'ended' && lastRep && repOpen" class="devrep" @wheel.stop><SpeechReport :report="lastRep" bare /></div>
+            <div v-if="st === 'ended' && report && repOpen" class="devrep" @wheel.stop><SpeechReport :report="report" :groups="groups" :removed="mistakeUi.removed" bare /></div>
+            <MistakeFeed v-else :items="pending" :ui="mistakeUi" />
           </div>
           <div class="drow" @click.self="taEl?.focus()">
             <button type="button" class="dk pl" :disabled="imgBusy" aria-label="Прикрепить файл" title="Прикрепить картинку, PDF или JSON — Gemini увидит или прочитает и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>

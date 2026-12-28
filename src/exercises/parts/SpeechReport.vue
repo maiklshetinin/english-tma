@@ -6,7 +6,7 @@ import { ref, computed, onMounted } from 'vue'
 import { assessSpeech, wavOf, CRIT, MIN_SEC, LANG_NAME, getSpeechPick, setSpeechPick, checkName } from '../../utils/speech'
 import { checkModels, limitOf } from '../../utils/kpcheck'
 import { ai } from '../../utils/gemini'
-const props = defineProps({ chunks: { type: Array, default: () => [] }, transcript: { type: String, default: '' }, lang: { type: String, default: 'pl-PL' }, report: { type: Object, default: null }, bare: Boolean })          // report — готовый отчёт (оценка шла в фоне); bare — без кнопки и выбора модели
+const props = defineProps({ chunks: { type: Array, default: () => [] }, transcript: { type: String, default: '' }, lang: { type: String, default: 'pl-PL' }, report: { type: Object, default: null }, bare: Boolean, groups: { type: Array, default: null }, removed: { type: Object, default: () => ({}) } })          // report — готовый отчёт (оценка шла в фоне); bare — без кнопки и выбора модели; groups — ошибки по всем проверкам, removed — отмеченные «Не ошибка»
 const st = ref('idle'), err = ref(''), own = ref(null), models = ref([]), pick = ref(getSpeechPick())
 const sec = computed(() => props.chunks.reduce((a, c) => a + c.length, 0) / 16000)
 onMounted(async () => { if (ai.keys[0]) models.value = await checkModels(ai.keys[0].key) })
@@ -18,6 +18,7 @@ async function run() {
   catch (e) { err.value = e.message; st.value = own.value ? 'done' : 'idle' }
 }
 const rep = computed(() => own.value || props.report)
+const total = computed(() => (props.groups ?? []).flatMap((g) => g.items).filter((m) => !props.removed[m.id]).length)
 const tone = (v) => (v >= 75 ? 'ok' : v >= 50 ? 'mid' : 'low')
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 </script>
@@ -41,7 +42,10 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(
       <div v-if="rep.read" class="rd"><b>Похоже на чтение или заученный текст</b> — уровень показывает сложность текста, а не разговорную речь. Для оценки разговора расскажите своими словами, не читая.<small v-if="rep.readWhy">Признаки: {{ rep.readWhy }}</small></div>
       <p v-if="rep.summary" class="sum">{{ rep.summary }}</p>
       <div class="crit"><div v-for="(t, k) in CRIT" :key="k" class="cr" :class="tone(rep.scores[k])"><span>{{ t }}</span><i><s :style="{ width: rep.scores[k] + '%' }" /></i><b>{{ rep.scores[k] }}</b></div></div>
-      <div v-if="rep.mistakes.length" class="blk"><h4>Ошибки</h4>
+      <div v-if="groups" class="blk"><h4>Все ошибки · {{ total }}</h4>
+        <div v-for="g in groups" :key="g.n" class="grp"><h5>Проверка #{{ g.n }} · {{ g.level }}<small>{{ g.items.length ? `новых: ${g.items.length}` : 'новых ошибок нет' }}</small></h5>
+          <div v-for="m in g.items" :key="m.id" class="ms gm" :class="{ off: removed[m.id] }"><div class="tx"><span class="q">{{ m.quote }}</span> → <span class="fx">{{ m.fix }}</span></div><button type="button" class="no" @click="removed[m.id] = !removed[m.id]">{{ removed[m.id] ? 'Вернуть' : 'Не ошибка' }}</button><small>{{ m.why }}</small></div></div></div>
+      <div v-else-if="rep.mistakes.length" class="blk"><h4>Ошибки</h4>
         <div v-for="(m, i) in rep.mistakes" :key="i" class="ms"><span class="q">{{ m.quote }}</span><span class="ar">→</span><span class="fx">{{ m.fix }}</span><small>{{ m.why }}</small></div></div>
       <div v-if="rep.pron.length" class="blk"><h4>Произношение</h4><ul><li v-for="(x, i) in rep.pron" :key="i">{{ x }}</li></ul></div>
       <div class="two">
@@ -74,6 +78,9 @@ i { display: block; height: 8px; border-radius: 4px; background: var(--surface);
 .blk ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.45 }
 .ms { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--border); font-size: 14px }
 .ms:first-of-type { border-top: 0 } .ms .q { color: #b3261e; text-decoration: line-through; text-decoration-thickness: 1px } .ms .fx { color: #1f7a4f; font-weight: 700 } .ms small { grid-column: 1 / -1; font-size: 12px; color: var(--hint) }
+.grp + .grp { margin-top: 10px } .grp h5 { display: flex; justify-content: space-between; margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--surface); font-size: 12.5px } .grp h5 small { color: var(--hint); font-weight: 700 }
+.ms.gm { grid-template-columns: minmax(0, 1fr) auto } .ms.off .tx { opacity: .4 }
+.no { grid-column: 2; min-height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } @media (max-width: 520px) { .two { grid-template-columns: 1fr } }
 .by { font-size: 11.5px; color: var(--hint) }
 </style>

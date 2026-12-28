@@ -1,6 +1,7 @@
 // «Оценивать речь» в КП — как в «Разговоре»: копится запись ответа; каждые 20 с речи — фоновая оценка, метки над строкой ввода.
 import { reactive, ref, watch } from 'vue'
 import { assessSpeech, wavOf } from '../../utils/speech'
+import { newMistakeUi } from '../parts/speechSum'
 
 export const STEP = 20
 const TAIL = 8, MAX_CHUNKS = 1800          // хвост от 8 с — последней оценкой; в запрос идут последние 3 минуты
@@ -15,7 +16,7 @@ export const kpEval = reactive({})
 export function newEval(id, lang, transcript) {
   const rec = []
   let sentAt = 0, busy = false, again = false, tm = 0
-  kpEval[id] = { speech: 0, segs: [] }
+  kpEval[id] = { speech: 0, segs: [], ui: newMistakeUi() }
   const S = kpEval[id]
   async function send(final = false) {
     if (!evalOn.value || kpEval[id] !== S || !rec.length) return
@@ -42,11 +43,3 @@ export function newEval(id, lang, transcript) {
   }
 }
 
-const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
-/** «Среднее» по проверкам: уровни с «+» → числа → ближайшая ступень */
-export function avgLevel(reps) {
-  const n = reps.map((r) => (r ? LEVELS.indexOf(String(r.level).toUpperCase()) * 2 + (r.plus ? 1 : 0) : -1)).filter((x) => x >= 0)
-  if (!n.length) return ''
-  const v = Math.round(n.reduce((a, b) => a + b, 0) / n.length)
-  return LEVELS[Math.floor(v / 2)] + (v % 2 ? '+' : '')
-}

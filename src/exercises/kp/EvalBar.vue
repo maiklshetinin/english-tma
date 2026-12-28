@@ -1,12 +1,17 @@
 <script setup>
 import { computed, ref } from 'vue'
 import SpeechReport from '../parts/SpeechReport.vue'
-import { kpEval, avgLevel, STEP } from './speechEval'
+import MistakeFeed from '../parts/MistakeFeed.vue'
+import { useSpeechSum, newMistakeUi } from '../parts/speechSum'
+import { avgLevel } from '../parts/speechLevel'
+import { kpEval, STEP } from './speechEval'
 const props = defineProps({ id: { type: String, required: true } })
 const S = computed(() => kpEval[props.id])
 const segs = computed(() => S.value?.segs ?? [])
 const avg = computed(() => avgLevel(segs.value.map((g) => g.rep)))
-const last = computed(() => [...segs.value].reverse().find((g) => g.rep)?.rep ?? null)
+const none = newMistakeUi()
+const ui = computed(() => S.value?.ui ?? none)          // общий на оба места, где стоит строка оценки
+const { groups, report, pending, newIn } = useSpeechSum(() => segs.value, () => ui.value)
 const left = computed(() => Math.max(0, Math.ceil(STEP - (S.value?.speech ?? 0))))
 const open = ref(false)
 </script>
@@ -15,11 +20,12 @@ const open = ref(false)
   <div class="kev" @pointerdown.stop>
     <div class="kevr">
       <span v-if="!segs.length" class="kevt">{{ left ? `первая оценка через ${left} с речи` : 'оцениваю…' }}</span>
-      <span v-for="g in segs" :key="g.n" class="kevt" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · ${g.rep.mistakes.length} ош.` }}</span>
+      <span v-for="g in segs" :key="g.n" class="kevt" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · +${newIn(g.n)} ош.` }}</span>
       <b v-if="avg">Среднее ≈ {{ avg }}</b>
-      <button v-if="last" type="button" :aria-expanded="open" @click="open = !open">{{ open ? 'Свернуть' : 'Отчёт' }}</button>
+      <button v-if="report" type="button" :aria-expanded="open" @click="open = !open">{{ open ? 'Свернуть' : 'Отчёт' }}</button>
     </div>
-    <div v-if="open && last" class="kevrep" @wheel.stop><SpeechReport :report="last" bare /></div>
+    <div v-if="open && report" class="kevrep" @wheel.stop><SpeechReport :report="report" :groups="groups" :removed="ui.removed" bare /></div>
+    <MistakeFeed v-else :items="pending" :ui="ui" />
   </div>
 </template>
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { avgLevel } from './evalAvg'
+import { avgLevel } from './speechLevel'
 
 describe('avgLevel', () => {
   it('среднее по проверкам', () => {
