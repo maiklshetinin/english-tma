@@ -124,7 +124,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbpen { width: 30px; height: 30px; margin: -15px 0 0 4px; padding: 6px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; vertical-align: top }
 .kbpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
 .kbfx { position: relative }
-.kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: 2px dashed #d9a86a; outline-offset: 4px; line-height: 1.35 }
+.kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: none; line-height: 1.35 }
 .kbfx :deep(.reb > div:last-child)::after { content: ''; display: inline-block; width: 200px; margin-left: 6px }
 .kbfb { position: absolute; right: 9px; bottom: 1px; display: flex; gap: 8px }
 .kbfb button { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: #f5ddb8; color: #351a05; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
