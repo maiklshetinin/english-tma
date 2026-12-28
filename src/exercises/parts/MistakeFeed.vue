@@ -22,7 +22,7 @@ const shift = (m) => (drag.value?.id === m.id ? { transform: `translateX(${drag.
     </div>
     <TransitionGroup v-if="!ui.folded" tag="div" name="mf" class="mfl" @wheel.stop>
       <div v-for="m in items" :key="m.id" class="mfc" :style="shift(m)" @pointerdown="down($event, m)" @pointermove="move" @pointerup="up" @pointercancel="cancel">
-        <div class="mft"><span class="q">{{ m.quote }}</span> → <span class="fx">{{ m.fix }}</span><small>{{ m.why }} · проверка #{{ m.n }}</small></div>
+        <div class="mft"><span class="q">{{ m.quote }}</span> → <span class="fx">{{ m.fix }}</span><small>{{ m.why }}</small></div>
         <button type="button" class="mfx" aria-label="Закрыть уведомление" @click="close(m.id)">✕</button>
       </div>
     </TransitionGroup>

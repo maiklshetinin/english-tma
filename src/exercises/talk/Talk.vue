@@ -16,7 +16,6 @@ import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'
 import { ai } from '../../utils/gemini'
 import { aiIcon } from '../../utils/ai'
 import { VOICES } from '../../utils/tts'
-import SpeechReport from '../parts/SpeechReport.vue'
 import { liveImage } from '../../utils/shrink'
 import { pdfText } from './pdfText'
 import { isJsonFile, isPdfFile, jsonDoc, pdfDoc, docMsg, MAX_JSON, MAX_PDF, MAX_CHARS } from './docfile'
@@ -25,9 +24,8 @@ import { assessSpeech, wavOf, getSpeechPick, checkName } from '../../utils/speec
 import J from './talk.json'
 import { gradeFromReply } from './grade'
 import { diffWords } from './diff'
-import MistakeFeed from '../parts/MistakeFeed.vue'
-import { useSpeechSum, newMistakeUi } from '../parts/speechSum'
-import { avgLevel } from '../parts/speechLevel'
+import SpeechVerdict from '../parts/SpeechVerdict.vue'
+import { newCheck, runCheck, MIN_SPEECH, MAX_CHUNKS } from '../parts/speechCheck'
 import { LANGS, talkCfg, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean, talkSystem } from './defaults'
 import { showToast } from '../../composables/useToast'
 import { apiRequest } from '../../firebase'
@@ -142,7 +140,7 @@ async function start() {
       st.value = s === 'error' ? 'ended' : s
       if (s === 'error') err.value = info
       if (s === 'live') { liveClock(true); t0.value = now.value = Date.now(); clearInterval(clock); clock = setInterval(() => { now.value = Date.now() }, 500); queueMicrotask(flushQueued) }
-      if (s === 'ended' || s === 'error') { liveClock(false); unqueue(); reportRun(); clearInterval(clock); level.value = 0; sess = null; trDone(trTok); waveRun(false); micOffSnd(); if (evalOn.value && speechSec.value - sentAt >= 8) sendEval(true) }          // хвост речи — последней оценкой
+      if (s === 'ended' || s === 'error') { liveClock(false); unqueue(); reportRun(); clearInterval(clock); level.value = 0; sess = null; trDone(trTok); waveRun(false); micOffSnd(); if (evalOn.value) sendEval() }          // разговор окончен — оценка всей записи
     },
     text: (role, t) => { lg(role === 'ai' ? 'said' : 'live', t, true); if (ptt.value && role === 'me') return; push(role, t); if (ptt.value && role === 'ai') aiGuard() },          // рация: свою речь пишет Transcribe
     turn: () => { lg('turn', 'Gemini закончила ход'); const l = lines.value.at(-1); if (l) l.closed = true; if (C.value?.pt === 'wait') C.value.pt = 'idle' },
@@ -359,35 +357,23 @@ function aiGuard() {
 }
 const outLevel = () => sess?.outLevel?.() ?? 0          // громкость голоса Gemini — для персонажа (рация)
 
-// «Оценивать речь» во время разговора (20.11.2026): копится только свой голос (пока Gemini молчит); набралось ещё 20 с речи —
-// в фоне оценка (Flash Lite, вся своя речь с начала, до последних 3 минут) — уровень уточняется; занято — следующая ждёт.
-// После «Завершить» — полный отчёт последней оценки, ничего ждать не надо
-const STEP = 20, MAX_SEC = 180
+// «Оценивать речь»: копится только свой голос (пока Gemini молчит); разговор завершён — вся запись (до последних 7 минут) уходит
+// на оценку один раз (Flash Lite) — один вердикт: уровень, ошибки, отчёт
 const evalOn = computed(() => tp.eval)
-const recA = [], segs = ref([]), speechSec = ref(0), mistakeUi = ref(newMistakeUi())
-const { groups, report, pending, newIn } = useSpeechSum(() => segs.value, () => mistakeUi.value)
-let sentAt = 0, evBusy = false, evTail = false          // evTail — хвост речи пришёл, пока шла проверка: отправим следом
-const lastRep = computed(() => [...segs.value].reverse().find((x) => x.rep)?.rep ?? null)
+const recA = [], speechSec = ref(0), check = ref(newCheck(true))
 function onRec(pcm, rms) {
-  recA.push(pcm); if (rms > 0.015) speechSec.value += pcm.length / 16000
-  if (speechSec.value - sentAt >= STEP) sendEval()
+  recA.push(pcm); if (recA.length > MAX_CHUNKS) recA.shift()
+  if (rms > 0.015) speechSec.value += pcm.length / 16000
 }
-async function sendEval(final = false) {
-  if (evBusy) { evTail ||= final; return }
-  if (!recA.length || (!final && speechSec.value - sentAt < STEP)) return
-  evBusy = true; sentAt = speechSec.value
-  const keep = recA.slice(-Math.round(MAX_SEC * 10)), { blob, sec: s2 } = wavOf(keep)
+let sentAt = 0
+function sendEval() {
+  if (!recA.length || (sentAt && speechSec.value === sentAt)) return          // «ошибка», следом «конец» — второй раз не шлём
+  if (speechSec.value < MIN_SPEECH) { check.value.st = 'short'; return }
+  sentAt = speechSec.value
   const me = lines.value.filter((l) => l.role === 'me').map((l) => l.t).join(' '), them = lines.value.filter((l) => l.role === 'ai').map((l) => l.t).join('\n')
-  const seg = { n: segs.value.length + 1, at: Math.round(speechSec.value), st: 'sent', rep: null, err: '' }
-  segs.value.push(seg); const S = segs.value.at(-1)
-  try { S.rep = await assessSpeech({ blob, sec: Math.max(s2, 20), transcript: me, context: them, lang: lang.value, prompt: cfg.value.evalPrompt, ask: cfg.value.evalAsk, extra: reqOf(cfg.value, 'eval') }); S.st = 'done' }          // промпт и сообщение оценки — из JSON экрана (evalPrompt, evalAsk)
-  catch (e) { S.st = 'err'; S.err = e.message }
-  finally { evBusy = false; const tail = evTail; evTail = false; if (tail || speechSec.value - sentAt >= STEP) sendEval(tail) }
+  runCheck(check.value, recA, { transcript: me, context: them, lang: lang.value, prompt: cfg.value.evalPrompt, ask: cfg.value.evalAsk, extra: reqOf(cfg.value, 'eval') })          // промпт и сообщение оценки — из JSON экрана (evalPrompt, evalAsk)
 }
-function resetEval() { recA.length = 0; segs.value = []; speechSec.value = 0; sentAt = 0; evTail = false; mistakeUi.value = newMistakeUi(); repOpen.value = true }
-const repOpen = ref(true)          // отчёт в поле ввода: после разговора раскрыт, можно свернуть
-const avg = computed(() => avgLevel(segs.value.map((x) => x.rep)))
-const evLeft = computed(() => Math.max(0, Math.ceil(STEP - (speechSec.value - sentAt))))
+function resetEval() { recA.length = 0; speechSec.value = 0; sentAt = 0; check.value = newCheck(true) }
 function mute() { muted.value = !muted.value; sess?.mute(muted.value) }
 onBeforeUnmount(() => { if (props.part !== 'body') return; reportRun(); trDone(trTok); waveRun(false); sess?.stop(); dropNotes(); clearInterval(clock); clearTimeout(scT); delete tp.busy[props.step.id]; delete tp.ctl[props.step.id] })
 const hasKeys = computed(() => ai.keys.length > 0)
@@ -454,7 +440,7 @@ onBeforeUnmount(() => { document.removeEventListener('selectionchange', onSel); 
 const anyBusy = computed(() => busy.value || !!tp.busy[props.step.id])          // подвал — свой экземпляр: «идёт разговор» — общий флаг
 // ⓘ у «Оценивать речь» (24.11.2026): облачко — сколько нейросетей работает и какие: собеседник, текст речи, экзаменатор
 const info = ref(false), infoEl = ref(null)
-const evalName = computed(() => { const m = C.value?.evm || lastRep.value?.model || getSpeechPick(); return m ? checkName(m) : 'Flash Lite (авто)' })
+const evalName = computed(() => { const m = C.value?.evm || check.value.rep?.model || getSpeechPick(); return m ? checkName(m) : 'Flash Lite (авто)' })
 function infoAway(e) { if (infoEl.value && !infoEl.value.contains(e.target)) info.value = false }
 watch(info, (v) => { if (v) document.addEventListener('pointerdown', infoAway, true); else document.removeEventListener('pointerdown', infoAway, true) })
 onBeforeUnmount(() => document.removeEventListener('pointerdown', infoAway, true))
@@ -463,7 +449,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', infoAway, true
 watchEffect(() => {
   if (props.part !== 'body') return          // пишет только сам экран — подвал (part="fb") только рисует
   const c = C.value; if (!c) return
-  c.live = st.value === 'live'; c.evm = lastRep.value?.model || ''          // подвал — отдельный экземпляр: «идёт ли разговор» берёт отсюда, не из своего st
+  c.live = st.value === 'live'; c.evm = check.value.rep?.model || ''          // подвал — отдельный экземпляр: «идёт ли разговор» берёт отсюда, не из своего st
   const n = [], s = st.value, liveNm = liveName(used.value || pickName.value || 'Live').replace(/^Gemini /, '')
   n.push({ k: 'live', name: 'Live · ' + liveNm, st: s === 'connecting' ? 'busy' : s === 'live' ? (c.pt === 'wait' ? 'busy' : 'on') : 'off',
     txt: s === 'connecting' ? 'подключаюсь' : s === 'live' ? (c.pt === 'talk' ? 'слышит вас' : c.pt === 'wait' ? 'отвечает' : 'соединение открыто') : s === 'ended' ? 'соединение закрыто' : 'не подключена' })
@@ -473,9 +459,9 @@ watchEffect(() => {
       txt: t === 'connecting' ? 'подключаюсь' : t === 'open' ? 'пишет текст' : t === 'closing' ? 'дописывает' : t === 'closed' ? 'закрыта до микрофона' : t === 'error' ? 'оборвалась' : 'ждёт микрофон' })
   }
   if (evalOn.value) {
-    const g = segs.value.at(-1), left = Math.max(0, Math.ceil(STEP - (speechSec.value - sentAt)))
-    n.push({ k: 'ev', name: evalName.value, st: g?.st === 'sent' ? 'busy' : g?.st === 'err' ? 'err' : g?.st === 'done' ? 'on' : 'off',
-      txt: g?.st === 'sent' ? 'запрос ушёл, оценивает' : g?.st === 'err' ? 'ошибка оценки' : g?.st === 'done' ? `≈ ${g.rep.level}${g.rep.plus ? '+' : ''} · след. через ${left} с речи` : `ждёт ${left} с речи` })
+    const k = check.value
+    n.push({ k: 'ev', name: evalName.value, st: k.st === 'sent' ? 'busy' : k.st === 'err' ? 'err' : k.st === 'done' ? 'on' : 'off',
+      txt: k.st === 'sent' ? 'запрос ушёл, оценивает' : k.st === 'err' ? 'ошибка оценки' : k.st === 'done' ? `≈ ${k.rep.level}${k.rep.plus ? '+' : ''}` : k.st === 'short' ? 'мало речи' : 'оценит после разговора' })
   }
   c.net = n
 })
@@ -578,13 +564,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
           </div>
         </div>
       </div>
-      <div v-if="!newUi && evalOn && (st === 'live' || segs.length)" class="evb">
-        <div class="evh"><b v-if="lastRep" class="lv">≈ {{ lastRep.level }}{{ lastRep.plus ? '+' : '' }}</b><span v-if="lastRep">понятность {{ lastRep.intelligibility }}%</span>
-          <small>ваша речь: {{ Math.round(speechSec) }} с<template v-if="!segs.length"> · первая оценка — после {{ STEP }} с</template></small></div>
-        <div v-if="segs.length" class="evs"><span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · +${newIn(g.n)} ош.` }}</span></div>
-      </div>
-      <SpeechReport v-if="!newUi && evalOn && st === 'ended' && report" :report="report" :groups="groups" :removed="mistakeUi.removed" bare />
-      <MistakeFeed v-else-if="!newUi && evalOn" :items="pending" :ui="mistakeUi" />
+      <SpeechVerdict v-if="!newUi && evalOn && (st === 'live' || st === 'ended')" :check="check" :waiting="st === 'live' ? 'оценю, когда завершите разговор' : 'мало речи для оценки'" />
       <p v-if="!hasKeys" class="er">Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini».</p>
       <p v-if="err" class="er">{{ err }}</p>
       <div v-if="newUi && pinLine" class="pin" :style="pinPos" @pointerdown.stop><div class="pinc" :class="{ big: pinBig }"><img :src="pinLine.img" alt="Фото, отправленное Gemini" @click="pinBig = !pinBig" /><button type="button" class="pinx" aria-label="Открепить фото — вернуть в чат" title="Открепить — фото вернётся в чат" @click="pinOff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L7 12.5h10l-3-3.8V3.5M12 12.5v8" /></svg></button></div></div>
@@ -609,19 +589,8 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
         <div class="dock" :class="[st, { mu: muted, big: tall || !!att || !!docState }]" @click.self="taEl?.focus()" @dragover.prevent @drop.prevent="onDrop">
           <div v-if="docState && !att" class="att"><div class="ath doc" :class="{ bad: docState.err }"><span class="adc"><i v-if="docState.busy" class="adsp" /><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ docState.name }}</b><small>{{ docState.busy ? 'Читаю файл… PDF может занять до минуты' : docState.err }}</small></span></span><button v-if="!docState.busy" type="button" class="atx" aria-label="Убрать" title="Убрать" @click="docState = null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
           <div v-if="att" class="att"><div class="ath" :class="{ doc: !att.im }"><img v-if="att.im" :src="att.url" alt="Прикреплённая картинка" /><span v-else class="adc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ att.name }}</b><small>{{ att.doc.kind === 'pdf' ? 'PDF' : 'JSON' }} · {{ att.doc.chars.toLocaleString('ru-RU') }} зн.{{ att.doc.cut ? ' · обрежем' : '' }}</small></span></span><button type="button" class="atx" aria-label="Убрать вложение" title="Убрать вложение" @click="attClear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
-          <!-- 27.12.2026: «Оценивать речь» — в самом поле ввода: строка проверок и среднее справа; после разговора поле раздвигается под отчёт с графиками -->
-          <div v-if="evalOn" class="dev">
-            <div class="devr">
-              <div class="devs">
-                <span v-if="!segs.length" class="sg">{{ st === 'live' ? `первая оценка через ${evLeft} с` : st === 'ended' ? 'мало речи для оценки' : `первая оценка — после ${STEP} с речи` }}</span>
-                <span v-for="g in segs" :key="g.n" class="sg" :class="g.st" :title="g.err">#{{ g.n }} · {{ g.st === 'sent' ? 'отправлено…' : g.st === 'err' ? 'ошибка' : `${g.rep.level}${g.rep.plus ? '+' : ''} · +${newIn(g.n)} ош.` }}</span>
-              </div>
-              <b v-if="avg" class="deva">Среднее ≈ {{ avg }}</b>
-              <button v-if="st === 'ended' && lastRep" type="button" class="devx" :aria-expanded="repOpen" @click="repOpen = !repOpen">{{ repOpen ? 'Свернуть' : 'Отчёт' }}</button>
-            </div>
-            <div v-if="st === 'ended' && report && repOpen" class="devrep" @wheel.stop><SpeechReport :report="report" :groups="groups" :removed="mistakeUi.removed" bare /></div>
-            <MistakeFeed v-else :items="pending" :ui="mistakeUi" />
-          </div>
+          <!-- 27.12.2026: «Оценивать речь» — в самом поле ввода; после разговора поле раздвигается под отчёт с графиками -->
+          <div v-if="evalOn" class="dev"><SpeechVerdict :check="check" :waiting="st === 'ended' ? 'мало речи для оценки' : 'оценю, когда завершите разговор'" /></div>
           <div class="drow" @click.self="taEl?.focus()">
             <button type="button" class="dk pl" :disabled="imgBusy" aria-label="Прикрепить файл" title="Прикрепить картинку, PDF или JSON — Gemini увидит или прочитает и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
             <input ref="fileEl" type="file" accept="image/*,application/pdf,.pdf,application/json,.json" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
@@ -647,7 +616,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
             <div v-if="info" class="pinf">
               <b>Здесь работают две нейросети</b>
               <span class="evr"><i>🗣</i><span><b>Собеседник — Gemini Live</b> · {{ pickName }}<br />Слышит ваш голос сырым звуком (с произношением) и отвечает голосом. Текст вашей речи в чате пишет тоже она.</span></span>
-              <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />Каждые {{ STEP }} с вашей речи переслушивает запись (последние 3 мин) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Меньше 20 с речи — не оценивает.</span></span>
+              <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />После разговора один раз переслушивает всю запись (до 7 минут) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Меньше {{ MIN_SPEECH }} с речи — не оценивает.</span></span>
               <small>Как оценивать — промпт evalPrompt в JSON экрана («{ }»)</small>
             </div>
             <label v-if="models.length" class="po" :class="{ off: tp.busy[step.id] }" :title="editor ? 'Модель разговора — пишется в экран (model в JSON)' : 'Модель разговора — из урока; выбор здесь — только на этот раз'"><span><b>Модель</b></span>
@@ -695,7 +664,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
             <b>Здесь работают {{ ptt ? 'три' : 'две' }} нейросети</b>
             <span class="evr"><i>🗣</i><span><b>Собеседник — Gemini Live</b> · {{ pickName }}<br />Слышит ваш голос сырым звуком (с произношением) и отвечает голосом.{{ ptt ? '' : ' Текст вашей речи в чате пишет тоже она.' }}</span></span>
             <span v-if="ptt" class="evr"><i>✍️</i><span><b>Текст вашей речи — Gemini Transcribe Live</b><br />Только показывает внизу и в чате, что услышано. Собеседнику не передаётся — он слушает сам звук.</span></span>
-            <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />Каждые {{ STEP }} с вашей речи переслушивает запись (последние 3 мин) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Реплики собеседника — только контекст. Меньше 20 с речи — не оценивает; чем короче запись, тем ниже уверенность.</span></span>
+            <span class="evr"><i>📊</i><span><b>Экзаменатор — {{ evalName }}</b> · отдельная модель, включается этим переключателем<br />После разговора один раз переслушивает всю запись (до 7 минут) и расшифровку: уровень A1–C2, понятность, словарь, грамматика, связность, беглость, произношение, ошибки. Реплики собеседника — только контекст. Меньше {{ MIN_SPEECH }} с речи — не оценивает; чем короче запись, тем ниже уверенность.</span></span>
             <small>Как оценивать — промпт evalPrompt в JSON экрана («{ }»)</small>
           </span></span>
         <button v-if="noteItems.length" type="button" class="ntb" :class="{ on: notesOpen }" :aria-expanded="notesOpen" @click="notesOpen = !notesOpen">📋 Notes · {{ noteItems.length }}<i aria-hidden="true">{{ notesOpen ? '▴' : '▾' }}</i></button>
@@ -761,10 +730,6 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .pill .pv { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 800 }
 .pill select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; font-size: 16px; cursor: pointer }          /* список — прозрачный поверх таблетки: ширина не зависит от длинных пунктов */
 .pill:focus-within { box-shadow: 0 0 0 2px rgba(47, 111, 224, .35) } .pill.off { opacity: .5; cursor: default } .pill.off select { cursor: default }
-.evb { display: grid; gap: 6px; padding: 8px 12px; border-radius: 12px; background: rgba(75, 141, 248, .07) }
-.evh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap } .evh .lv { font-size: 18px; color: #2f6fe0 } .evh span { font-size: 13px; font-weight: 700 } .evh small { font-size: 12px; color: var(--hint) }
-.evs { display: flex; flex-wrap: wrap; gap: 4px } .sg { padding: 2px 8px; border-radius: 8px; background: var(--card); font-size: 11.5px; font-weight: 700; color: var(--hint) }
-.sg.sent { color: #2f6fe0 } .sg.done { color: #1f7a4f } .sg.err { color: #b3261e }
 .tc { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px; border-radius: 16px; background: var(--surface) }
 .go { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; border: 0; border-radius: 14px; background: linear-gradient(90deg, #4b8df8, #a35cf0); color: #fff; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer }
 .go img { width: 22px; height: 22px; background: #fff; border-radius: 6px; padding: 2px } .go:disabled { opacity: .45; cursor: not-allowed }
@@ -951,11 +916,4 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 @media (max-width: 380px) { .dk { width: 36px; height: 36px } }
 /* 27.12.2026: оценка речи внутри поля ввода */
 .dev { display: grid; gap: 6px; margin: 2px 0 4px; padding: 6px 8px; border-radius: 12px; background: rgba(75, 141, 248, .07); cursor: default }
-.devr { display: flex; align-items: center; gap: 8px }
-.devs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; max-height: 46px; overflow-y: auto }          /* проверок много — список листается, поле не растёт */
-.deva { flex: none; padding: 3px 10px; border-radius: 8px; background: #2557b8; color: #fff; font-size: 12.5px; white-space: nowrap }
-.devx { flex: none; padding: 3px 8px; border: 0; border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer }
-.devrep { max-height: min(55vh, 520px); overflow-y: auto; overscroll-behavior: contain; animation: devrep .8s ease-out backwards }
-@keyframes devrep { from { max-height: 0; opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { .devrep { animation: none } }
 </style>
