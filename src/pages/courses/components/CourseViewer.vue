@@ -425,6 +425,12 @@ const rvShown = computed(() => {
   const list = rv.list.filter(o => o.st.kind === rvKind.value)
   return { ...rv, list, steps: sessionOf(list).map(o => o.st) }
 })
+// Фильтр не меняет размер окна: перед уходом со «Все» запоминаем высоту списка и держим её
+const rvH = ref(0)
+function pickKind(k, e) {
+  if (rvShown.value === repeatAll.value) rvH.value = e.currentTarget.closest('.pv')?.querySelector('.rpl')?.offsetHeight ?? 0
+  rvKind.value = k
+}
 const unitOfTask = (id) => units.value.find(u => u.tasks.some(t => t.id === id))
 const unitName = (u) => (u ? `${u.title ?? ''} ${u.sub ?? ''}`.trim() : '')          // название Chapter — как в журнале
 function goRepeat(rv) { if (rv.steps.length) go({ ...rv, steps: rv.steps.slice() }) }
@@ -590,13 +596,14 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
         <span v-if="repeatAll.steps.length" class="rpn">{{ repeatAll.list.length }}</span>
       </div>
       <div v-if="peek === 'rv-all'" class="pv rpv" style="--c: #9747ff; --d: #6b3fd1" @click.stop>
-        <div class="pth"><small>Повторение · весь курс</small><small v-if="rvShown.steps.length">≈ {{ lessonMin(rvShown.steps) }} мин</small></div>
+        <div class="pth" :class="{ flt: rvKinds.length > 1 }"><small>Повторение · весь курс</small>
         <div v-if="rvKinds.length > 1" class="rvf" role="group" aria-label="Какие упражнения">
-          <button type="button" :class="{ on: rvShown === repeatAll }" :aria-pressed="rvShown === repeatAll" @click="rvKind = null">Все {{ repeatAll.list.length }}</button>
-          <button v-for="f in rvKinds" :key="f.k" type="button" :class="{ on: rvShown !== repeatAll && rvKind === f.k }" :aria-pressed="rvShown !== repeatAll && rvKind === f.k" @click="rvKind = f.k"><i :style="{ background: kindColor({ kind: f.k }) }" />{{ f.k }} {{ f.n }}</button>
+          <button type="button" :class="{ on: rvShown === repeatAll }" :aria-pressed="rvShown === repeatAll" @click="pickKind(null, $event)">Все {{ repeatAll.list.length }}</button>
+          <button v-for="f in rvKinds" :key="f.k" type="button" :class="{ on: rvShown !== repeatAll && rvKind === f.k }" :aria-pressed="rvShown !== repeatAll && rvKind === f.k" @click="pickKind(f.k, $event)"><i :style="{ background: kindColor({ kind: f.k }) }" />{{ f.k }} {{ f.n }}</button>
         </div>
-        <ul v-if="rvShown.list.length" class="rpl"><li v-for="(o, k) in rvShown.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(rvShown, k)" @keydown.enter="goRepeatAt(rvShown, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
-        <p v-if="rvShown.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }} одного типа.</p>
+          <small v-if="rvShown.steps.length">≈ {{ lessonMin(rvShown.steps) }} мин</small></div>
+        <ul v-if="rvShown.list.length" class="rpl" :style="rvShown !== repeatAll && rvH ? { height: rvH + 'px' } : null"><li v-for="(o, k) in rvShown.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(rvShown, k)" @keydown.enter="goRepeatAt(rvShown, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
+        <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }} одного типа.</p>
         <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(rvShown)">Повторить</button>
         <p v-else-if="!repeatAll.steps.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
       </div>
@@ -878,7 +885,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .rpt-t { display: grid; gap: 3px; min-width: 0 } .rpt-t b { font-size: 16px; font-weight: 900 } .rpt-t p { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--hint); line-height: 1.45 }
 .rec { justify-self: start; font-size: 11px; font-weight: 900; color: #fff; background: #6b3fd1; padding: 2px 9px; border-radius: 8px }
 .rpv { margin: -4px 0 12px } .rpv::before { left: 40px }
-.rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 2px 8px minmax(0, 1fr) fit-content(150px) 4px fit-content(80px) 4px auto auto 2px; column-gap: 8px; row-gap: 4px; max-height: 340px; overflow-y: auto }
+.rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 2px 8px minmax(0, 1fr) fit-content(150px) 4px fit-content(80px) 4px auto auto 2px; column-gap: 8px; row-gap: 4px; max-height: 340px; overflow-y: auto; align-content: start }
 .rpl li.pick { cursor: pointer; transition: background .12s } .rpl li.pick:hover, .rpl li.pick:focus-visible { background: rgba(255, 255, 255, .32); outline: none } .rpl li.pick:active { background: rgba(255, 255, 255, .42) }
 .rpl li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 7px 0; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 13px } .rpl i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8fdcff }
 .rpl .ar { width: 14px; height: 14px; vertical-align: -3px; margin: 0; justify-self: center; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; opacity: .8 } .rpl .kb { display: inline-block; justify-self: start; font: inherit; font-size: 11.5px; font-weight: 800; line-height: 1.55; padding: 0 7px; border-radius: 99px; background: rgba(255, 255, 255, .2) }          /* боковые поля строки — две узкие крайние колонки (2px + gap 8px = 10px): у subgrid свой padding «съедает» фиксированную колонку, и кружок наезжал на слово */
@@ -947,8 +954,10 @@ html[data-theme='dark'] .rsp { color: #ffb347 !important }
 <style>
 html.sim-mobile nav.nav { display: none }
 /* «Повторить сейчас» по всему курсу — наверху пути: пора — заливка фиолетовым, как в песочнице */
-.rvf { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px }          /* фильтр по виду упражнения — на фиолетовой карточке */
-.rvf button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .18); color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer }
+.rvf { display: flex; gap: 6px; min-width: 0; margin: -4px auto -4px 0; overflow-x: auto; scrollbar-width: none }          /* фильтр по виду — в строке заголовка: высоту окна не увеличивает */
+.rvf button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .18); color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer }
+.pth > small:last-child { flex: none }
+@media (max-width: 560px) { .pth.flt > small:first-child { display: none } }          /* на телефоне заголовок уступает место кнопкам: «Повторить сейчас» уже написано выше */
 .rvf button.on { background: #fff; color: #5b2bbf } .rvf i { width: 8px; height: 8px; border-radius: 50% }
 .rpt.all.due { background: #7b4df0; box-shadow: none; color: #fff } .rpt.all.due:hover, .rpt.all.due.on { background: #6c3fe0 }
 .rpt.all.due .rpt-t p { color: rgba(255, 255, 255, .85) } .rpt.all.due .rpi { background: rgba(255, 255, 255, .18); box-shadow: none } .rpt.all.due .rpi svg { stroke: #fff }
