@@ -164,7 +164,7 @@ ok('сброс всего: прохождение и словарь ученик
   const d = store.get('lessonLogs/s1_virt0001')
   ok('журнал: «Повторение» (rv-all) принимается, чужие экраны отброшены', d && d.item === 'rv-all' && d.ok === 1 && d.all === 1 && d.steps.s1.ok === true && !('чужой' in d.steps))
   const v = (await L.runLogs(masha)).runs.find((r) => r.run === 'virt0001')
-  ok('журнал: виртуальный заход отдаётся с названием и только отвеченными экранами', v && v.title === 'Повторение' && v.type === 'repeat' && v.steps.length === 1 && v.steps[0].id === 's1' && v.steps[0].w === 'a')
+  ok('журнал: виртуальный заход отдаётся с уроком экрана и только отвеченными экранами', v && v.title !== 'Повторение' && v.type !== 'repeat' && v.steps.length === 1 && v.steps[0].id === 's1' && v.steps[0].w === 'a')
   await L.log(masha, 'k1', { run: 'virt0002', itemId: 'sk-a', at: 971, sec: 1, n: 1, steps: {} })
   ok('журнал: «Повторить навыки» (sk-…) принимается', (await L.runLogs(masha)).runs.find((r) => r.run === 'virt0002')?.title === 'Повторить навыки')
   ok('журнал: выдуманный id по-прежнему 400', (await code(L.log(masha, 'k1', { run: 'virt0003', itemId: 'zzz', at: 972, sec: 1, n: 1, steps: {} }))) === 400 && (await code(L.log(masha, 'k1', { run: 'virt0004', itemId: 'rv-a b', at: 972, sec: 1, n: 1, steps: {} }))) === 400) }
@@ -176,10 +176,10 @@ ok('сброс всего: прохождение и словарь ученик
   await L.log(masha, 'mv', { run: 'move0001', itemId: 'a', at: 975, sec: 10, n: 2, steps: { m1: e, m2: e } })
   await L.log(masha, 'mv', { run: 'move0002', itemId: 'rv-all', at: 976, sec: 5, n: 1, steps: { m1: e } })
   const path = async (run: string) => (await L.runLogs(masha)).runs.filter((r) => r.run === run).map((r) => `${r.unit}/${r.title}:${r.steps.map((x) => x.id).join()}=${r.ok}`).join(' ')
-  ok('перенос: «Повторение» — Chapter экрана, а не последний в курсе', (await path('move0002')) === 'Ch1/Повторение:m1=1')
+  ok('перенос: «Повторение» — Chapter экрана, а не последний в курсе', (await path('move0002')) === 'Ch1/A:m1=1')
   await C.put('tg:1', 'mv', tree([sc('m2')], [sc('m3'), sc('m1')]))
   ok('перенос: заход разделён по новым местам', (await path('move0001')) === 'Ch1/A:m2=1 Ch2/B:m1=1')
-  ok('перенос: «Повторение» переехало в новый Chapter', (await path('move0002')) === 'Ch2/Повторение:m1=1')
+  ok('перенос: «Повторение» показывает новый урок и Chapter', (await path('move0002')) === 'Ch2/B:m1=1')
   ok('перенос: сам заход в базе не менялся', store.get('lessonLogs/s1_move0001').item === 'a') }
 // --- суммы журнала (07.12.2026): logStats по месяцам, только дельта при записи; строки дня — запросом по диапазону ---
 {

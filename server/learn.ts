@@ -174,8 +174,8 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
    *  Сам заход в базе не меняется. null — урока захода больше нет и экран нигде не найден */
   const placeOf = (map: ReturnType<typeof mapOf>, itemId: string, stepId: string): Spot | null => {
     const own = map.items.get(itemId), at = map.screens.get(stepId) ?? []
-    const virt = virtualItem(itemId)          // «Повторение»: урок остаётся, Chapter — тот, где лежит экран
-    if (virt) return { item: virt as Item, unit: at.length && at.every((p) => p.unit === at[0].unit) ? at[0].unit : '' }
+    const virt = virtualItem(itemId)          // «Повторение»: урок — тот, где лежит экран; заглушка — только если он не один (копии) или экрана в уроках нет (своё слово)
+    if (virt) return at.length === 1 ? at[0] : { item: virt as Item, unit: at.length && at.every((p) => p.unit === at[0].unit) ? at[0].unit : '' }
     if (own?.item.type === 'checkpoint' || at.some((p) => p.item.id === itemId)) return own!          // чекпоинт собран из чужих экранов — не переносим
     return at.length === 1 ? at[0] : own ?? null          // на доске или копии в нескольких уроках — как было
   }
