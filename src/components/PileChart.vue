@@ -172,12 +172,12 @@ function close() {
 /** Соседний непустой столбик: -1 — левее, 1 — правее */
 const near = (step) => { if (pinned.value == null) return null; for (let i = pinned.value + step; i >= 0 && i < bins.value.length; i += step) if (bins.value[i].items.length) return i; return null }
 function go(step) { const i = near(step); if (i == null) return; pinned.value = i; only.value = null; opened.value = null; emit('unpin'); dlg.value?.focus() }
-// строка раскрывается на месте; раскрытую — подвинуть так, чтобы было видно
+// строка раскрывается на месте: список не прокручиваем. Если выше закрылся другой график, нажатую строку оставляем там же, где она была
 async function toggle(id, e) {
-  const row = e.currentTarget
+  const row = e.currentTarget, list = row.closest('.list'), top = row.getBoundingClientRect().top
   opened.value = opened.value === id ? null : id
   await nextTick()
-  if (opened.value === id) row.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  if (list) list.scrollTop += row.getBoundingClientRect().top - top
 }
 onUnmounted(() => lock(false))
 /** Открыть столбик со словом (снаружи: «слово только что ушло» — показать, куда) */
