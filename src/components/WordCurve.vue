@@ -158,7 +158,7 @@ const tone = (r) => (r == null ? '' : r >= props.cfg.retention + 0.03 ? 'ok' : r
       </svg>
       </div>
       <div class="leg"><span><i class="lpa" />Было</span><span><i class="lg" />Прогноз без повтора</span><span title="После повтора слово забывается медленнее"><i class="ln" />После повтора</span><span><i class="lr" />Верно</span><span><i class="lx" />Ошибка</span></div>
-      <div class="sim"><span>Посмотреть, что будет</span><div class="sg"><button @click="shift += HOUR">+1 ч</button><button @click="shift += DAY">+1 дн</button><button @click="shift += 3 * DAY">+3 дн</button></div><button class="back" :disabled="!shift" @click="shift = 0">Сейчас</button></div>
+      <div class="sim"><span>Посмотреть, что будет</span><div class="sg"><button @click="shift += HOUR">+1 ч</button><button @click="shift += DAY">+1 дн</button><button @click="shift += 3 * DAY">+3 дн</button></div><button class="back" :disabled="!shift" @click="shift = 0">Сейчас</button><slot name="side" /></div>
     </template>
   </div>
 </template>

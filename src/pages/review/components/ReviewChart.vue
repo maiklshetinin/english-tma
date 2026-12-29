@@ -77,8 +77,8 @@ const fmtAt = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month
       <template v-if="$slots.tabs" #mid><slot name="tabs" /></template>
       <template #detail="{ id }">
         <div v-if="items[id]" class="mem">
-          <WordCurve :item="items[id]" :cfg="cfg" />
-          <p>верно {{ items[id].ok }} · ошибок {{ items[id].bad }}</p>
+          <WordCurve :item="items[id]" :cfg="cfg"><template #side><span class="tot" :title="`Верно ${items[id].ok} · ошибок ${items[id].bad}`"><b class="y">✓ {{ items[id].ok }}</b><b class="x">✕ {{ items[id].bad }}</b></span></template></WordCurve>
+          
           <ul><li v-for="(h, k) in items[id].hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}</small></li></ul>
         </div>
       </template>
@@ -111,4 +111,5 @@ select { justify-self: start; margin: 0; width: auto; max-width: 220px; font: in
 .mem p { margin: 0; font-size: 12px; font-weight: 700; color: var(--hint) } .mem ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px }
 .mem li { display: flex; gap: 8px; align-items: center; font-weight: 600 } .mem li small { margin-left: auto; color: var(--hint) }
 .mem li span { font-size: 11px; font-weight: 900; padding: 1px 7px; border-radius: 7px; color: #fff } .mem .y { background: #58cc02 } .mem .x { background: #ff4b4b } .mem .n { background: #b5bac1 }
+.mem :deep(.leg) { display: none } .tot { display: inline-flex; gap: 8px; margin-left: auto; font-size: 12px; white-space: nowrap } .tot .y { color: #16a34a } .tot .x { color: #ef4444 }          /* в окне списка: без легенды, счётчик ответов — справа в строке «Посмотреть, что будет» */
 </style>
