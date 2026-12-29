@@ -25,6 +25,9 @@ watch(sttPick, (v) => { try { localStorage.setItem('tma.kp.stt', v) } catch { /*
 
 export const netOf = (id) => (kpNet[id] ??= { cover: { st: 'off', txt: 'ждёт речь' }, tr: { st: 'off', model: '', text: '', interim: '', err: '' } })
 
+/** Всё расслышанное на экране, включая черновик: то же, что видно в облачке и идёт в процент */
+export const kpHeard = (id) => { const t = kpNet[id]?.tr; return t ? (t.text + ' ' + t.interim).trim() : '' }
+
 const sessions = {}          // id экрана → api открытой сессии (микрофон диктовки берёт её же)
 /** Сессия экрана → { hear(h), stop(), alive, pending }. Transcribe подключается при первом включении микрофона */
 export function openSession({ id, lang = 'pl-PL' }) {

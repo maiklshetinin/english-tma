@@ -20,6 +20,7 @@ import { providePlay, useEdit } from '../../../exercises/ctx'
 import { durExact } from '../../../utils/runlog'
 import { lg } from '../../../composables/useLessonGraphs'
 import { kpResult } from '../../../exercises/kp/check'
+import { kpHeard } from '../../../exercises/kp/session'
 import { mfFields, mfCheck } from '../../../exercises/murphy/mf/data'
 import { orderParts, gapParts, gapOk, gapList, BOOK, twCheck, speechMatch, isAuto } from '../../../utils/lesson'
 
@@ -344,7 +345,7 @@ const needCheck = computed(() => !st.done && ((step.value?.kind === 'gap' && !st
 const sortLeft = computed(() => (step.value?.kind !== 'sort' ? 0 : step.value.tw ? st.tw.flat().filter(v => !v.trim()).length : st.order.filter(k => st.place[k] == null).length))
 // «Заполни таблицу» (Настя, 18.11.2026): банк слов, образцы зачёркнуты; ученик вписывает форму в колонку — порядок в колонке не важен
 const chatKp = computed(() => step.value?.kind === 'kp')          // строка ввода как в чате — в подвале экрана
-const canCheck = computed(() => { const k = step.value?.kind, pc = defOf(k)?.play?.canCheck; return k === 'mf' ? mfFields(step.value).length > 0 && mfFields(step.value).every(f => (st.mf[f.k] ?? '').trim()) : k === 'kp' ? !!st.text.trim() : pc ? pc(step.value, st) : k === 'sort' ? (step.value.tw ? st.tw.flat().length > 0 : (step.value.items?.length ?? 0) > 0) && sortLeft.value === 0 : typedAll.value })
+const canCheck = computed(() => { const k = step.value?.kind, pc = defOf(k)?.play?.canCheck; return k === 'mf' ? mfFields(step.value).length > 0 && mfFields(step.value).every(f => (st.mf[f.k] ?? '').trim()) : k === 'kp' ? true : pc ? pc(step.value, st) : k === 'sort' ? (step.value.tw ? st.tw.flat().length > 0 : (step.value.items?.length ?? 0) > 0) && sortLeft.value === 0 : typedAll.value })
 function sortPick(k) { if (!st.done) st.sel = st.sel === k ? null : k }
 function sortPut(c) { if (st.done || st.sel == null) return; st.place = { ...st.place, [st.sel]: c }; st.sel = null; hapticTick?.() }
 function sortBack(k) { if (st.done) return; const p = { ...st.place }; delete p[k]; st.place = p }
@@ -361,7 +362,7 @@ function checkAny() {
   check()
 }
 // «Ответ по смыслу» (exercises/kp): итог уже посчитан по ходу речи — «Готово» подводит его сразу (kpResult — exercises/kp/check.js)
-function kpDone() { st.kp = kpResult(step.value); verdict(st.kp.ok) }
+function kpDone() { st.text = kpHeard(step.value.id) || st.text; st.kp = kpResult(step.value); verdict(st.kp.ok) }
 onMounted(() => { if (!props.mini) addEventListener('keydown', onKey) }); onUnmounted(() => removeEventListener('keydown', onKey))
 
 // ---- Кружки сверху вместо прогрессбара (08.12.2026): как мини-путь урока на карточке Chapter (CourseViewer .lt) ----
