@@ -384,7 +384,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .list > :deep(*) { grid-column: 1 / -1 }
 .nil { text-align: center; font-size: 13px; color: var(--hint) }
 .list > .row { display: grid; grid-template-columns: subgrid; align-items: center; width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
-.row:hover, .row.on { background: var(--surface) } .row.on .rt b { white-space: normal } .row.on .go { transform: rotate(90deg) }
+.row:hover, .row.on { background: var(--surface) } .row.on .go { transform: rotate(90deg) }
 .det { min-width: 0; padding: 10px 8px 12px; border-bottom: 1px solid var(--border) } .row.fresh { box-shadow: inset 0 0 0 2px var(--orange) }
 .row .dot { width: 8px; height: 8px; border-radius: 50% }
 .rt { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .rt b, .rt small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
