@@ -394,6 +394,8 @@ html[data-theme='dark'] .dsum.ok { color: var(--green) }
 .chip .tx { display: none; min-width: 0; text-align: left; line-height: 1.15 }
 .chip .pr { overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 800; color: var(--hint) }
 .chip.done .pr { color: var(--hint-2) }
+/* Группа: без правого отступа, чтобы сумма помещалась */
+@media (min-width: 720px) { .chip.group:not(.hasmin) { padding-right: 0 } }
 /* Галочка «проведён» — как в GitHub: белая галочка в зелёном кружке */
 .chip .tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #1f883d } .chip .tick.x { background: #cf222e } .chip .tick.q { background: var(--orange); color: #fff; font-size: 11px; font-weight: 900; line-height: 1 } .chip .tick svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }  /* время в ячейке не пишем — только бирка «:30», если урок не с начала часа */
 .more { position: absolute; top: -6px; right: -4px; font-style: normal; font-size: 10px; font-weight: 900; background: var(--orange); color: #fff; border-radius: 99px; padding: 1px 5px }
