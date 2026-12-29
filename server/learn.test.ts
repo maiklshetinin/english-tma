@@ -168,6 +168,19 @@ ok('сброс всего: прохождение и словарь ученик
   await L.log(masha, 'k1', { run: 'virt0002', itemId: 'sk-a', at: 971, sec: 1, n: 1, steps: {} })
   ok('журнал: «Повторить навыки» (sk-…) принимается', (await L.runLogs(masha)).runs.find((r) => r.run === 'virt0002')?.title === 'Повторить навыки')
   ok('журнал: выдуманный id по-прежнему 400', (await code(L.log(masha, 'k1', { run: 'virt0003', itemId: 'zzz', at: 972, sec: 1, n: 1, steps: {} }))) === 400 && (await code(L.log(masha, 'k1', { run: 'virt0004', itemId: 'rv-a b', at: 972, sec: 1, n: 1, steps: {} }))) === 400) }
+// --- журнал: упражнение перетащили — путь берётся по тому, где экран лежит сейчас ---
+{ const sc = (id: string) => ({ id, kind: 'choice', opts: [{ w: id }], ans: 0 })
+  const tree = (first: unknown[], second: unknown[]) => ({ title: 'M', items: [{ id: 'u1', type: 'unit', title: 'Ch1' }, { id: 'a', type: 'lesson', title: 'A', steps: first }, { id: 'u2', type: 'unit', title: 'Ch2' }, { id: 'b', type: 'lesson', title: 'B', steps: second }], loose: [] })
+  await C.put('tg:1', 'mv', tree([sc('m1'), sc('m2')], [sc('m3')])); await L.assign('mv', { studentId: 's1', on: true })
+  const e = { ok: true, sec: 5, t: 1, at: 980 }
+  await L.log(masha, 'mv', { run: 'move0001', itemId: 'a', at: 975, sec: 10, n: 2, steps: { m1: e, m2: e } })
+  await L.log(masha, 'mv', { run: 'move0002', itemId: 'rv-all', at: 976, sec: 5, n: 1, steps: { m1: e } })
+  const path = async (run: string) => (await L.runLogs(masha)).runs.filter((r) => r.run === run).map((r) => `${r.unit}/${r.title}:${r.steps.map((x) => x.id).join()}=${r.ok}`).join(' ')
+  ok('перенос: «Повторение» — Chapter экрана, а не последний в курсе', (await path('move0002')) === 'Ch1/Повторение:m1=1')
+  await C.put('tg:1', 'mv', tree([sc('m2')], [sc('m3'), sc('m1')]))
+  ok('перенос: заход разделён по новым местам', (await path('move0001')) === 'Ch1/A:m2=1 Ch2/B:m1=1')
+  ok('перенос: «Повторение» переехало в новый Chapter', (await path('move0002')) === 'Ch2/Повторение:m1=1')
+  ok('перенос: сам заход в базе не менялся', store.get('lessonLogs/s1_move0001').item === 'a') }
 // --- суммы журнала (07.12.2026): logStats по месяцам, только дельта при записи; строки дня — запросом по диапазону ---
 {
   const sums = async () => JSON.stringify((await L.runDays(masha)).days)

@@ -157,17 +157,27 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
   }
   /** день в поясе клиента: tz — Date.getTimezoneOffset() (минуты, к западу от UTC положительные) */
   const dayKey = (t: number, tz: number) => new Date(t - tz * 60000).toISOString().slice(0, 10)
-  /** курс, глава и урок захода (курса или урока уже нет — null); курсы берутся один раз на запрос */
-  const locate = async (r: RunLog, cs: Map<string, Course | null>) => {
-    if (!cs.has(r.course)) cs.set(r.course, await get(r.course).catch(() => null))
-    const c = cs.get(r.course); if (!c) return null
-    let unit = '', item: (CourseItem & { steps?: Record<string, unknown>[]; sub?: string }) | undefined
-    for (const it of c.items as (CourseItem & { steps?: Record<string, unknown>[]; sub?: string })[]) {
-      if (it.type === 'unit') unit = `${it.title ?? ''} ${it.sub ?? ''}`.trim()
-      else if (it.id === r.item) { item = it; break }
+  type Item = CourseItem & { steps?: Record<string, unknown>[]; sub?: string }
+  interface Spot { item: Item; unit: string }
+  /** где сейчас в курсе лежат уроки (по id урока) и экраны (по id экрана) */
+  const mapOf = (c: Course) => {
+    const items = new Map<string, Spot>(), screens = new Map<string, Spot[]>()
+    let unit = ''
+    for (const item of c.items as Item[]) {
+      if (item.type === 'unit') { unit = `${item.title ?? ''} ${item.sub ?? ''}`.trim(); continue }
+      items.set(item.id, { item, unit })
+      for (const st of item.steps ?? []) { const id = String(st.id); screens.set(id, [...(screens.get(id) ?? []), { item, unit }]) }
     }
-    if (!item && virtualItem(r.item)) item = virtualItem(r.item) as typeof item
-    return item ? { c, item, unit } : null
+    return { items, screens }
+  }
+  /** Под каким уроком и Chapter показать экран захода — по тому, где он лежит сейчас (упражнение перетащили — путь в журнале новый).
+   *  Сам заход в базе не меняется. null — урока захода больше нет и экран нигде не найден */
+  const placeOf = (map: ReturnType<typeof mapOf>, itemId: string, stepId: string): Spot | null => {
+    const own = map.items.get(itemId), at = map.screens.get(stepId) ?? []
+    const virt = virtualItem(itemId)          // «Повторение»: урок остаётся, Chapter — тот, где лежит экран
+    if (virt) return { item: virt as Item, unit: at.length && at.every((p) => p.unit === at[0].unit) ? at[0].unit : '' }
+    if (own?.item.type === 'checkpoint' || at.some((p) => p.item.id === itemId)) return own!          // чекпоинт собран из чужих экранов — не переносим
+    return at.length === 1 ? at[0] : own ?? null          // на доске или копии в нескольких уроках — как было
   }
   // «С места» (07.12.2026): один документ resume/<кто>_<курс> — по каждому уроку: a_<урок> когда начат последний заход, f_<урок> закончен ли, d_<урок> какие экраны сделаны
   // (с последнего законченного захода). Пишется вместе с заходом, читается одним документом — журнал для «С места» не читается совсем
@@ -400,18 +410,31 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       const dayOf = (r: RunLog, s: StepLog) => dayKey(s.at ?? r.at, tz)
       let recent = all.sort((a, b) => b.at - a.at).slice(0, 300)
       if (want) recent = recent.filter((r) => Object.values(r.steps).some((s) => answered(s) && want.has(dayOf(r, s))))      // чужие дни — без разбора курса
-      const cs = new Map<string, Course | null>()
+      const cs = new Map<string, { c: Course; map: ReturnType<typeof mapOf> } | null>()
       const out: RunView[] = []
       for (const r of recent) {
-        const found = await locate(r, cs); if (!found) continue                      // курс или урок удалили — его заходов нет
-        const { c, item, unit } = found
+        if (!cs.has(r.course)) { const c = await get(r.course).catch(() => null); cs.set(r.course, c ? { c, map: mapOf(c) } : null) }
+        const found = cs.get(r.course); if (!found) continue                      // курс удалили — его заходов нет
+        const { c, map } = found, own = map.items.get(r.item)
         const byId = new Map(c.items.flatMap((x) => ((x as { steps?: Record<string, unknown>[] }).steps ?? []).map((s) => [String(s.id), s] as const)))
-        let ids = item.type === 'checkpoint' || item.type === 'repeat' ? Object.keys(r.steps) : [...new Set([...(item.steps ?? []).map((s) => String(s.id)), ...Object.keys(r.steps)])]
+        let ids = [...new Set([...(own && own.item.type !== 'checkpoint' ? (own.item.steps ?? []).map((s) => String(s.id)) : []), ...Object.keys(r.steps)])]
         if (want) ids = ids.filter((id) => r.steps[id] && answered(r.steps[id]) && want.has(dayOf(r, r.steps[id])))
-        const steps = ids.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; const word = WORD_RE.test(id), said = !!_x          // своё слово: тип и подпись берём из самой записи
-          return { id, kind: word ? 'card' : String(s.kind ?? ''), w: word ? r.steps[id]?.x ?? '' : stepLabel(s), ...(want ? { ...st, ...(said ? { a: 1 as const } : {}) } : r.steps[id] ?? {}) } })
+        // экраны одного захода могли разъехаться по разным урокам и Chapter — тогда заход показываем несколькими частями (run тот же)
+        const parts = new Map<string, Spot & { ids: string[] }>()
+        for (const id of ids) {
+          const p = placeOf(map, r.item, id); if (!p) continue
+          const key = `${p.item.id}|${p.unit}`
+          ;(parts.get(key) ?? parts.set(key, { ...p, ids: [] }).get(key)!).ids.push(id)
+        }
+        if (!ids.length) { const virt = virtualItem(r.item) as Item | undefined, p = virt ? { item: virt, unit: '' } : own; if (p) parts.set('', { ...p, ids: [] }) }          // заход без экранов — строкой без них
         const { who: _w, steps: _s, ...rest } = r
-        out.push({ ...rest, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item.title ?? '', type: item.type, unit, steps })
+        for (const { item, unit, ids: part } of parts.values()) {
+          const steps = part.map((id) => { const s = byId.get(id) ?? {}; const { x: _x, ...st } = (r.steps[id] ?? {}) as StepLog; const word = WORD_RE.test(id), said = !!_x          // своё слово: тип и подпись берём из самой записи
+            return { id, kind: word ? 'card' : String(s.kind ?? ''), w: word ? r.steps[id]?.x ?? '' : stepLabel(s), ...(want ? { ...st, ...(said ? { a: 1 as const } : {}) } : r.steps[id] ?? {}) } })
+          const vals = part.flatMap((id) => (r.steps[id] ? [r.steps[id]] : []))
+          const sums = parts.size > 1 ? { sec: vals.reduce((a, x) => a + (x.sec || 0), 0), ok: vals.filter((x) => x.ok === true).length, all: vals.filter((x) => x.ok !== null).length } : {}
+          out.push({ ...rest, ...sums, try: (r as RunLog & { try: number }).try, courseTitle: c.title ?? '', title: item.title ?? '', type: item.type, unit, steps })
+        }
       }
       return { runs: out }
     },
