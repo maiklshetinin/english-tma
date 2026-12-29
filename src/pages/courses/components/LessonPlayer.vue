@@ -11,6 +11,7 @@ import { useTelegram } from '../../../composables/useTelegram'
 import { sfxResult, sfxTick } from '../../../composables/useSfx'
 import BackButton from '../../../components/BackButton.vue'
 import WordPop from './WordPop.vue'
+import RepeatHist from '../../../components/RepeatHist.vue'
 import { review as rvStore, toggleFav, algo } from '../../review/store'
 import { keyOf, previewOf, gradeName } from '../../review/utils'
 import { fmtSpan } from '../../../utils/fsrs'
@@ -40,6 +41,7 @@ const props = defineProps({
   idle: Boolean,                                          // экран на холсте редактора не выбран (23.11.2026): фоновые таймеры и анимации шаблона стоят (ctx idle)
   mini: Boolean,                                          // миниатюра экрана (ExerciseMini): всё по порядку, без случайностей и клавиш — тот же экран, только уменьшенный
   mem: { type: Function, default: null },                 // память экрана в Review: step → { s, d, last, … } | undefined — по ней подписаны 4 кнопки оценки у «Ответа по смыслу»
+  itemOf: { type: Function, default: null },              // вся запись Review этого экрана — для «Повторяется N-й раз» в подвале
   edit: Boolean,                                          // правка на ветке (LessonRail): тот же экран, поля правятся на месте; подвал — от ветки (slot foot)
 })
 const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step', 'passed', 'word'])
@@ -321,6 +323,9 @@ const kpBar = computed(() => ((step.value?.kind === 'kp' && !!st.kp) || rated(st
 const needGrade = computed(() => rated(step.value) && st.grade == null)          // у карточки нет подсказки по проценту — без оценки дальше не идём
 const kpCur = computed(() => st.grade ?? st.kp?.grade ?? null)          // что уйдёт: нажатая вручную, иначе подсвеченная по проценту
 const kpOpts = computed(() => (kpBar.value ? previewOf(props.mem?.(step.value), Date.now(), { retention: algo.retention, maxDays: algo.maxDays }).map(o => ({ ...o, name: gradeName(o.g), span: fmtSpan(o.minutes, o.days) })) : []))
+// «Повторяется N-й раз»: у оценки по кнопкам ответ до «Продолжить» ещё не записан (kpHold) — прибавляем его к счётчику
+const repItem = computed(() => (st.done && props.track && !props.single && !props.embedded && !props.edit && step.value ? props.itemOf?.(step.value) ?? null : null))
+const repHeld = computed(() => kpBar.value)
 // у карточки слова, как в колодах, нажатие на оценку сразу открывает следующую; «по смыслу» — оценку можно сменить до «Продолжить»
 function grade(g) { st.grade = g; if (rated(step.value)) next() }
 function bye() { flushKp(); emit('close') }          // выход из урока: оценка «по смыслу», ждавшая «Продолжить», уходит, пока урок ещё открыт
@@ -471,7 +476,7 @@ providePlay(reactive({
     <div v-else class="foot" :class="[fbState, { deck: rated(step) }]" @pointerdown.capture="onPress" @click.capture="onPress">
       <!-- как в Busuu: подвал выезжает зелёным или красным, значок ✓ / ✕ «выпрыгивает», звук — useSfx (выключается в Профиле) -->
       <span v-if="fbState" :key="fbState + i" class="mk" aria-hidden="true"><svg v-if="fbState === 'good'" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><svg v-else viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></span>
-      <span class="fb"><component :is="ex.view" v-if="ex" :step="step" part="fb" /><small v-if="st.took != null && st.done && !single && !embedded" class="ftk" title="Время выполнения до результата: в голосовых и текстовых — с первого нажатия, в остальных — с открытия упражнения (скрытая вкладка не считается). Оно и пишется в журнал; урок — сумма таких времён">время выполнения — {{ tookT }}</small></span>
+      <span class="fb"><component :is="ex.view" v-if="ex" :step="step" part="fb" /><RepeatHist v-if="repItem || repHeld" :key="step.id" :item="repItem" :held="repHeld" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" /><small v-if="st.took != null && st.done && !single && !embedded" class="ftk" title="Время выполнения до результата: в голосовых и текстовых — с первого нажатия, в остальных — с открытия упражнения (скрытая вкладка не считается). Оно и пишется в журнал; урок — сумма таких времён">время выполнения — {{ tookT }}</small></span>
       <span v-if="kpBar" class="grs" role="group" aria-label="Как вспомнилось"><button v-for="o in kpOpts" :key="o.g" type="button" class="gb" :class="['g' + o.g, { on: kpCur === o.g, sug: st.kp?.grade === o.g }]" :title="st.grade == null && st.kp?.grade === o.g ? 'Подсказано по проценту — «Продолжить» запишет её' : o.name" @click="grade(o.g)"><b>{{ o.name }}</b><small>{{ o.span }}</small></button></span>
       <template v-if="embedded && isFinal"><button class="go ghost" @click="emit('restart')">↺ Заново</button><button class="go" @click="emit('full')">Во весь экран</button></template>
       <template v-else-if="needCheck && !single && chatKp" />          <!-- «Ответ по смыслу»: «Проверить» внутри строки ввода (Kp.vue) -->
@@ -529,7 +534,7 @@ providePlay(reactive({
 .say { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--card); display: grid; place-items: center; cursor: pointer; padding: 0 } .say.no { background: none }
 .say svg { width: 16px; height: 16px; fill: none; stroke: var(--blue); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
 /* низ */
-.foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--border); background: var(--card); transition: background .15s }
+.foot { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--border); background: var(--card); transition: background .15s }
 .foot.good { background: #e3fbef } .foot.bad { background: var(--red-l) }
 /* ответ, как в Busuu: подвал мягко выезжает снизу, значок ✓ / ✕ «выпрыгивает» (✕ — с дрожью) */
 .foot.good, .foot.bad { animation: fup .28s cubic-bezier(.2, .9, .3, 1.2) }
@@ -544,7 +549,7 @@ providePlay(reactive({
 .lp:not(.embedded):not(.single) .mk { width: 40px; height: 40px } .lp:not(.embedded):not(.single) .mk svg { width: 24px; height: 24px }
 @media (prefers-reduced-motion: reduce) { .foot.good, .foot.bad, .mk, .foot.good .mk svg path, .foot.bad .mk { animation: none; stroke-dashoffset: 0 } }
 .fb { flex: 1; display: grid; font-size: 14px } .foot.good .fb b { color: #128a55 } .foot.bad .fb b { color: var(--red-d) }
-.foot.good .fb :deep(b) { color: #128a55 } .foot.bad .fb :deep(b) { color: var(--red-d) } .fb :deep(small) { color: var(--hint); font-weight: 600; font-size: 12px } .fb :deep(.lt) { color: #ff9600; font-weight: 800 } .fb :deep(.fs) { font-weight: 700 } .fb :deep(.fn) { margin-top: 2px } .fb :deep(.left) { color: var(--hint) } .lp.book .fb :deep(.fs) { font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; color: #185fa5 }          /* строка ответа от шаблона упражнения (src/exercises) */
+.foot.good .fb :deep(b:not(.rhp *)) { color: #128a55 } .foot.bad .fb :deep(b:not(.rhp *)) { color: var(--red-d) } .fb :deep(small) { color: var(--hint); font-weight: 600; font-size: 12px } .fb :deep(.lt) { color: #ff9600; font-weight: 800 } .fb :deep(.fs) { font-weight: 700 } .fb :deep(.fn) { margin-top: 2px } .fb :deep(.left) { color: var(--hint) } .lp.book .fb :deep(.fs) { font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; color: #185fa5 }          /* строка ответа от шаблона упражнения (src/exercises) */
 .go { border: 0; border-radius: 22px; padding: 11px 26px; background: var(--blue); color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer }
 .go:disabled { background: var(--border); color: var(--hint-2); cursor: not-allowed }
 /* «Ответ по смыслу»: 4 кнопки оценки FSRS (как в «Словах») — подсвечена та, что подсказал процент; нажал другую — уйдёт она */

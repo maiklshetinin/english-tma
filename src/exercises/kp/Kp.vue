@@ -168,7 +168,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
     </div>
   </template>
   <template v-else-if="part === 'fb' && p.st.done && r">
-    <small>{{ tierT[tier] }}</small><span class="fs">{{ r.feedback }}</span>
+    <small>{{ tierT[tier] }} ({{ r.score }}%)</small><span v-if="!r.feedback.startsWith('Покрыто')" class="fs">{{ r.feedback }}</span>
     <EvalBar v-if="evalOn" :id="step.id" no-feed />
   </template>
   <!-- строка ввода в подвале: «рация» (нажал — говоришь, нажал ещё раз — выключил) и «Готово»; под ней — тихо: состояние и расшифровка -->

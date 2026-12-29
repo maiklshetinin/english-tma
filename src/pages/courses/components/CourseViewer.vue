@@ -328,6 +328,8 @@ const homeOf = (step) => (open.value?.type === 'checkpoint' || open.value?.virtu
 // память экрана в Review — плеер по ней подписывает 4 кнопки оценки («Снова <1 дн. … Легко 2,2 мес.»); нет записи — экран новый
 const screenMem = (step) => { if (step.key) { const x = review.items[step.key]; return x && (x.f ?? replay(x, { ...algo })) }          // своё слово в «Повторении» — память слова
   const h = homeOf(step); return h && cid.value ? review.items[screenKey(cid.value, h.id, step.id)]?.f : undefined }
+const screenItem = (step) => { if (step.key) return review.items[step.key]
+  const h = homeOf(step); return h && cid.value ? review.items[screenKey(cid.value, h.id, step.id)] : undefined }
 const onWord = (w) => addWord(w, { lesson: homeOf(curStep.value)?.title, course: course.value?.title, courseId: cid.value })
 const onAnswer = (a) => {
   if (a.took != null) (tooks[a.step.id] ??= {})[a.pos ?? 0] = a.took
@@ -732,7 +734,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; if (logged($event)) rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" :item-of="screenItem" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; if (logged($event)) rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>
