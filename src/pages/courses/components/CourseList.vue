@@ -144,7 +144,7 @@ async function remove(c) {
           <span class="ic" :class="{ img: c.cover && coverUrl[c.cover], busy: coverBusy === c.id }"><img v-if="c.cover && coverUrl[c.cover]" :src="coverUrl[c.cover]" alt="" draggable="false" /><AppIcon v-else name="route" :size="26" /></span>
           <b>{{ c.title }}</b>
         </div>
-        <button v-if="!archView" class="new" type="button" title="Новый курс" aria-label="Новый курс" @click="open('new')"><span class="ic"><AppIcon name="plus" :size="22" /></span><small>Новый курс</small></button>
+        <button v-if="!archView" class="new" type="button" title="Новый курс" aria-label="Новый курс" @click="open('new')"><span class="ic"><AppIcon name="plus" :size="24" /></span><small>Новый курс</small></button>
         <button v-if="!archView && archN" class="cla" type="button" :title="`Архив курсов: ${archN} — убраны из ряда (видите только вы)`" @click="toArch(true)"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" /></svg><i>{{ archN }}</i></span><b>Архив</b></button>
       </div>
       <button v-else class="new" type="button" title="Новый курс" aria-label="Новый курс" @click="open('new')"><span class="ic"><AppIcon name="plus" :size="22" /></span><small>Новый курс</small></button>
@@ -182,7 +182,7 @@ async function remove(c) {
 .new { color: var(--hint) } .new .ic { border: 2px dashed var(--border); background: none; color: var(--hint) } .new small { font-size: 11.5px; font-weight: 700 }
 .new:hover .ic { border-color: var(--blue); color: var(--blue) }
 /* 25.11.2026: «Новый курс» в ряду — маленький «+» рядом с курсами, без подписи (подсказка при наведении), чтобы не уходил на новую строку */
-.grid .new { width: 44px; padding: 20px 2px 0; gap: 0 } .grid .new .ic { width: 36px; height: 36px; border-radius: 11px } .grid .new small { display: none }
+.grid .new { width: 52px; padding: 16px 4px 0; gap: 0 } .grid .new .ic { width: 44px; height: 44px; border-radius: 12px }          /* один размер с плиткой «Архив» */ .grid .new small { display: none }
 .cla { flex: none; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 70px; box-sizing: border-box; padding: 8px 4px; border: 0; border-radius: 18px; background: none; font: inherit; cursor: pointer }          /* плитка «Архив» в конце ряда (26.11.2026) */
 .cla .ic { width: 44px; height: 44px; margin: 8px 0; border-radius: 12px; background: var(--surface, #f0f0f2); color: var(--hint) } .cla:hover .ic { color: var(--purple) }
 .cla .ic i { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--hint); color: #fff; font-size: 11px; font-weight: 900; font-style: normal; line-height: 18px; text-align: center }

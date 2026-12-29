@@ -287,7 +287,8 @@ onUnmounted(() => cancelAnimationFrame(raf))
             <slot name="tip" :bin="shownBin" :pinned="true" :max="Infinity">
               <button v-for="r in shownBin.items" :key="r.id" type="button" class="row" :class="{ fresh: r.id === fresh }" @click="pickRow(r.id)">
                 <i class="dot" :style="{ background: KC[r.k] }" />
-                <span class="rt"><b>{{ r.front }}</b><small v-if="r.back">{{ r.back }}</small><ExPath v-if="r.path" full :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /></span>
+                <span class="rt"><b :title="r.front">{{ r.front }}</b><small v-if="r.back">{{ r.back }}</small></span>
+                <ExPath v-if="r.path" class="rp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else />
                 <span class="cd">{{ r.when }}</span><span class="go" aria-hidden="true">›</span>
               </button>
             </slot>
@@ -360,10 +361,9 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .tw.fresh { background: #fff3d6; box-shadow: inset 0 0 0 2px var(--orange) } html[data-theme='dark'] .tw.fresh { background: var(--surface) }
 .peek .tw { cursor: default }
 .peek :deep(.tw) { padding-block: 2px; min-height: 24px } .peek :deep(.more), .peek :deep(.qnew) { display: none }
-.list :deep(.tw b) { max-width: 70%; white-space: normal; overflow-wrap: anywhere }
 /* попап столбика */
 .ov { position: fixed; inset: 0; z-index: 2600; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 24, 28, .45); color: var(--text) }
-.pop { display: flex; flex-direction: column; width: min(800px, 100%); height: min(640px, 100%); overflow: hidden; border-radius: 18px; background: var(--card); box-shadow: 0 24px 60px rgba(0, 0, 0, .25); outline: none }
+.pop { display: flex; flex-direction: column; width: min(880px, 100%); height: min(640px, 100%); overflow: hidden; border-radius: 18px; background: var(--card); box-shadow: 0 24px 60px rgba(0, 0, 0, .25); outline: none }
 .ph0 { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px }
 .ht { flex: 1; min-width: 0; display: grid } .ht b { font-size: 20px; font-weight: 900; line-height: 1.25 } .ht small { font-size: 13px; font-weight: 700; color: var(--hint) }
 .nav, .cls { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font: inherit; font-size: 22px; color: var(--text); cursor: pointer }
@@ -371,16 +371,20 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 10px }
 .chips button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .chips button.on { border-color: var(--text); background: var(--text); color: var(--card) } .chips i { width: 8px; height: 8px; border-radius: 50% }
-.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px; border-top: 1px solid var(--border) }
+.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: 18px minmax(0, 1fr) fit-content(40%) auto auto; column-gap: 10px; align-content: start; padding: 4px 10px; border-top: 1px solid var(--border) }
+.list > :deep(*) { grid-column: 1 / -1 }
 .nil { text-align: center; font-size: 13px; color: var(--hint) }
-.row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
+.list > .row { display: grid; grid-template-columns: subgrid; align-items: center; width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
 .row:hover { background: var(--surface) } .row.fresh { box-shadow: inset 0 0 0 2px var(--orange) }
-.row .dot { flex: none; width: 8px; height: 8px; border-radius: 50% }
-.rt { flex: 1; min-width: 0; display: grid; gap: 2px } .rt b { font-size: 15px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere } .rt > small:not(.cl) { font-size: 12px; font-weight: 600; color: var(--hint) }
-.row .cd { flex: none; font-size: 13px; font-weight: 800; color: var(--hint); white-space: nowrap; font-variant-numeric: tabular-nums } .row .go { flex: none; font-size: 18px; color: var(--hint) }
+.row .dot { width: 8px; height: 8px; border-radius: 50% }
+.rt { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .rt b, .rt small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.rt b { flex: 0 1 auto; font-size: 13.5px; font-weight: 800 } .rt small { flex: 1 1 0; font-size: 12px; font-weight: 600; color: var(--hint) }
+.row .rp { min-width: 0; overflow: hidden }
+.row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { font-size: 16px; color: var(--hint) }
 @media (max-width: 520px) {
   .ov { padding: 0; align-items: flex-end } .pop { width: 100%; height: 88%; border-radius: 18px 18px 0 0 } .ph0 { padding: 12px 12px 8px; gap: 6px } .ht b { font-size: 16px } .chips { padding: 0 12px 8px }
-  .row { flex-wrap: wrap; row-gap: 2px } .row .rt { flex-basis: calc(100% - 20px) } .row .cd { margin-left: 20px } .row .go { display: none }
+  .list { column-gap: 6px; padding: 4px; grid-template-columns: 14px minmax(0, 1fr) auto auto 0 } .row .go { display: none }
+  .row .rp :deep(.pc), .row .rp :deep(.pn), .row .rp :deep(.ar) { display: none }          /* телефон: от пути остаётся только тег вида */
 }
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }
 @media (max-width: 520px) { .scl button { padding: 4px 7px } .plot { height: 130px } }

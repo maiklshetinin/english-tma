@@ -416,6 +416,15 @@ const repeatAll = computed(() => {
   return { id: 'rv-all', type: 'repeat', title: 'Повторение', virtual: true, list, steps: sessionOf(list).map(o => o.st), started: rs.some(r => r.started),
     words: rs.reduce((a, r) => a + (r.words || 0), 0), screens: list.filter(o => o.kind === 'screen').length, next: nexts.length ? Math.min(...nexts) : null }
 })
+// Фильтр «Повторить сейчас» по виду упражнения (card, kp, …): список, время и кнопка «Повторить» — только по выбранному
+const rvKind = ref(null)
+const rvKinds = computed(() => { const n = {}; for (const o of repeatAll.value.list) n[o.st.kind] = (n[o.st.kind] ?? 0) + 1; return Object.entries(n).map(([k, c]) => ({ k, n: c })) })
+const rvShown = computed(() => {
+  const rv = repeatAll.value
+  if (!rvKinds.value.some(x => x.k === rvKind.value)) return rv          // «Все», или выбранного вида уже не осталось
+  const list = rv.list.filter(o => o.st.kind === rvKind.value)
+  return { ...rv, list, steps: sessionOf(list).map(o => o.st) }
+})
 const unitOfTask = (id) => units.value.find(u => u.tasks.some(t => t.id === id))
 const unitName = (u) => (u ? `${u.title ?? ''} ${u.sub ?? ''}`.trim() : '')          // название Chapter — как в журнале
 function goRepeat(rv) { if (rv.steps.length) go({ ...rv, steps: rv.steps.slice() }) }
@@ -581,10 +590,14 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
         <span v-if="repeatAll.steps.length" class="rpn">{{ repeatAll.list.length }}</span>
       </div>
       <div v-if="peek === 'rv-all'" class="pv rpv" style="--c: #9747ff; --d: #6b3fd1" @click.stop>
-        <div class="pth"><small>Повторение · весь курс</small><small v-if="repeatAll.steps.length">≈ {{ lessonMin(repeatAll.steps) }} мин</small></div>
-        <ul v-if="repeatAll.list.length" class="rpl"><li v-for="(o, k) in repeatAll.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(repeatAll, k)" @keydown.enter="goRepeatAt(repeatAll, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
-        <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }} одного типа.</p>
-        <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(repeatAll)">Повторить</button>
+        <div class="pth"><small>Повторение · весь курс</small><small v-if="rvShown.steps.length">≈ {{ lessonMin(rvShown.steps) }} мин</small></div>
+        <div v-if="rvKinds.length > 1" class="rvf" role="group" aria-label="Какие упражнения">
+          <button type="button" :class="{ on: rvShown === repeatAll }" :aria-pressed="rvShown === repeatAll" @click="rvKind = null">Все {{ repeatAll.list.length }}</button>
+          <button v-for="f in rvKinds" :key="f.k" type="button" :class="{ on: rvShown !== repeatAll && rvKind === f.k }" :aria-pressed="rvShown !== repeatAll && rvKind === f.k" @click="rvKind = f.k"><i :style="{ background: kindColor({ kind: f.k }) }" />{{ f.k }} {{ f.n }}</button>
+        </div>
+        <ul v-if="rvShown.list.length" class="rpl"><li v-for="(o, k) in rvShown.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(rvShown, k)" @keydown.enter="goRepeatAt(rvShown, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
+        <p v-if="rvShown.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }} одного типа.</p>
+        <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(rvShown)">Повторить</button>
         <p v-else-if="!repeatAll.steps.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
       </div>
       <template v-for="u in units" :key="u.id">
@@ -934,6 +947,9 @@ html[data-theme='dark'] .rsp { color: #ffb347 !important }
 <style>
 html.sim-mobile nav.nav { display: none }
 /* «Повторить сейчас» по всему курсу — наверху пути: пора — заливка фиолетовым, как в песочнице */
+.rvf { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px }          /* фильтр по виду упражнения — на фиолетовой карточке */
+.rvf button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .18); color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer }
+.rvf button.on { background: #fff; color: #5b2bbf } .rvf i { width: 8px; height: 8px; border-radius: 50% }
 .rpt.all.due { background: #7b4df0; box-shadow: none; color: #fff } .rpt.all.due:hover, .rpt.all.due.on { background: #6c3fe0 }
 .rpt.all.due .rpt-t p { color: rgba(255, 255, 255, .85) } .rpt.all.due .rpi { background: rgba(255, 255, 255, .18); box-shadow: none } .rpt.all.due .rpi svg { stroke: #fff }
 .rpn { margin-left: auto; flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; border-radius: 99px; background: #fff; color: #6c3fe0; font-size: 14px; font-weight: 900 }
