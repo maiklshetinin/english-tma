@@ -35,7 +35,7 @@ export type RKind = 'word' | 'phrase' | 'skill' | 'topic' | 'screen'      // ski
 export type RLevel = 'weak' | 'medium' | 'strong'
 /** Оценка FSRS, как на кнопках в «Словах»: 1 Снова, 2 Трудно, 3 Хорошо, 4 Легко */
 export type RGrade = 1 | 2 | 3 | 4
-export interface RHist { t: number; ok: boolean | null; ex: string; lesson?: string; g?: RGrade }      // g — оценка 1–4, если ответ оценивал сам ученик (нет — Хорошо / Снова по ok)
+export interface RHist { t: number; ok: boolean | null; ex: string; lesson?: string; g?: RGrade; sec?: number }      // sec — время выполнения, с (только у упражнений); g — оценка 1–4, если ответ оценивал сам ученик (нет — Хорошо / Снова по ok)
 /** Память слова по FSRS: стабильность (дни), сложность 1–10, последний ответ (мс), ответов, провалов, состояние (1 изучение, 2 повторение, 3 переучивание) */
 export interface RMem { s: number; d: number; last: number; n: number; l: number; st: number; step?: number; due?: number }          // step, due — только у экранов (kind 'screen'): шаг изучения и когда карточка подойдёт, мс — как в «Словах»
 export interface RItem {
@@ -48,7 +48,7 @@ export interface RItem {
   fav?: true                     // «Избранное»: закладка на экране «Новое слово» или звёздочка в словаре
 }
 /** Что проверял экран: слово / фраза + как ответили (true / false; null — только показали, без оценки) */
-export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ek?: string; unit?: string; ok: boolean | null; g?: RGrade; steps?: boolean }      // key — свой ключ (у навыков и тем); g — оценка 1–4 от ученика (ok при ней = g > 1)
+export interface RHit { text: string; tr?: string; image?: string; audio?: string; kind?: RKind; key?: string; ek?: string; unit?: string; ok: boolean | null; g?: RGrade; sec?: number; steps?: boolean }      // key — свой ключ (у навыков и тем); g — оценка 1–4 от ученика (ok при ней = g > 1)
 
 const clean = (v?: string) => (v ?? '').replace(/\s+/g, ' ').trim()
 export const keyOf = (text: string) => clean(text).toLowerCase().replace(/[’‘`]/g, "'").replace(/[.!?…,;:]+$/g, '')
@@ -129,7 +129,7 @@ export function applyHits(items: Record<string, RItem>, hits: RHit[], ctx: { ex:
     }
     if (h.ek) x.ek = h.ek; if (h.unit) x.unit = h.unit          // у упражнения — kind и Chapter; при каждом ответе обновляем (старые записи заполнятся сами)
     x.seen = now
-    x.hist = [{ t: now, ok: h.ok, ex: ctx.ex, lesson: ctx.lesson, ...(h.g ? { g: h.g } : {}) }, ...x.hist].slice(0, 20)
+    x.hist = [{ t: now, ok: h.ok, ex: ctx.ex, lesson: ctx.lesson, ...(h.g ? { g: h.g } : {}), ...(h.sec != null ? { sec: h.sec } : {}) }, ...x.hist].slice(0, 20)
   }
   return items
 }

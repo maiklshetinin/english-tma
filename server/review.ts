@@ -10,7 +10,7 @@ import { makeAccess } from './access.js'
 import { str, id } from './clean.js'
 import type { TokenUser } from './types.js'
 
-export interface ReviewHist { t: number; ok: boolean | null; ex: string; lesson?: string; g?: 1 | 2 | 3 | 4 }      // g — оценка ученика на 4 кнопках (1 Снова … 4 Легко); нет — «Хорошо» / «Снова» по ok
+export interface ReviewHist { t: number; ok: boolean | null; ex: string; lesson?: string; g?: 1 | 2 | 3 | 4; sec?: number }      // sec — время выполнения, с; g — оценка ученика на 4 кнопках (1 Снова … 4 Легко); нет — «Хорошо» / «Снова» по ok
 export interface ReviewItem {
   key: string; kind: 'word' | 'phrase' | 'skill' | 'topic' | 'screen'; text: string; tr: string; image?: string; audio?: string
   s: number; due: number; seen: number; ok: number; bad: number; hist: ReviewHist[]; course?: string; lesson?: string; courseId?: string; lessonId?: string
@@ -66,7 +66,8 @@ export function cleanReviewItem(v: unknown): ReviewItem {
     if (!isObj(h) || (h.ok !== null && typeof h.ok !== 'boolean')) throw fail(400, 'bad hist')
     const lesson = str(h.lesson, 'lesson', 120)
     if (h.g != null && ![1, 2, 3, 4].includes(h.g as number)) throw fail(400, 'bad hist')
-    return { t: ms(h.t, 'time'), ok: h.ok as boolean | null, ex: str(h.ex, 'exercise', 60), ...(lesson ? { lesson } : {}), ...(h.g ? { g: h.g as 1 | 2 | 3 | 4 } : {}) }
+    const sec = typeof h.sec === 'number' && Number.isInteger(h.sec) && h.sec >= 0 && h.sec <= 86_400 ? h.sec : undefined          // кривое время просто отбрасываем — пачку не теряем
+    return { t: ms(h.t, 'time'), ok: h.ok as boolean | null, ex: str(h.ex, 'exercise', 60), ...(lesson ? { lesson } : {}), ...(h.g ? { g: h.g as 1 | 2 | 3 | 4 } : {}), ...(sec !== undefined ? { sec } : {}) }
   })
   const out: ReviewItem = { key, kind: v.kind as ReviewItem['kind'], text: cut(v.text, 'text', true), tr: cut(v.tr, 'translation'),
     s: Math.round(s * 10) / 10, due: ms(v.due, 'due'), seen: ms(v.seen, 'seen'), ok: cnt(v.ok, 'ok'), bad: cnt(v.bad, 'bad'), hist }

@@ -1,4 +1,5 @@
 <script setup>
+import { durExact } from '../../../utils/runlog'
 // График Review «Где сейчас слова» — тот же график, что у колод (PileChart.vue): каждое слово урока — мини-карточка
 // (фото слова или текст) в стопке дня, когда его пора повторять; цвет карточки без фото — уровень (слабое / среднее / сильное).
 //  • Наведение / нажатие на стопку — её слова: перевод и когда повтор; нажатие на слово в попапе раскрывает прямо там
@@ -81,7 +82,7 @@ const fmtAt = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month
         <div v-if="items[id]" class="mem">
           <WordCurve :item="items[id]" :cfg="cfg"><template #side><span class="tot">верно {{ items[id].ok }} · ошибок {{ items[id].bad }}</span></template></WordCurve>
           
-          <ul><li v-for="(h, k) in items[id].hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}</small></li></ul>
+          <ul><li v-for="(h, k) in items[id].hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}<template v-if="h.sec != null"> · {{ durExact(h.sec) }}</template></small></li></ul>
         </div>
       </template>
     </PileChart>
