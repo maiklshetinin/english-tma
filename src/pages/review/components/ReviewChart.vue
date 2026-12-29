@@ -17,6 +17,7 @@ const props = defineProps({
   lesson: { type: String, default: '' },               // сразу показать только слова этого урока
   dock: Boolean,                                       // компактно — сверху урока
   tall: Boolean,                                       // высокий, без своего заголовка (счётчики — в шапке Review)
+  peekOn: { type: null, default: null },               // блок, на месте которого показывать список при наведении (баночки)
 })
 const emit = defineEmits(['pick'])
 const DAY = 86_400_000
@@ -67,7 +68,7 @@ const pickW = (k) => { emit('pick', k); if (props.dock) sel.value = sel.value ==
 <template>
   <div class="rc" :class="{ dock }">
     <div class="fl" :class="{ on: flash }" aria-live="polite"><template v-if="flash"><i :class="flash.ok === true ? 'y' : flash.ok === false ? 'x' : 'n'" /><b>{{ flash.text }}</b> · {{ flash.what }}<span v-if="flash.more"> · и ещё {{ flash.more }}</span></template></div>
-    <PileChart :items="rows" :dock="dock" :tall="tall" :fresh="hotId" :order="['strong', 'medium', 'weak']" @pick="pickW">
+    <PileChart :items="rows" :dock="dock" :tall="tall" :fresh="hotId" :peek-on="peekOn" :order="['strong', 'medium', 'weak']" @pick="pickW">
       <template #top>
         <!-- в панели урока — одна строка, как у «Памяти словаря» и «Слово сейчас»: название + счётчики · фильтр · масштаб справа -->
         <div v-if="dock" class="hb"><b class="ttl2">Где сейчас слова</b><span class="cnt">{{ count.weak }} слаб. · {{ count.medium }} сред. · {{ count.strong }} сильн.<template v-if="fresh"> · {{ fresh }} нов.</template></span></div>

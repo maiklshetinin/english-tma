@@ -97,7 +97,7 @@ const fmtDate = (ms) => { const d = new Date(ms); return `${d.getDate()}.${Strin
         </template>
         <template #tip="{ bin, pinned, max }">
           <div class="tl">
-            <template v-for="(r, idx) in tipItems(bin).slice(0, open ? 99 : max)" :key="r.c.id">
+            <template v-for="(r, idx) in tipItems(bin).slice(0, max)" :key="r.c.id">
               <!-- Новые встают в очередь после повторений и раньше карточек, которым ещё рано (как в Anki) -->
               <div v-if="bin.i === 0 && newLeft && idx === firstWait(tipItems(bin), bin)" class="qnew"><i class="qn nw">{{ newRange || '+' + newLeft }}</i><span>{{ newLeft }} новых: {{ queueNew.slice(0, 3).map(c => c.front).join(', ') }}{{ newLeft > 3 ? '…' : '' }}</span></div>
               <button class="tw" :class="[r.k, { fresh: jump === r.c.id, on: open === r.c.id }]" :disabled="!pinned" @click.stop="open = open === r.c.id ? null : r.c.id">

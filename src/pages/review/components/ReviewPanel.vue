@@ -54,6 +54,7 @@ const LV = { weak: { t: 'Слабое', n: 1 }, medium: { t: 'Среднее', n
 const filter = ref('all'), openKey = ref(null), how = ref(false)
 const chartOn = ref((() => { try { return localStorage.getItem('tma.review.chart.v2') === '1' } catch { return false } })())          // 18.11.2026: как в Busuu — сверху баночки, графики свёрнуты (по нажатию «График»)
 const toggleChart = () => { chartOn.value = !chartOn.value; try { localStorage.setItem('tma.review.chart.v2', chartOn.value ? '1' : '0') } catch { /* приватный режим */ } }
+const jars = ref(null)          // на месте баночек график показывает список столбика при наведении
 const cfgNow = computed(() => ({ retention: algo.retention, maxDays: algo.maxDays }))
 // нажали слово на графике — открыть его строку с кривой памяти
 async function pick(key) { filter.value = 'all'; openKey.value = key; await nextTick(); document.querySelector(`[data-rk="${CSS.escape(key)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
@@ -147,7 +148,7 @@ async function reset() {
     <template v-else>
     <div class="rcard flat">
       <!-- баночки как в Busuu: сразу видно, сколько слабых / средних / сильных; нажал — список только их -->
-      <div v-if="list.length" class="jars">
+      <div v-if="list.length" ref="jars" class="jars" :class="{ tall: chartOn }">
         <button v-for="[lv, t, c] in JARS" :key="lv" class="jar" :class="{ on: filter === lv }" :title="filter === lv ? 'Показать все' : 'Показать только эти в списке ниже'" @click="filter = filter === lv ? 'all' : lv">
           <span class="jb"><i :style="{ height: (count(lv) / list.length * 100) + '%', background: c }" /></span><span class="jt"><b>{{ count(lv) }}</b>{{ t }}</span>
         </button>
@@ -155,7 +156,7 @@ async function reset() {
       <!-- шапка как над колодой в «Словах»: одна тонкая строка внутри рамки графика — счётчики (нажал — фильтр списка) · фильтр · вид · масштаб.
            Счётчики — слот графика (lead); графика нет (выключен или словарь пуст) — счётчики отдельной строкой -->
       <template v-if="chartOn && list.length">
-        <ReviewChart :items="dictCh" :cfg="cfgNow" tall @pick="pick">
+        <ReviewChart :items="dictCh" :cfg="cfgNow" tall :peek-on="jars" @pick="pick">
           <template #lead><span class="cn"><button v-for="(lv, n) in ['weak', 'medium', 'strong']" :key="lv" :class="[lv, { on: filter === lv, z: !count(lv) }]" :title="filter === lv ? 'Показать все' : 'Показать только эти в списке ниже'" @click="filter = filter === lv ? 'all' : lv"><template v-if="n"> · </template><b>{{ count(lv) }}</b> {{ { weak: 'слабых', medium: 'средних', strong: 'сильных' }[lv] }}</button><small v-if="!items && review.sync !== 'local'" class="sy" :class="review.sync" :title="{ loading: 'Загрузка…', synced: 'Сохранено на сервере', error: 'Не сохранено — повторим' }[review.sync]">{{ { loading: '…', synced: '✓', error: 'не сохранено' }[review.sync] }}</small></span></template>
         </ReviewChart>
       </template>
@@ -277,6 +278,7 @@ h2 { margin: 0; font-size: 24px; font-weight: 900 }
   .th, .tr { grid-template-columns: 40px minmax(0, 1fr) 88px 26px 26px } .th span:nth-child(3), .tr .t { display: none } .pic { width: 40px } .det { padding-left: 8px } }
 /* баночки (как «Your vocabulary» в Busuu) */
 .jars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--card); box-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 6px 22px rgba(0, 0, 0, .05) }
+.jars.tall { min-height: 160px; box-sizing: border-box; align-items: center }          /* с графиком — повыше: сюда встают 4 строки столбика */
 .jar { display: flex; align-items: center; gap: 12px; padding: 4px; border: 0; border-radius: 12px; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer } .jar:hover, .jar.on { background: var(--surface) }
 .jb { position: relative; flex: none; width: 62px; height: 82px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--border); background: var(--card); overflow: hidden } .jb i { position: absolute; left: 0; right: 0; bottom: 0; min-height: 3px }
 .jt { display: grid; font-size: 14px; font-weight: 700; color: var(--hint) } .jt b { font-size: 26px; font-weight: 800; color: var(--text); line-height: 1.1 }

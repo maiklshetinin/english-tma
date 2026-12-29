@@ -2,8 +2,10 @@
 // Общий график «где сейчас слова» — стопки карточек по времени до повтора (колоды и Review — один компонент).
 //  • Каждое слово — мини-карточка (фото слова или текст), в стопке своего отрезка: «Сутки» (по часам), «Неделя», «Месяц»
 //    (по дням), «Год» (по месяцам), последний столбик — «позже». Отрезки считаются от «сейчас» — со временем стопки едут влево.
-//  • Наведение на столбик (на телефоне — нажатие) — подсказка поверх графика со словами; нажатый столбик держит её открытой.
-//    Содержимое подсказки — слот tip (колода показывает очередь и историю), по умолчанию — список: слово, перевод, «когда».
+//  • Наведение мышью на столбик — короткий список НЕ поверх столбиков: на месте блока peekOn (Review — баночки), без него —
+//    над графиком, а если там нет места — под ним. Нажатие (на телефоне — касание) — попап со всей развёрткой столбика:
+//    фильтр по цветам, стрелки к соседним столбикам. Содержимое — слот tip (колода показывает очередь и историю),
+//    по умолчанию — список: слово, путь или перевод, «когда».
 //  • fresh — слово, которое только что получило ответ: падает в свою стопку и подсвечивается.
 //  • Вид — переключатель «карточки / плашки»: стопки карточек или строгие плоские плашки со словом одна над другой
 //    (цвет состояния — полоской слева). Цветов три, как в счётчиках: красный — слабые / изучаю, оранжевый — средние,
@@ -22,6 +24,7 @@ const props = defineProps({
   fresh: { type: String, default: null },              // id слова, которое только что «ушло»
   order: { type: Array, default: () => ['mature', 'strong', 'review', 'medium', 'learn', 'weak'] },      // снизу вверх в стопке
   noun: { type: Array, default: () => ['слово', 'слова', 'слов'] },
+  peekOn: { type: null, default: null },               // элемент, на месте которого показывать список при наведении
 })
 const emit = defineEmits(['pick', 'unpin'])
 
@@ -115,38 +118,73 @@ const plural = (noun, n) => noun[n % 10 === 1 && n % 100 !== 11 ? 0 : [2, 3, 4].
 const UNITS = { word: ['слово', 'слова', 'слов'], phrase: ['фраза', 'фразы', 'фраз'], screen: ['упражнение', 'упражнения', 'упражнений'], mix: ['элемент', 'элемента', 'элементов'] }
 const word = (n, items) => { const u = new Set((items ?? []).map(r => r.unit).filter(Boolean)); return plural(u.size === 0 ? props.noun : UNITS[u.size === 1 ? [...u][0] : 'mix'] ?? UNITS.mix, n) }
 
-// Открытый столбик: наведённый (на компьютере) или выбранный нажатием
-const hover = ref(null), pinned = ref(null)
-watch(scale, (v) => { store('tma.chartScale', v); pinned.value = null; hover.value = null; emit('unpin') })
-const activeI = computed(() => hover.value ?? pinned.value)
-const active = computed(() => activeI.value == null ? null : bins.value[activeI.value] ?? null)
-const plotw = ref(null), tipPos = ref({ bottom: 0, maxH: 260 })
-function placeTip() {
-  const w = plotw.value, i = activeI.value; if (!w || i == null) return
-  const bar = w.querySelectorAll('.bc')[i]?.querySelector('.bn') || w.querySelectorAll('.bc')[i]?.querySelector('.pile'); if (!bar) return
-  const wr = w.getBoundingClientRect(), br = bar.getBoundingClientRect()
-  tipPos.value = { bottom: Math.round(wr.bottom - br.top + 8), maxH: Math.max(220, Math.round(br.top - 8)) }
+// Наведённый столбик — короткий список (peek); нажатый — попап (pinned)
+const hover = ref(null), pinned = ref(null), only = ref(null)          // only — цвет, по которому отфильтрован попап
+watch(scale, (v) => { store('tma.chartScale', v); close(); hover.value = null })
+const peek = computed(() => pinned.value != null || hover.value == null ? null : bins.value[hover.value]?.items.length ? bins.value[hover.value] : null)
+const full = computed(() => pinned.value == null ? null : bins.value[pinned.value] ?? null)
+const chips = computed(() => {
+  const all = full.value?.items ?? []
+  const byColor = legend.value.map(l => ({ c: l.c, t: l.t, n: all.filter(r => KC[r.k] === l.c).length })).filter(x => x.n)
+  return byColor.length > 1 ? [{ c: null, t: 'Все', n: all.length }, ...byColor] : []
+})
+const shownBin = computed(() => full.value && { ...full.value, items: only.value ? full.value.items.filter(r => KC[r.k] === only.value) : full.value.items })
+
+// Окна вынесены в body — цвета темы (в панели курса они свои) переносим с графика
+const root = ref(null), plotw = ref(null), dlg = ref(null)
+const THEME = ['--card', '--surface', '--border', '--text', '--hint', '--hint-2', '--blue', '--blue-l', '--red', '--red-d', '--orange', '--orange-d', '--green', '--green-d', '--font']
+const theme = () => { if (!root.value) return {}; const cs = getComputedStyle(root.value); return Object.fromEntries(THEME.map(k => [k, cs.getPropertyValue(k).trim()]).filter(([, v]) => v)) }
+const peekStyle = ref({}), peekMax = ref(4), popStyle = ref({})
+/** Где показать список при наведении — так, чтобы не закрыть ни одного столбика */
+function placePeek() {
+  if (!root.value || hover.value == null) return
+  const on = props.peekOn?.getBoundingClientRect?.(), r = root.value.getBoundingClientRect()
+  let box, h
+  if (on && on.height && on.top >= 0) { h = on.height; box = { left: on.left, top: on.top, width: on.width, height: h } }
+  else if (r.top >= 160) { h = Math.min(200, r.top - 12); box = { left: r.left, bottom: innerHeight - r.top + 6, width: r.width, maxHeight: h } }
+  else { const p = plotw.value.getBoundingClientRect(); h = 200; box = { left: r.left, top: p.bottom + 6, width: r.width, maxHeight: h } }
+  peekMax.value = Math.max(1, Math.min(8, Math.floor((h - 62) / 24)))
+  peekStyle.value = { ...theme(), ...Object.fromEntries(Object.entries(box).map(([k, v]) => [k, Math.round(v) + 'px'])) }
 }
-watch([activeI, () => bins.value.map(b => b.items.length).join()], () => nextTick(placeTip))
-onMounted(() => addEventListener('resize', placeTip)); onUnmounted(() => removeEventListener('resize', placeTip))
-const tipLeft = computed(() => activeI.value == null ? 50 : (activeI.value + 0.5) / bins.value.length * 100)
-const pin = (i) => { pinned.value = pinned.value === i ? null : i; hover.value = null; emit('unpin') }
-const root = ref(null)
-const outside = (e) => { if (pinned.value != null && root.value && !root.value.querySelector('.plotw')?.contains(e.target)) { pinned.value = null; emit('unpin') } }
-onMounted(() => document.addEventListener('pointerdown', outside)); onUnmounted(() => document.removeEventListener('pointerdown', outside))
-const MAXW = 12
+watch(hover, placePeek)
+const dropPeek = () => { hover.value = null }          // страницу прокрутили — список не должен «отклеиться»
+onMounted(() => { addEventListener('resize', dropPeek); addEventListener('scroll', dropPeek, true) })
+onUnmounted(() => { removeEventListener('resize', dropPeek); removeEventListener('scroll', dropPeek, true) })
+
+// ── Попап ──
+let back = null, overflow = null
+const lock = (on) => {
+  const el = document.documentElement
+  if (on && overflow === null) { overflow = el.style.overflow; el.style.overflow = 'hidden' }
+  else if (!on && overflow !== null) { el.style.overflow = overflow; overflow = null }
+}
+function pin(i) {
+  if (!bins.value[i]?.items.length) return
+  back = document.activeElement
+  popStyle.value = theme(); pinned.value = i; only.value = null; hover.value = null; emit('unpin'); lock(true)
+  nextTick(() => dlg.value?.focus())
+}
+function close() {
+  if (pinned.value == null) return
+  pinned.value = null; only.value = null; lock(false); emit('unpin')
+  back?.focus?.({ preventScroll: true }); back = null
+}
+/** Соседний непустой столбик: -1 — левее, 1 — правее */
+const near = (step) => { if (pinned.value == null) return null; for (let i = pinned.value + step; i >= 0 && i < bins.value.length; i += step) if (bins.value[i].items.length) return i; return null }
+function go(step) { const i = near(step); if (i == null) return; pinned.value = i; only.value = null; emit('unpin'); dlg.value?.focus() }
+function pickRow(id) { close(); emit('pick', id) }
+onUnmounted(() => lock(false))
 /** Открыть столбик со словом (снаружи: «слово только что ушло» — показать, куда) */
-function reveal(id) { const b = bins.value.find(x => x.items.some(r => r.id === id)); if (b) { pinned.value = b.i; hover.value = null } }
+function reveal(id) { const b = bins.value.find(x => x.items.some(r => r.id === id)); if (b) pin(b.i) }
 defineExpose({ reveal })
 
 // ── Физика стопок: провёл курсором по стопке — карточки подпрыгивают и падают обратно ──
 const phys = new Map()
 let last = null, raf = 0, prevT = 0, stirUntil = 0
 const sweeping = ref(false); let sweepT = 0
-let leaveT = 0
-const keepTip = () => clearTimeout(leaveT)
-const leaveTip = () => { clearTimeout(leaveT); leaveT = setTimeout(() => { hover.value = null }, 220) }   // не гасим сразу — можно перевести курсор на подсказку
-const enter = (i) => { clearTimeout(leaveT); if (performance.now() > stirUntil && hover.value !== i) hover.value = i }
+// касание не «наводит»: на телефоне нажатие сразу открывает попап
+const enter = (e, i) => { if (e.pointerType === 'mouse' && performance.now() > stirUntil && hover.value !== i) hover.value = i }
+const focusIn = (e, i) => { if (e.target.matches?.(':focus-visible')) hover.value = i }
 const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 function stir(e) {
   if (mode.value === 'tiles') return                  // «плашки» — без веника
@@ -204,33 +242,59 @@ onUnmounted(() => cancelAnimationFrame(raf))
       <slot name="actions" />
     </div>
     <div ref="plotw" class="plotw">
-      <div class="plot" :class="{ sweep: sweeping, tiles: mode === 'tiles' }" :style="{ '--n': bins.length }" @mouseleave="leaveTip" @pointermove="stir">
+      <div class="plot" :class="{ sweep: sweeping, tiles: mode === 'tiles' }" :style="{ '--n': bins.length }" @mouseleave="hover = null" @pointermove="stir">
         <div class="grid"><i /><i /><i /></div>
-        <button v-for="b in bins" :key="b.i" class="bc" :class="{ on: activeI === b.i, pin: pinned === b.i, later: b.i === sc.n, hot: b.items.some(r => r.id === fresh) }"
-          :aria-label="`${title(b.i)}: ${b.items.length} ${word(b.items.length, b.items)}`" @mouseenter="enter(b.i)" @mousemove="enter(b.i)" @click="pin(b.i)">
+        <button v-for="b in bins" :key="b.i" class="bc" :class="{ on: (pinned ?? hover) === b.i && b.items.length, later: b.i === sc.n, hot: b.items.some(r => r.id === fresh) }"
+          :aria-label="`${title(b.i)}: ${b.items.length} ${word(b.items.length, b.items)}`" @pointerenter="enter($event, b.i)" @pointermove="enter($event, b.i)" @focus="focusIn($event, b.i)" @blur="hover = null" @click="pin(b.i)">
           <span v-if="b.items.length" class="bn">{{ b.items.length }}</span>
           <span v-if="mode === 'tiles'" class="tls" :class="{ empty: !b.items.length }"><i v-for="r in tilesOf(b)" :key="r.id" class="tl1" :class="{ fresh: r.id === fresh }" :style="{ '--c': KC[r.k] ?? '#9aa0a6', height: TH + 'px' }">{{ TH > 14 ? r.front : '' }}</i><em v-if="b.items.length > tileFit" class="tmo">+{{ b.items.length - tileFit }}</em></span>
           <span v-else class="pile" :class="{ empty: !b.items.length }"><i v-for="(r, i) in pileOf(b)" :key="r.id" class="pc" :data-id="r.id" :class="['k-' + r.k, { fresh: r.id === fresh, ph: r.image }]" :style="cardStyle(r, i)"><small v-if="!r.image">{{ r.front }}</small></i></span>
         </button>
       </div>
       <div class="ax" :style="{ '--n': bins.length }"><span v-for="b in bins" :key="b.i" :class="{ now: b.i === 0 }">{{ axis(b.i) }}</span></div>
-      <Transition name="tipf">
-        <div v-if="active && active.items.length" class="tip" :class="{ pinned: pinned === active.i }" @mouseenter="keepTip" @mouseleave="leaveTip" :style="{ '--x': tipLeft + '%', '--b': tipPos.bottom + 'px', '--mh': tipPos.maxH + 'px' }">
-          <div class="th"><b>{{ title(active.i) }}</b><span>{{ active.items.length }} {{ word(active.items.length, active.items) }}</span></div>
-          <slot name="tip" :bin="active" :pinned="pinned === active.i" :max="MAXW">
-            <div class="tl">
-              <button v-for="r in active.items.slice(0, pinned === active.i ? 99 : MAXW)" :key="r.id" class="tw" :class="['k-' + r.k, { fresh: r.id === fresh }]" :title="r.hint || null" :disabled="pinned !== active.i" @click.stop="emit('pick', r.id)">
-                <i class="dot" /><template v-if="r.path !== undefined"><span class="tq"><b>{{ r.front }}</b><small v-if="r.back" class="sub">{{ r.back }}</small></span><ExPath v-if="r.path" class="tp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else /></template>
-                <template v-else><b>{{ r.front }}</b><small>{{ r.back }}</small></template><span class="cd">{{ r.when }}</span></button>
-              <small v-if="pinned !== active.i && active.items.length > MAXW" class="more">и ещё {{ active.items.length - MAXW }}… — нажмите на столбик</small>
-            </div>
-          </slot>
-          <small v-if="pinned !== active.i" class="hint2">нажмите на столбик — закрепить{{ $slots.tip ? ' и посмотреть историю слова' : ' и открыть' }}</small>
-        </div>
-      </Transition>
     </div>
     <div v-if="mode === 'tiles' && legend.length" class="lgd"><span v-for="l in legend" :key="l.c"><i :style="{ background: l.c }" />{{ l.t }}</span></div>
     <slot name="bottom" />
+    <Teleport to="body">
+      <!-- Наведение: короткий список в стороне от столбиков -->
+      <div v-if="peek" class="peek" :style="peekStyle" aria-hidden="true">
+        <div class="th"><b>{{ title(peek.i) }}</b><span>{{ peek.items.length }} {{ word(peek.items.length, peek.items) }}</span></div>
+        <div class="pbody">
+          <slot name="tip" :bin="peek" :pinned="false" :max="peekMax">
+            <div class="tl">
+              <div v-for="r in peek.items.slice(0, peekMax)" :key="r.id" class="tw" :class="'k-' + r.k">
+                <i class="dot" /><template v-if="r.path !== undefined"><span class="tq"><b>{{ r.front }}</b><small v-if="r.back" class="sub">{{ r.back }}</small></span><ExPath v-if="r.path" class="tp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else /></template>
+                <template v-else><b>{{ r.front }}</b><small>{{ r.back }}</small></template><span class="cd">{{ r.when }}</span></div>
+            </div>
+          </slot>
+        </div>
+        <small class="hint2">{{ peek.items.length > peekMax ? `и ещё ${peek.items.length - peekMax} — ` : '' }}нажмите на столбик, чтобы открыть всё</small>
+      </div>
+      <!-- Нажатие: вся развёртка столбика. События не выпускаем наружу — у сессии и урока свои клавиши -->
+      <div v-if="full" class="ov" :style="popStyle" @pointerdown.stop @keydown.stop @keydown.esc="close" @keydown.left="go(-1)" @keydown.right="go(1)" @click.self="close">
+        <div ref="dlg" class="pop" role="dialog" aria-modal="true" :aria-label="title(full.i)" tabindex="-1">
+          <div class="ph0">
+            <button type="button" class="nav" aria-label="Предыдущий столбик" :disabled="near(-1) == null" @click="go(-1)">‹</button>
+            <button type="button" class="nav" aria-label="Следующий столбик" :disabled="near(1) == null" @click="go(1)">›</button>
+            <div class="ht"><b>{{ title(full.i) }}</b><small>{{ full.items.length }} {{ word(full.items.length, full.items) }}</small></div>
+            <button type="button" class="cls" aria-label="Закрыть" @click="close">×</button>
+          </div>
+          <div v-if="chips.length" class="chips">
+            <button v-for="f in chips" :key="f.t" type="button" :class="{ on: only === f.c }" :aria-pressed="only === f.c" @click="only = f.c"><i v-if="f.c" :style="{ background: f.c }" />{{ f.t }} {{ f.n }}</button>
+          </div>
+          <div :key="full.i" class="list">
+            <p v-if="!full.items.length" class="nil">В этом столбике пусто</p>
+            <slot name="tip" :bin="shownBin" :pinned="true" :max="Infinity">
+              <button v-for="r in shownBin.items" :key="r.id" type="button" class="row" :class="{ fresh: r.id === fresh }" @click="pickRow(r.id)">
+                <i class="dot" :style="{ background: KC[r.k] }" />
+                <span class="rt"><b>{{ r.front }}</b><small v-if="r.back">{{ r.back }}</small><ExPath v-if="r.path" full :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /></span>
+                <span class="cd">{{ r.when }}</span><span class="go" aria-hidden="true">›</span>
+              </button>
+            </slot>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -268,9 +332,10 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .ax { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; height: 14px; border-top: 1px solid var(--border); padding-top: 3px }
 .ax span { display: flex; justify-content: center; width: 0; justify-self: center; font-size: 10px; font-weight: 800; color: var(--hint-2); white-space: nowrap } .ax span.now { color: var(--blue) }
 .plotw { position: relative }
-.tip { position: absolute; z-index: 20; bottom: var(--b, 100%); pointer-events: auto; left: 0; right: 0; box-sizing: border-box;      /* на всю ширину графика: строки читаются в одну линию, без переносов по слогам */ max-height: var(--mh, 400px); overflow-y: auto; overflow-x: hidden;
-  display: grid; gap: 4px; padding: 8px 8px 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0, 0, 0, .16) }
-.tipf-enter-active, .tipf-leave-active { transition: opacity .12s, transform .12s } .tipf-enter-from, .tipf-leave-to { opacity: 0; transform: translateY(-4px) }
+.bc.on { background: var(--blue-l); box-shadow: inset 0 0 0 2px var(--blue) }
+/* список при наведении: мышь не ловит — он только показывает */
+.peek { position: fixed; z-index: 2500; pointer-events: none; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; overflow: hidden; padding: 8px 8px 6px; border-radius: 14px; background: var(--card); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, .1) }
+.pbody { flex: 1 1 auto; min-height: 0; overflow: hidden } .peek .hint2 { flex: none }
 .th b { white-space: nowrap } .th { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; white-space: nowrap; padding: 0 4px 2px; font-size: 13px } .th span { flex: none; font-size: 12px; font-weight: 800; color: var(--hint) }
 .tl { display: grid; gap: 1px }
 .tw { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
@@ -285,11 +350,38 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .tw { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start }
 .tw small, .tw .tp { margin-left: 0; min-width: 0; text-align: left } .tw .cd { text-align: right }
 .tl > .more { grid-column: 1 / -1 }
-/* одна строка на запись: длинное режется «…», без переносов. Слово важнее перевода — перевод (серый, после слова) занимает только то место, что осталось */
-.tw { align-items: center } .tw .dot { margin-top: 0 }
-.tw b, .tw small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 0 }
+/* одна строка на запись: длинное режется «…», без переносов. Слово важнее перевода — перевод (серый, после слова) занимает только то место, что осталось */
+
+.tw { align-items: center } .tw .dot { margin-top: 0 }
+
+.tw b, .tw small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 0 }
+
 .tq { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .tq b { flex: 0 1 auto; font-size: 13px } .tq .sub { flex: 1 1 0; font-weight: 500 }
 .tw.fresh { background: #fff3d6; box-shadow: inset 0 0 0 2px var(--orange) } html[data-theme='dark'] .tw.fresh { background: var(--surface) }
+.peek .tw { cursor: default }
+.peek :deep(.tw) { padding-block: 2px; min-height: 24px } .peek :deep(.more), .peek :deep(.qnew) { display: none }
+.list :deep(.tw b) { max-width: 70%; white-space: normal; overflow-wrap: anywhere }
+/* попап столбика */
+.ov { position: fixed; inset: 0; z-index: 2600; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 24, 28, .45); color: var(--text) }
+.pop { display: flex; flex-direction: column; width: min(800px, 100%); height: min(640px, 100%); overflow: hidden; border-radius: 18px; background: var(--card); box-shadow: 0 24px 60px rgba(0, 0, 0, .25); outline: none }
+.ph0 { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px }
+.ht { flex: 1; min-width: 0; display: grid } .ht b { font-size: 20px; font-weight: 900; line-height: 1.25 } .ht small { font-size: 13px; font-weight: 700; color: var(--hint) }
+.nav, .cls { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font: inherit; font-size: 22px; color: var(--text); cursor: pointer }
+.nav { border: 1px solid var(--border); border-radius: 12px; background: var(--card) } .nav:disabled { opacity: .35; cursor: default } .cls { border: 0; border-radius: 50%; background: var(--surface) }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 10px }
+.chips button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
+.chips button.on { border-color: var(--text); background: var(--text); color: var(--card) } .chips i { width: 8px; height: 8px; border-radius: 50% }
+.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px; border-top: 1px solid var(--border) }
+.nil { text-align: center; font-size: 13px; color: var(--hint) }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
+.row:hover { background: var(--surface) } .row.fresh { box-shadow: inset 0 0 0 2px var(--orange) }
+.row .dot { flex: none; width: 8px; height: 8px; border-radius: 50% }
+.rt { flex: 1; min-width: 0; display: grid; gap: 2px } .rt b { font-size: 15px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere } .rt > small:not(.cl) { font-size: 12px; font-weight: 600; color: var(--hint) }
+.row .cd { flex: none; font-size: 13px; font-weight: 800; color: var(--hint); white-space: nowrap; font-variant-numeric: tabular-nums } .row .go { flex: none; font-size: 18px; color: var(--hint) }
+@media (max-width: 520px) {
+  .ov { padding: 0; align-items: flex-end } .pop { width: 100%; height: 88%; border-radius: 18px 18px 0 0 } .ph0 { padding: 12px 12px 8px; gap: 6px } .ht b { font-size: 16px } .chips { padding: 0 12px 8px }
+  .row { flex-wrap: wrap; row-gap: 2px } .row .rt { flex-basis: calc(100% - 20px) } .row .cd { margin-left: 20px } .row .go { display: none }
+}
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }
 @media (max-width: 520px) { .scl button { padding: 4px 7px } .plot { height: 130px } }
 @media (max-width: 520px) {
