@@ -65,7 +65,8 @@ const dict = computed(() => { const o = wordsOnly(all.value); for (const [k, x] 
 // Не знаем наверняка (нет сети, ошибка сервера) — не помечаем. Слова и фразы общие для курсов — их не трогаем.
 const screenParts = (k) => { const p = k.split(':'); return p.length >= 4 && p[0] === 'screen' ? { c: p[1], l: p[2], s: p.slice(3).join(':') } : null }
 const courseIdx = reactive({})              // id курса → 'gone' (404) | { id урока: Set id экранов }
-const unitIdx = reactive({})                // id курса → { id урока: название Chapter } — для упражнений, записанных до того, как Chapter стал храниться в записи
+const unitIdx = reactive({})                // id курса → { id урока: название Chapter }
+const lessonIdx = reactive({})              // id курса → { id урока: нынешнее название урока }
 let indexing = false
 async function indexCourses() {
   if (!canDel.value || indexing || isDemo || !API || !fb) return
@@ -78,9 +79,9 @@ async function indexCourses() {
         const r = await apiRequest(`/courses/${encodeURIComponent(id)}`)
         if (r.status === 404) courseIdx[id] = 'gone'
         else if (r.ok) {
-          const d = await r.json(), un = {}; let cur = ''
-          for (const t of d.items ?? []) if (t.type === 'unit') cur = `${t.title ?? ''} ${t.sub ?? ''}`.trim(); else un[t.id] = cur          // Chapter — как в журнале: «название подзаголовок»
-          unitIdx[id] = un
+          const d = await r.json(), un = {}, ls = {}; let cur = ''
+          for (const t of d.items ?? []) if (t.type === 'unit') cur = `${t.title ?? ''} ${t.sub ?? ''}`.trim(); else { un[t.id] = cur; ls[t.id] = t.title ?? '' }          // Chapter — как в журнале: «название подзаголовок»
+          unitIdx[id] = un; lessonIdx[id] = ls
           courseIdx[id] = Object.fromEntries((d.items ?? []).map(t => [t.id, new Set((t.steps ?? []).map(st => st.id))]))
         }
       } catch { /* сеть — не знаем, не помечаем */ }
@@ -97,10 +98,15 @@ const orphanOf = (x) => {
 }
 const sec = ref((() => { try { return localStorage.getItem('tma.review.sec') || 'words' } catch { return 'words' } })())
 watch(sec, (v) => { try { localStorage.setItem('tma.review.sec', v) } catch { /* приватный режим */ } })
-const list = computed(() => { const now = Date.now(), cfg = { ...algo }; return Object.values(dict.value).map(x => { const st = stateOf(x, now, cfg); return { ...x, st, lv: st.level, orphan: orphanOf(x) } })
+// в записи упражнения названия урока и Chapter — снимок на момент ответа (урок потом переименовали — оставалось старое, напр. «Урок»).
+// Берём нынешние из курса по ключу экрана (преподаватель); урока в курсе нет — остаётся снимок
+const dictCh = computed(() => Object.fromEntries(Object.entries(dict.value).map(([k, x]) => {
+  const p = x.kind === 'screen' ? screenParts(x.key) : null; if (!p) return [k, x]
+  const unit = unitIdx[p.c]?.[p.l] || x.unit, name = lessonIdx[p.c]?.[p.l]
+  return [k, { ...x, unit, ...(name ? { lesson: name, tr: name, hist: x.hist.map(h => ({ ...h, lesson: name })) } : {}) }]
+})))
+const list = computed(() => { const now = Date.now(), cfg = { ...algo }; return Object.values(dictCh.value).map(x => { const st = stateOf(x, now, cfg); return { ...x, st, lv: st.level, orphan: orphanOf(x) } })
   .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })) })
-// словарь для графиков: у упражнений без сохранённого Chapter (старые записи) — Chapter из курсов (преподаватель)
-const dictCh = computed(() => Object.fromEntries(Object.entries(dict.value).map(([k, x]) => { if (x.kind !== 'screen' || x.unit) return [k, x]; const p = screenParts(x.key), u = p && unitIdx[p.c]?.[p.l]; return [k, u ? { ...x, unit: u } : x] })))
 const count = (lv) => list.value.filter(x => x.lv === lv).length
 const shown = computed(() => list.value.filter(x => filter.value === 'all' || (filter.value === 'fav' ? x.fav : filter.value === 'orphan' ? x.orphan : x.kind === filter.value || x.lv === filter.value)))
 const orphans = computed(() => list.value.filter(x => x.orphan))
