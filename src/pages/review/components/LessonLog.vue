@@ -85,16 +85,16 @@ function setEl(day, el) {
 // Chapter — по самому длинному, но не шире CH_MAX (длиннее режется «…»); хотите «по самому короткому» — замените Math.max на Math.min в строке с --w-ch.
 // Текст меряем Range-ом: ширина не зависит от текущей ширины колонки.
 const root = ref(null)
-const CH_MAX = 180
+const CH_MAX = 140, LS_MAX = 120
 function fit() {
   nextTick(() => {
     const r0 = root.value; if (!r0) return
     const tw = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().width }
     const mx = (sel, f) => Math.ceil(Math.max(0, ...[...r0.querySelectorAll(sel)].map(f)))
-    const pc = mx('.runs .pc', tw), pn = mx('.runs .pn', tw), kb = mx('.runs .kb', (n) => n.offsetWidth)
+    const pc = mx('.runs .pc', tw), pn = mx('.runs .pn', tw), pl = mx('.runs .pl', tw), kb = mx('.runs .kb', (n) => n.offsetWidth)
     const rb = mx('.runs .rs b', tw), du = mx('.runs .du', tw)          // результат: только число / ✓ (подпись — в подсказке); длительность — по самой длинной
     const set = (k, v, add = 0) => { if (v > 0) r0.style.setProperty(k, v + add + 'px') }
-    set('--w-pc', pc, 1); set('--w-ch', Math.min(CH_MAX, Math.max(48, pn)), 1); set('--w-kb', kb); set('--w-rb', rb, 1); set('--w-rs', rb, 1); set('--w-du', du, 1)
+    set('--w-pc', pc, 1); set('--w-ch', Math.min(CH_MAX, Math.max(48, pn)), 1); set('--w-ls', Math.min(LS_MAX, Math.max(48, pl)), 1); set('--w-kb', kb); set('--w-rb', rb, 1); set('--w-rs', rb, 1); set('--w-du', du, 1)
   })
 }
 watch(rows, fit)
@@ -146,10 +146,10 @@ const kindName = (e) => (e.kind ? exName(e) : 'Экран')
 const kindTag = (e) => e.kind || 'screen'
 // 11.12.2026: цвет кружка и тега — по kind, общий с «Повторением» (utils: kindColor)
 const kindColor = (e) => kindColorOf(kindTag(e))
-// курс · Chapter (e.unit, например «Chapter 2 Тема»); урок — всего лишь ветка внутри Chapter, его не показываем
+// курс · Chapter (e.unit, например «Chapter 2 Тема»); урок (e.title) — между Chapter и kind, как в фиолетовом блоке «Повторить сейчас»
 // 11.12.2026: подпись строки — курс › Chapter › kind (стрелочки вместо точек)
-const path = (e, k) => [e.courseTitle, e.unit, k].filter(Boolean).join(' › ')
-const pathParts = (e) => [e.courseTitle, e.unit].filter(Boolean)
+const path = (e, k) => [e.courseTitle, e.unit, e.title, k].filter(Boolean).join(' › ')
+const pathParts = (e) => [e.courseTitle, e.unit, e.title].filter(Boolean)
 const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 </script>
 
@@ -171,7 +171,7 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
           <p v-else-if="!rows[d.day]" class="dload">Загрузка…</p>
           <div v-for="e in rows[d.day]" :key="e.key" class="run rh">
             <span class="tm">{{ hm(e.at) }}</span>
-            <span class="tt"><i class="kt" :style="{ background: kindColor(e) }" :title="kindName(e)" :aria-label="kindName(e)"></i><b class="q">{{ e.w }}</b><small class="cl" :title="path(e, kindName(e))"><bdi v-if="e.courseTitle" class="pc">{{ e.courseTitle }}</bdi><svg v-if="e.courseTitle && e.unit" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi v-if="e.unit" class="pn">{{ e.unit }}</bdi><svg v-if="pathParts(e).length" class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><span class="kb" :style="{ background: kindColor(e) }" :title="kindName(e)">{{ kindTag(e) }}</span></small></span>
+            <span class="tt"><i class="kt" :style="{ background: kindColor(e) }" :title="kindName(e)" :aria-label="kindName(e)"></i><b class="q">{{ e.w }}</b><small class="cl" :title="path(e, kindName(e))"><bdi v-if="e.courseTitle" class="pc">{{ e.courseTitle }}</bdi><svg v-if="e.courseTitle && e.unit" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi v-if="e.unit" class="pn">{{ e.unit }}</bdi><svg v-if="(e.courseTitle || e.unit) && e.title" class="ar a3" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi v-if="e.title" class="pl">{{ e.title }}</bdi><svg v-if="pathParts(e).length" class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><span class="kb" :style="{ background: kindColor(e) }" :title="kindName(e)">{{ kindTag(e) }}</span></small></span>
             <span class="rs" :title="resT(e)"><b :class="[tone(e), { ic: e.sc == null }]">{{ res(e) }}</b></span>
             <span class="du">{{ durExact(e.sec) }}</span>
             <button v-if="canDel" type="button" class="x1" title="Удалить запись" aria-label="Удалить запись" @click="dropOne(e)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
@@ -205,7 +205,7 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 .tm { font-size: 13px; font-weight: 800; color: var(--hint); font-variant-numeric: tabular-nums }
 .tt { display: grid; min-width: 0 } .tt b { font-size: 14.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tt small { font-size: 12px; color: var(--hint); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.cl { display: flex; align-items: center; min-width: 0 } .cl .pc, .cl .pn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .cl .ar, .cl .kb { flex: none }          /* курс (pl) — свой элемент и не режется первым; режется Chapter (.pn) */
+.cl { display: flex; align-items: center; min-width: 0 } .cl .pc, .cl .pn, .cl .pl { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .cl .ar, .cl .kb { flex: none }          /* курс (pl) — свой элемент и не режется первым; режется Chapter (.pn) */
 .kb { display: inline-block; padding: 0 7px; border-radius: 99px; color: #23262d; font-size: 11.5px; font-weight: 800; line-height: 1.55 }          /* 11.12.2026: kind — подложка в цвет кружка (цвета светлые — текст тёмный) */
 .ar { width: 14px; height: 14px; vertical-align: -3px; margin: 0 1px; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; opacity: .8 }          /* 11.12.2026: разделитель — тонкий шеврон, как в хлебных крошках VS Code */
 .kt { display: block; justify-self: start; align-self: center; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: #3bb3ee }          /* 11.12.2026: кружок kind — цвет по kind (kindColor), название вида — в подсказке */
@@ -225,12 +225,12 @@ const where = (e) => [e.courseTitle, e.unit].filter(Boolean).join(' · ')
 /* 11.12.2026: порядок в строке — тег (kind), затем вопрос, затем курс · Chapter */
 /* 11.12.2026: колонки общие у всех строк дня (subgrid): время, кружок, вопрос (по самому длинному, до 40%), подпись, результат, длительность, «×». Длина слова или kind ничего не сдвигает; боковые поля — крайние колонки (2×8px + gap 8px = 16px) */
 @media (min-width: 561px) {
-  .runs { grid-template-columns: 8px auto 8px minmax(0, 1fr) var(--w-pc, auto) 4px var(--w-ch, 130px) 4px var(--w-kb, auto) var(--w-rs, auto) var(--w-du, 52px) 26px 0; column-gap: 8px }
+  .runs { grid-template-columns: 8px auto 8px minmax(0, 1fr) var(--w-pc, auto) 4px var(--w-ch, 130px) 4px var(--w-ls, 110px) 4px var(--w-kb, auto) var(--w-rs, auto) var(--w-du, 52px) 26px 0; column-gap: 8px }
   .runs > .dload { grid-column: 1 / -1 }
   .rh { grid-template-columns: subgrid; grid-column: 1 / -1; padding: 5px 0; gap: 0 8px }
   .tt { display: contents } .tt b { min-width: 0 }
-  .rh > .tm { grid-column: 2 } .rh .kt { grid-column: 3; justify-self: center } .rh .q { grid-column: 4 } .rh .cl { display: contents } .rh .pc { grid-column: 5 } .rh .a1 { grid-column: 6; justify-self: center } .rh .pn { grid-column: 7 } .rh .a2 { grid-column: 8; justify-self: center } .rh .kb { grid-column: 9; justify-self: start }          /* курс | Chapter | тег — фиксированные колонки (Chapter — var(--ch), длинное режется «…»), тег по левому краю: больше — едет вправо; стрелки — узкие колонки, рисунок выступает в зазоры */
-  .rh > .rs b { min-width: var(--w-rb, 0); text-align: right } .rh > .rs b.ic { text-align: center }          /* ✓ / ✗ / • — по центру ячейки, проценты — по правому краю */ .rh > .rs { grid-column: 10; display: flex; align-items: baseline; gap: 5px } .rh > .du { grid-column: 11; margin: 0 10px 0 -10px } .rh > .rs { margin-left: -5px }          /* процент ближе к тегу и к длительности (−5px с каждой стороны); крестик — к самому краю */ .rh > .x1 { grid-column: 12; justify-self: end; margin-right: -2px }
+  .rh > .tm { grid-column: 2 } .rh .kt { grid-column: 3; justify-self: center } .rh .q { grid-column: 4 } .rh .cl { display: contents } .rh .pc { grid-column: 5 } .rh .a1 { grid-column: 6; justify-self: center } .rh .pn { grid-column: 7 } .rh .a3 { grid-column: 8; justify-self: center } .rh .pl { grid-column: 9 } .rh .a2 { grid-column: 10; justify-self: center } .rh .kb { grid-column: 11; justify-self: start }          /* курс | Chapter | тег — фиксированные колонки (Chapter — var(--ch), длинное режется «…»), тег по левому краю: больше — едет вправо; стрелки — узкие колонки, рисунок выступает в зазоры */
+  .rh > .rs b { min-width: var(--w-rb, 0); text-align: right } .rh > .rs b.ic { text-align: center }          /* ✓ / ✗ / • — по центру ячейки, проценты — по правому краю */ .rh > .rs { grid-column: 12; display: flex; align-items: baseline; gap: 5px } .rh > .du { grid-column: 13; margin: 0 10px 0 -10px } .rh > .rs { margin-left: -5px }          /* процент ближе к тегу и к длительности (−5px с каждой стороны); крестик — к самому краю */ .rh > .x1 { grid-column: 14; justify-self: end; margin-right: -2px }
   .dh { padding: 12px 16px 8px }
 }
 @media (max-width: 560px) {

@@ -269,7 +269,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
           <slot name="tip" :bin="peek" :pinned="false" :max="peekMax">
             <div class="tl">
               <div v-for="r in peek.items.slice(0, peekMax)" :key="r.id" class="tw" :class="'k-' + r.k">
-                <i class="dot" /><template v-if="r.path !== undefined"><span class="tq"><b>{{ r.front }}</b><small v-if="r.back" class="sub">{{ r.back }}</small></span><ExPath v-if="r.path" class="tp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else /></template>
+                <i class="dot" /><template v-if="r.path !== undefined"><span class="tq"><b>{{ r.front }}</b><small v-if="r.back" class="sub">{{ r.back }}</small></span><ExPath v-if="r.path" class="tp" :course="r.path.course" :unit="r.path.unit" :lesson="r.path.lesson" :kind="r.path.kind" /><span v-else /></template>
                 <template v-else><b>{{ r.front }}</b><small>{{ r.back }}</small></template><span class="cd">{{ r.when }}</span></div>
             </div>
           </slot>
@@ -295,7 +295,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
               <button type="button" class="row" :class="{ fresh: r.id === fresh, on: opened === r.id }" :aria-expanded="opened === r.id" @click="toggle(r.id, $event)">
                 <i class="dot" :style="{ background: KC[r.k] }" />
                 <span class="rt"><b :title="r.front">{{ r.front }}</b><small v-if="r.back">{{ r.back }}</small></span>
-                <ExPath v-if="r.path" class="rp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else />
+                <ExPath v-if="r.path" class="rp" :course="r.path.course" :unit="r.path.unit" :lesson="r.path.lesson" :kind="r.path.kind" /><span v-else />
                 <span class="cd">{{ r.when }}</span><svg class="go" viewBox="0 0 8 18" aria-hidden="true"><path d="M1.5 2L6.5 9L1.5 16" /></svg>
               </button>
               <div v-if="opened === r.id" class="det"><slot name="detail" :id="r.id" /></div>
@@ -353,10 +353,10 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .tw .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--hint-2) }
 .tw.k-weak .dot { background: var(--red) } .tw.k-medium .dot { background: var(--orange) } .tw.k-strong .dot { background: var(--green) }
 .tw { align-items: flex-start } .tw .dot { margin-top: 6px } .tw b { flex: 1 1 0; min-width: 0; font-size: 13px; overflow-wrap: break-word } .tw small { flex: 0 1 34%; min-width: 0; margin-left: auto; font-size: 11px; font-weight: 600; color: var(--hint); overflow-wrap: break-word; padding-top: 2px } .tw .cd { white-space: nowrap }
-.tw .tp { flex: 0 1 46%; overflow: hidden }          /* упражнение: справа от вопроса путь «курс › Chapter › kind», как в журнале; вместо колонки «курс · урок» */
+.tw .tp { flex: 0 1 56%; overflow: hidden }          /* упражнение: справа от вопроса путь «курс › Chapter › kind», как в журнале; вместо колонки «курс · урок» */
 .tw .cd { flex: none; font-size: 12px; font-weight: 800; color: var(--hint); font-variant-numeric: tabular-nums } .tw.k-weak .cd { color: var(--red-d) }
 /* колонки подсказки общие у всех строк (subgrid, как в журнале): точка | вопрос | путь или перевод | когда — путь и время стоят ровно, как бы ни различались строки */
-.tl { grid-template-columns: 12px minmax(0, 1fr) fit-content(44%) auto; column-gap: 6px }          /* 12px под точку шириной 6px — зазор до текста не зависит от gap */
+.tl { grid-template-columns: 12px minmax(0, 1fr) fit-content(54%) auto; column-gap: 6px }          /* 12px под точку шириной 6px — зазор до текста не зависит от gap */
 .tw { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start }
 .tw small, .tw .tp { margin-left: 0; min-width: 0; text-align: left } .tw .cd { text-align: right }
 .tl > .more { grid-column: 1 / -1 }
@@ -380,7 +380,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 10px }
 .chips button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .chips button.on { border-color: var(--text); background: var(--text); color: var(--card) } .chips i { width: 8px; height: 8px; border-radius: 50% }
-.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; display: grid; grid-template-columns: 18px minmax(0, 1fr) fit-content(40%) auto auto; column-gap: 10px; align-content: start; padding: 4px 2px 4px 10px; border-top: 1px solid var(--border) }
+.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; display: grid; grid-template-columns: 18px minmax(0, 1fr) fit-content(52%) auto auto; column-gap: 10px; align-content: start; padding: 4px 2px 4px 10px; border-top: 1px solid var(--border) }
 .list > :deep(*) { grid-column: 1 / -1 }
 .nil { text-align: center; font-size: 13px; color: var(--hint) }
 .list > .row { display: grid; grid-template-columns: subgrid; align-items: center; width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
@@ -390,11 +390,11 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .rt { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .rt b, .rt small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .rt b { flex: 0 1 auto; font-size: 13.5px; font-weight: 800 } .rt small { flex: 1 1 0; font-size: 12px; font-weight: 600; color: var(--hint) }
 .row .rp { min-width: 0; overflow: hidden }
-.row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { width: 8px; height: 18px; fill: none; stroke: var(--hint); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { width: 6px; height: 12px; fill: none; stroke: var(--hint); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
 @media (max-width: 520px) {
   .ov { padding: 0; align-items: flex-end } .pop { width: 100%; height: 88%; border-radius: 18px 18px 0 0 } .ph0 { padding: 12px 12px 8px; gap: 6px } .ht b { font-size: 16px } .chips { padding: 0 12px 8px }
   .list { column-gap: 6px; padding: 4px; grid-template-columns: 14px minmax(0, 1fr) auto auto 0 }
-  .row .rp :deep(.pc), .row .rp :deep(.pn), .row .rp :deep(.ar) { display: none }          /* телефон: от пути остаётся только тег вида */
+  .row .rp :deep(.pc), .row .rp :deep(.pn), .row .rp :deep(.pl), .row .rp :deep(.ar) { display: none }          /* телефон: от пути остаётся только тег вида */
 }
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }
 @media (max-width: 520px) { .scl button { padding: 4px 7px } .plot { height: 130px } }
