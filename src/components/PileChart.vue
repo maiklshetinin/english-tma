@@ -296,7 +296,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
                 <i class="dot" :style="{ background: KC[r.k] }" />
                 <span class="rt"><b :title="r.front">{{ r.front }}</b><small v-if="r.back">{{ r.back }}</small></span>
                 <ExPath v-if="r.path" class="rp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else />
-                <span class="cd">{{ r.when }}</span><span class="go" aria-hidden="true">›</span>
+                <span class="cd">{{ r.when }}</span><svg class="go" viewBox="0 0 10 26" aria-hidden="true"><path d="M1.5 2L8.5 13L1.5 24" /></svg>
               </button>
               <div v-if="opened === r.id" class="det"><slot name="detail" :id="r.id" /></div>
               </template>
@@ -380,7 +380,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 10px }
 .chips button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .chips button.on { border-color: var(--text); background: var(--text); color: var(--card) } .chips i { width: 8px; height: 8px; border-radius: 50% }
-.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; display: grid; grid-template-columns: 18px minmax(0, 1fr) fit-content(40%) auto auto; column-gap: 10px; align-content: start; padding: 4px 10px; border-top: 1px solid var(--border) }
+.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; display: grid; grid-template-columns: 18px minmax(0, 1fr) fit-content(40%) auto auto; column-gap: 10px; align-content: start; padding: 4px 2px 4px 10px; border-top: 1px solid var(--border) }
 .list > :deep(*) { grid-column: 1 / -1 }
 .nil { text-align: center; font-size: 13px; color: var(--hint) }
 .list > .row { display: grid; grid-template-columns: subgrid; align-items: center; width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
@@ -390,7 +390,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .rt { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .rt b, .rt small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .rt b { flex: 0 1 auto; font-size: 13.5px; font-weight: 800 } .rt small { flex: 1 1 0; font-size: 12px; font-weight: 600; color: var(--hint) }
 .row .rp { min-width: 0; overflow: hidden }
-.row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { font-size: 16px; color: var(--hint) }
+.row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { width: 10px; height: 26px; fill: none; stroke: var(--hint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
 @media (max-width: 520px) {
   .ov { padding: 0; align-items: flex-end } .pop { width: 100%; height: 88%; border-radius: 18px 18px 0 0 } .ph0 { padding: 12px 12px 8px; gap: 6px } .ht b { font-size: 16px } .chips { padding: 0 12px 8px }
   .list { column-gap: 6px; padding: 4px; grid-template-columns: 14px minmax(0, 1fr) auto auto 0 }
