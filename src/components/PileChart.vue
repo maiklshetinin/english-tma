@@ -280,8 +280,8 @@ onUnmounted(() => cancelAnimationFrame(raf))
       <div v-if="full" class="ov" :style="popStyle" @pointerdown.stop @keydown.stop @keydown.esc="close" @keydown.left="go(-1)" @keydown.right="go(1)" @click.self="close">
         <div ref="dlg" class="pop" role="dialog" aria-modal="true" :aria-label="title(full.i)" tabindex="-1">
           <div class="ph0">
-            <button type="button" class="nav" aria-label="Предыдущий столбик" :disabled="near(-1) == null" @click="go(-1)">‹</button>
-            <button type="button" class="nav" aria-label="Следующий столбик" :disabled="near(1) == null" @click="go(1)">›</button>
+            <button type="button" class="nav" aria-label="Предыдущий столбик" :disabled="near(-1) == null" @click="go(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4L7 12L15 20" /></svg></button>
+            <button type="button" class="nav" aria-label="Следующий столбик" :disabled="near(1) == null" @click="go(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L17 12L9 20" /></svg></button>
             <div class="ht"><b>{{ title(full.i) }}</b><small>{{ full.items.length }} {{ word(full.items.length, full.items) }}</small></div>
             <button type="button" class="cls" aria-label="Закрыть" @click="close">×</button>
           </div>
@@ -296,7 +296,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
                 <i class="dot" :style="{ background: KC[r.k] }" />
                 <span class="rt"><b :title="r.front">{{ r.front }}</b><small v-if="r.back">{{ r.back }}</small></span>
                 <ExPath v-if="r.path" class="rp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else />
-                <span class="cd">{{ r.when }}</span><svg class="go" viewBox="0 0 10 26" aria-hidden="true"><path d="M1.5 2L8.5 13L1.5 24" /></svg>
+                <span class="cd">{{ r.when }}</span><svg class="go" viewBox="0 0 8 18" aria-hidden="true"><path d="M1.5 2L6.5 9L1.5 16" /></svg>
               </button>
               <div v-if="opened === r.id" class="det"><slot name="detail" :id="r.id" /></div>
               </template>
@@ -376,7 +376,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .ph0 { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px }
 .ht { flex: 1; min-width: 0; display: grid } .ht b { font-size: 20px; font-weight: 900; line-height: 1.25 } .ht small { font-size: 13px; font-weight: 700; color: var(--hint) }
 .nav, .cls { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font: inherit; font-size: 22px; color: var(--text); cursor: pointer }
-.nav { border: 1px solid var(--border); border-radius: 12px; background: var(--card) } .nav:disabled { opacity: .35; cursor: default } .cls { border: 0; border-radius: 50%; background: var(--surface) }
+.nav { border: 1px solid var(--border); border-radius: 12px; background: var(--card) } .nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round } .nav:disabled { opacity: .35; cursor: default } .cls { border: 0; border-radius: 50%; background: var(--surface) }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 10px }
 .chips button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer }
 .chips button.on { border-color: var(--text); background: var(--text); color: var(--card) } .chips i { width: 8px; height: 8px; border-radius: 50% }
@@ -390,7 +390,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .rt { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .rt b, .rt small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .rt b { flex: 0 1 auto; font-size: 13.5px; font-weight: 800 } .rt small { flex: 1 1 0; font-size: 12px; font-weight: 600; color: var(--hint) }
 .row .rp { min-width: 0; overflow: hidden }
-.row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { width: 10px; height: 26px; fill: none; stroke: var(--hint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { width: 8px; height: 18px; fill: none; stroke: var(--hint); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 @media (max-width: 520px) {
   .ov { padding: 0; align-items: flex-end } .pop { width: 100%; height: 88%; border-radius: 18px 18px 0 0 } .ph0 { padding: 12px 12px 8px; gap: 6px } .ht b { font-size: 16px } .chips { padding: 0 12px 8px }
   .list { column-gap: 6px; padding: 4px; grid-template-columns: 14px minmax(0, 1fr) auto auto 0 }
