@@ -40,7 +40,7 @@ const fmtAt = (x) => new Date(x).toLocaleString('ru-RU', { day: '2-digit', month
 .rhb { border: 0; padding: 0; min-height: 24px; background: none; font: inherit; font-weight: 700; color: inherit; text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer }
 .rhb:disabled { text-decoration: none; cursor: default }
 /* окно — относительно подвала (.foot), чтобы не вылезало за край на телефоне */
-.rhp { position: absolute; left: 8px; bottom: 100%; z-index: 30; box-sizing: border-box; width: min(540px, calc(100% - 16px)); max-height: 65vh; overflow: auto; padding: 36px 14px 14px; border-radius: 16px; background: var(--card, #fff); color: var(--text, #23262d); box-shadow: 0 10px 36px rgba(0, 0, 0, .2); font-size: 13px; text-align: left }
+.rhp { position: absolute; left: 8px; bottom: 100%; z-index: 30; box-sizing: border-box; width: min(540px, calc(100% - 16px)); padding: 36px 14px 14px; border-radius: 16px; background: var(--card, #fff); color: var(--text, #23262d); box-shadow: 0 10px 36px rgba(0, 0, 0, .2); font-size: 13px; text-align: left }
 .rhx { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border: 0; background: none; color: var(--hint); cursor: pointer }
 ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 3px }
 li { display: flex; gap: 8px; align-items: center; font-weight: 600 } li small { margin-left: auto; color: var(--hint) } li em { min-width: 38px; text-align: right; font-style: normal; font-variant-numeric: tabular-nums; color: var(--hint) }
