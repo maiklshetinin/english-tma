@@ -17,7 +17,6 @@ import ReviewChart from './ReviewChart.vue'
 import SkillsPanel from './SkillsPanel.vue'
 import LessonLog from './LessonLog.vue'
 import { wordsOnly, tagsOnly } from '../../../utils/skills'
-import { nextTick } from 'vue'
 
 const props = defineProps({
   resolve: { type: Function, required: true },
@@ -56,8 +55,6 @@ const chartOn = ref((() => { try { return localStorage.getItem('tma.review.chart
 const toggleChart = () => { chartOn.value = !chartOn.value; try { localStorage.setItem('tma.review.chart.v2', chartOn.value ? '1' : '0') } catch { /* приватный режим */ } }
 const jars = ref(null)          // на месте баночек график показывает список столбика при наведении
 const cfgNow = computed(() => ({ retention: algo.retention, maxDays: algo.maxDays }))
-// нажали слово на графике — открыть его строку с кривой памяти
-async function pick(key) { filter.value = 'all'; openKey.value = key; await nextTick(); document.querySelector(`[data-rk="${CSS.escape(key)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 // весь словарь: слова и фразы — вкладка «Словарь», навыки и темы — «Грамматика и навыки»
 const all = computed(() => props.items ?? review.items)
 // 24.11.2026: в «Словаре» две сущности — слова (и фразы) и упражнения: у каждого упражнения своя память и срок повторения (ключ screen:…)
@@ -156,7 +153,7 @@ async function reset() {
       <!-- шапка как над колодой в «Словах»: одна тонкая строка внутри рамки графика — счётчики (нажал — фильтр списка) · фильтр · вид · масштаб.
            Счётчики — слот графика (lead); графика нет (выключен или словарь пуст) — счётчики отдельной строкой -->
       <template v-if="chartOn && list.length">
-        <ReviewChart :items="dictCh" :cfg="cfgNow" tall :peek-on="jars" @pick="pick">
+        <ReviewChart :items="dictCh" :cfg="cfgNow" tall :peek-on="jars">
           <template #lead><span class="cn"><button v-for="(lv, n) in ['weak', 'medium', 'strong']" :key="lv" :class="[lv, { on: filter === lv, z: !count(lv) }]" :title="filter === lv ? 'Показать все' : 'Показать только эти в списке ниже'" @click="filter = filter === lv ? 'all' : lv"><template v-if="n"> · </template><b>{{ count(lv) }}</b> {{ { weak: 'слабых', medium: 'средних', strong: 'сильных' }[lv] }}</button><small v-if="!items && review.sync !== 'local'" class="sy" :class="review.sync" :title="{ loading: 'Загрузка…', synced: 'Сохранено на сервере', error: 'Не сохранено — повторим' }[review.sync]">{{ { loading: '…', synced: '✓', error: 'не сохранено' }[review.sync] }}</small></span></template>
         </ReviewChart>
       </template>

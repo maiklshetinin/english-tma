@@ -5,7 +5,7 @@
 //  • Наведение мышью на столбик — короткий список НЕ поверх столбиков: на месте блока peekOn (Review — баночки), без него —
 //    над графиком, а если там нет места — под ним. Нажатие (на телефоне — касание) — попап со всей развёрткой столбика:
 //    фильтр по цветам, стрелки к соседним столбикам. Содержимое — слот tip (колода показывает очередь и историю),
-//    по умолчанию — список: слово, путь или перевод, «когда».
+//    по умолчанию — список: слово, путь или перевод, «когда»; нажатие на строку раскрывает под ней слот detail (память слова).
 //  • fresh — слово, которое только что получило ответ: падает в свою стопку и подсвечивается.
 //  • Вид — переключатель «карточки / плашки»: стопки карточек или строгие плоские плашки со словом одна над другой
 //    (цвет состояния — полоской слева). Цветов три, как в счётчиках: красный — слабые / изучаю, оранжевый — средние,
@@ -26,7 +26,7 @@ const props = defineProps({
   noun: { type: Array, default: () => ['слово', 'слова', 'слов'] },
   peekOn: { type: null, default: null },               // элемент, на месте которого показывать список при наведении
 })
-const emit = defineEmits(['pick', 'unpin'])
+const emit = defineEmits(['unpin'])
 
 const now = ref(Date.now()); let clock = null
 onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 1000) }); onUnmounted(() => clearInterval(clock))
@@ -119,7 +119,7 @@ const UNITS = { word: ['слово', 'слова', 'слов'], phrase: ['фра
 const word = (n, items) => { const u = new Set((items ?? []).map(r => r.unit).filter(Boolean)); return plural(u.size === 0 ? props.noun : UNITS[u.size === 1 ? [...u][0] : 'mix'] ?? UNITS.mix, n) }
 
 // Наведённый столбик — короткий список (peek); нажатый — попап (pinned)
-const hover = ref(null), pinned = ref(null), only = ref(null)          // only — цвет, по которому отфильтрован попап
+const hover = ref(null), pinned = ref(null), opened = ref(null), only = ref(null)          // only — цвет, по которому отфильтрован попап
 watch(scale, (v) => { store('tma.chartScale', v); close(); hover.value = null })
 const peek = computed(() => pinned.value != null || hover.value == null ? null : bins.value[hover.value]?.items.length ? bins.value[hover.value] : null)
 const full = computed(() => pinned.value == null ? null : bins.value[pinned.value] ?? null)
@@ -161,18 +161,24 @@ const lock = (on) => {
 function pin(i) {
   if (!bins.value[i]?.items.length) return
   back = document.activeElement
-  popStyle.value = theme(); pinned.value = i; only.value = null; hover.value = null; emit('unpin'); lock(true)
+  popStyle.value = theme(); pinned.value = i; only.value = null; opened.value = null; hover.value = null; emit('unpin'); lock(true)
   nextTick(() => dlg.value?.focus())
 }
 function close() {
   if (pinned.value == null) return
-  pinned.value = null; only.value = null; lock(false); emit('unpin')
+  pinned.value = null; only.value = null; opened.value = null; lock(false); emit('unpin')
   back?.focus?.({ preventScroll: true }); back = null
 }
 /** Соседний непустой столбик: -1 — левее, 1 — правее */
 const near = (step) => { if (pinned.value == null) return null; for (let i = pinned.value + step; i >= 0 && i < bins.value.length; i += step) if (bins.value[i].items.length) return i; return null }
-function go(step) { const i = near(step); if (i == null) return; pinned.value = i; only.value = null; emit('unpin'); dlg.value?.focus() }
-function pickRow(id) { close(); emit('pick', id) }
+function go(step) { const i = near(step); if (i == null) return; pinned.value = i; only.value = null; opened.value = null; emit('unpin'); dlg.value?.focus() }
+// строка раскрывается на месте; раскрытую — подвинуть так, чтобы было видно
+async function toggle(id, e) {
+  const row = e.currentTarget
+  opened.value = opened.value === id ? null : id
+  await nextTick()
+  if (opened.value === id) row.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+}
 onUnmounted(() => lock(false))
 /** Открыть столбик со словом (снаружи: «слово только что ушло» — показать, куда) */
 function reveal(id) { const b = bins.value.find(x => x.items.some(r => r.id === id)); if (b) pin(b.i) }
@@ -285,12 +291,15 @@ onUnmounted(() => cancelAnimationFrame(raf))
           <div :key="full.i" class="list">
             <p v-if="!full.items.length" class="nil">В этом столбике пусто</p>
             <slot name="tip" :bin="shownBin" :pinned="true" :max="Infinity">
-              <button v-for="r in shownBin.items" :key="r.id" type="button" class="row" :class="{ fresh: r.id === fresh }" @click="pickRow(r.id)">
+              <template v-for="r in shownBin.items" :key="r.id">
+              <button type="button" class="row" :class="{ fresh: r.id === fresh, on: opened === r.id }" :aria-expanded="opened === r.id" @click="toggle(r.id, $event)">
                 <i class="dot" :style="{ background: KC[r.k] }" />
                 <span class="rt"><b :title="r.front">{{ r.front }}</b><small v-if="r.back">{{ r.back }}</small></span>
                 <ExPath v-if="r.path" class="rp" :course="r.path.course" :unit="r.path.unit" :kind="r.path.kind" /><span v-else />
                 <span class="cd">{{ r.when }}</span><span class="go" aria-hidden="true">›</span>
               </button>
+              <div v-if="opened === r.id" class="det"><slot name="detail" :id="r.id" /></div>
+              </template>
             </slot>
           </div>
         </div>
@@ -375,7 +384,8 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .list > :deep(*) { grid-column: 1 / -1 }
 .nil { text-align: center; font-size: 13px; color: var(--hint) }
 .list > .row { display: grid; grid-template-columns: subgrid; align-items: center; width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer }
-.row:hover { background: var(--surface) } .row.fresh { box-shadow: inset 0 0 0 2px var(--orange) }
+.row:hover, .row.on { background: var(--surface) } .row.on .rt b { white-space: normal } .row.on .go { transform: rotate(90deg) }
+.det { min-width: 0; padding: 10px 8px 12px; border-bottom: 1px solid var(--border) } .row.fresh { box-shadow: inset 0 0 0 2px var(--orange) }
 .row .dot { width: 8px; height: 8px; border-radius: 50% }
 .rt { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .rt b, .rt small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .rt b { flex: 0 1 auto; font-size: 13.5px; font-weight: 800 } .rt small { flex: 1 1 0; font-size: 12px; font-weight: 600; color: var(--hint) }
@@ -383,7 +393,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 .row .cd { font-size: 12.5px; font-weight: 800; color: var(--hint); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums } .row .go { font-size: 16px; color: var(--hint) }
 @media (max-width: 520px) {
   .ov { padding: 0; align-items: flex-end } .pop { width: 100%; height: 88%; border-radius: 18px 18px 0 0 } .ph0 { padding: 12px 12px 8px; gap: 6px } .ht b { font-size: 16px } .chips { padding: 0 12px 8px }
-  .list { column-gap: 6px; padding: 4px; grid-template-columns: 14px minmax(0, 1fr) auto auto 0 } .row .go { display: none }
+  .list { column-gap: 6px; padding: 4px; grid-template-columns: 14px minmax(0, 1fr) auto auto 0 }
   .row .rp :deep(.pc), .row .rp :deep(.pn), .row .rp :deep(.ar) { display: none }          /* телефон: от пути остаётся только тег вида */
 }
 .more, .hint2 { padding: 0 6px; font-size: 11px; font-weight: 700; color: var(--hint) } .hint2 { color: var(--hint-2) }

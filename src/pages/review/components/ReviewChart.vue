@@ -1,8 +1,8 @@
 <script setup>
 // График Review «Где сейчас слова» — тот же график, что у колод (PileChart.vue): каждое слово урока — мини-карточка
 // (фото слова или текст) в стопке дня, когда его пора повторять; цвет карточки без фото — уровень (слабое / среднее / сильное).
-//  • Наведение / нажатие на стопку — её слова: перевод и когда повтор; нажатие на слово — emit('pick', key)
-//    (Review открывает это слово с кривой памяти; сверху урока — кривая открывается прямо под графиком).
+//  • Наведение / нажатие на стопку — её слова: перевод и когда повтор; нажатие на слово в попапе раскрывает прямо там
+//    его кривую памяти и историю ответов.
 //  • В реальном времени: слово получило ответ (свой урок или — у преподавателя — ответ ученика с сервера) → над графиком
 //    строка «go ahead · верно → повтор завтра», карточка падает в свою стопку и подсвечивается.
 //  • Фильтр: все / слова / фразы / один урок. Слова без ответов («новые») — в стопки не попадают, их число — снизу.
@@ -19,7 +19,6 @@ const props = defineProps({
   tall: Boolean,                                       // высокий, без своего заголовка (счётчики — в шапке Review)
   peekOn: { type: null, default: null },               // блок, на месте которого показывать список при наведении (баночки)
 })
-const emit = defineEmits(['pick'])
 const DAY = 86_400_000
 const now = ref(Date.now()); let clock = null
 onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 30_000) }); onUnmounted(() => clearInterval(clock))
@@ -60,15 +59,13 @@ watch(() => props.items, () => {
 }, { deep: true })
 onUnmounted(() => clearTimeout(flashT))
 
-// сверху урока нажатое слово открывает свою кривую прямо под графиком
-const sel = ref(null)
-const pickW = (k) => { emit('pick', k); if (props.dock) sel.value = sel.value === k ? null : k }
+const fmtAt = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 </script>
 
 <template>
   <div class="rc" :class="{ dock }">
     <div class="fl" :class="{ on: flash }" aria-live="polite"><template v-if="flash"><i :class="flash.ok === true ? 'y' : flash.ok === false ? 'x' : 'n'" /><b>{{ flash.text }}</b> · {{ flash.what }}<span v-if="flash.more"> · и ещё {{ flash.more }}</span></template></div>
-    <PileChart :items="rows" :dock="dock" :tall="tall" :fresh="hotId" :peek-on="peekOn" :order="['strong', 'medium', 'weak']" @pick="pickW">
+    <PileChart :items="rows" :dock="dock" :tall="tall" :fresh="hotId" :peek-on="peekOn" :order="['strong', 'medium', 'weak']">
       <template #top>
         <!-- в панели урока — одна строка, как у «Памяти словаря» и «Слово сейчас»: название + счётчики · фильтр · масштаб справа -->
         <div v-if="dock" class="hb"><b class="ttl2">Где сейчас слова</b><span class="cnt">{{ count.weak }} слаб. · {{ count.medium }} сред. · {{ count.strong }} сильн.<template v-if="fresh"> · {{ fresh }} нов.</template></span></div>
@@ -78,9 +75,15 @@ const pickW = (k) => { emit('pick', k); if (props.dock) sel.value = sel.value ==
         <select v-model="filter" aria-label="Какие слова"><option value="all">Все</option><option value="word">Слова</option><option value="phrase">Фразы</option><option v-for="l in lessons" :key="l" :value="'lesson:' + l">Урок: {{ l }}</option></select>
       </template>
       <template v-if="$slots.tabs" #mid><slot name="tabs" /></template>
+      <template #detail="{ id }">
+        <div v-if="items[id]" class="mem">
+          <WordCurve :item="items[id]" :cfg="cfg" />
+          <p>верно {{ items[id].ok }} · ошибок {{ items[id].bad }}</p>
+          <ul><li v-for="(h, k) in items[id].hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}</small></li></ul>
+        </div>
+      </template>
     </PileChart>
     <p v-if="!rows.length" class="em">Пока пусто — слова появятся здесь после первого ответа в уроке.</p>
-    <div v-if="dock && sel && items[sel]" class="cv"><WordCurve :item="items[sel]" :cfg="cfg" /></div>
   </div>
 </template>
 
@@ -104,5 +107,8 @@ select { justify-self: start; margin: 0; width: auto; max-width: 220px; font: in
 .fl { height: 0; overflow: hidden; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; border-radius: 10px; background: var(--card, #fff); transition: height .2s; padding: 0 10px }
 .fl.on { height: 30px; box-shadow: 0 0 0 1.5px #1cb0f6 } .fl i { flex: none; width: 9px; height: 9px; border-radius: 50% } .fl .y { background: #58cc02 } .fl .x { background: #ff4b4b } .fl .n { background: #b5bac1 }
 .em { margin: 0; font-size: 13px; color: var(--hint); text-align: center }
-.cv { padding: 10px; border-radius: 12px; background: var(--card, #fff); box-shadow: inset 0 0 0 1px var(--border, var(--border)) }
+.mem { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 13px }
+.mem p { margin: 0; font-size: 12px; font-weight: 700; color: var(--hint) } .mem ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px }
+.mem li { display: flex; gap: 8px; align-items: center; font-weight: 600 } .mem li small { margin-left: auto; color: var(--hint) }
+.mem li span { font-size: 11px; font-weight: 900; padding: 1px 7px; border-radius: 7px; color: #fff } .mem .y { background: #58cc02 } .mem .x { background: #ff4b4b } .mem .n { background: #b5bac1 }
 </style>
