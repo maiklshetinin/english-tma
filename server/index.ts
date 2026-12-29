@@ -95,6 +95,7 @@ const live = makeLive({
 })
 const login = makeLogin({ db, auth, FieldValue, teacherIds: TEACHER_IDS, devIds: DEV_IDS })
 const students = makeStudents({ db, FieldValue, photoByUsername, tz: env.SCHEDULE_TZ || 'Europe/Moscow' })
+students.recolor().then((n) => n && console.log(`цвета учеников: перекрашено ${n}`)).catch((e) => console.error('цвета учеников:', e.message))
 const groups = makeGroups({ db, FieldValue })
 const content = makeContent({ db, FieldValue })
 const srs = makeSrs({ db, FieldValue })

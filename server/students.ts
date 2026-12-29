@@ -7,11 +7,11 @@ import { LEVELS } from './types.js'
 import { cleanUsername, isUsername } from './tgphoto.js'
 import { addDays } from './schedule.js'
 import { dropAfterWrites } from './cache.js'
+import { freeColor, spreadColors } from './colors.js'
 import { makeStudentsView, pub, iso } from './studentsView.js'
 import type { ArchivedStudent, Level, PriceChange, Student, StudentDoc, StudentInput, TokenUser } from './types.js'
 
 export { LEVELS }
-const COLORS = ['#ff4b4b', '#1cb0f6', '#ce82ff', '#58cc02', '#ff9600', '#2b70c9', '#ff86d0']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 const ID = /^[\w-]{1,64}$/
@@ -92,13 +92,35 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       if (username && photoByUsername) { try { photoUrl = await photoByUsername(username) } catch { /* нет сети или Telegram не ответил — просто без фото */ } }
       const week = new Date(); week.setDate(week.getDate() + 7)
       const data: StudentDoc = {
-        name, level, color: COLORS[(await view.read()).alive.length % COLORS.length], status: 'invited', archived: false, tgId: null, username, photoUrl, price, priceHistory: [{ from: '', price }],
+        name, level, color: freeColor((await view.read()).alive, name), status: 'invited', archived: false, tgId: null, username, photoUrl, price, priceHistory: [{ from: '', price }],
         streak: 0, coins: 0, createdBy: by, createdAt: FieldValue.serverTimestamp(),
         payment: { status: 'due', until: ymd(week), lessonsLeft: 0, packageSize: pack },
       }
       const ref = await col().add(data), out = pub(ref.id, data)
       await view.put(out)
       return out
+    },
+
+    // Разовое перераспределение цветов (запускается при старте сервера, отметка — meta/colors-v2).
+    // Сначала ученики без фото, среди них — у кого больше уроков за последние 4 недели. Прежние цвета сохраняются в отметке.
+    async recolor(): Promise<number> {
+      const mark = db.collection('meta').doc('colors-v2')
+      if ((await mark.get()).exists) return 0
+      const since = addDays(now().toISOString().slice(0, 10), -28), lessons = new Map<string, number>()
+      for (const d of (await db.collection('lessons').where('date', '>=', since).get()).docs)
+        for (const id of (d.get('studentIds') as string[] | undefined) ?? []) lessons.set(id, (lessons.get(id) ?? 0) + 1)
+      const list = (await col().get()).docs
+        .map((d) => ({ id: d.id, ref: d.ref, ...(d.data() as StudentDoc) }))
+        .filter((s) => !s.archived)
+        .sort((a, b) => Number(!!a.photoUrl) - Number(!!b.photoUrl) || (lessons.get(b.id) ?? 0) - (lessons.get(a.id) ?? 0) || a.id.localeCompare(b.id))
+      const before = Object.fromEntries(list.map((s) => [s.id, s.color]))
+      const batch = db.batch()
+      const changed = spreadColors(list).filter((s) => s.color !== before[s.id])
+      for (const s of changed) batch.update(s.ref, { color: s.color })
+      batch.set(mark, { at: FieldValue.serverTimestamp(), before })
+      await batch.commit()
+      await view.drop()
+      return changed.length
     },
 
     // Имя и уровень (любое из полей). Имя 1–40 символов, уровень — из LEVELS. Архивного не правим.

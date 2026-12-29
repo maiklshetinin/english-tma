@@ -53,7 +53,7 @@ export interface PriceChange {
 export interface StudentDoc {
   name: string                 // 1–40 символов
   level: Level
-  color: string                // '#rrggbb', выбирается по кругу из палитры
+  color: string                // '#rrggbb', самый свободный из палитры (colors.ts)
   status: StudentStatus
   archived: boolean
   tgId: number | null          // Telegram id, пока null — ученик ещё не открыл приглашение
