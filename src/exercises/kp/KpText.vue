@@ -4,7 +4,7 @@
 // Процент и «не прозвучало» считаются отсюда же и уходят в «Готово» (kpNet[id].res). Сессия экрана открывается здесь (session.js, openSession);
 // голос в неё — микрофоном упражнения (Kp.vue → startDictate).
 // Размытое слово можно нажать — покажется на 3 с (в процент не идёт). Весь текст эталона сворачивается кнопкой «Эталон» у вопроса.
-import { ref, computed, watch, onMounted, onBeforeUnmount, inject } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, inject, nextTick } from 'vue'
 import { apiRequest } from '../../firebase'
 import { directCover } from './cover'
 import { styledWords, runs, unwrap, kept, KEEP } from './rich'
@@ -49,11 +49,12 @@ watch(() => cov.value.hit, (h) => {
 
 // ---------- Карандаш: преподаватель правит эталон прямо в плеере ----------
 const cr = inject('exCourse', null)
-const canFix = computed(() => !!(cr?.canWrite && cr.item && !props.edit && !props.idle && props.done))
+const canFix = computed(() => !!(cr?.canWrite && cr.item && !props.edit && !props.idle))
 const draft = ref(null), saving = ref(false), saveErr = ref('')          // draft === null — не правим
 const fix = () => { draft.value = unwrap(props.step.ideal); saveErr.value = '' }
 const cancel = () => { draft.value = null }
-watch([() => props.step.id, () => props.done], cancel)          // карандаш только после «Готово»
+watch(() => props.step.id, cancel)          // карандаш доступен всегда; «Готово» посреди правки её не сбрасывает
+watch(() => props.step.ideal, () => nextTick(liveRes))          // поправили эталон до «Готово» — процент и «не прозвучало» по новому тексту
 async function save() {
   const step = props.step, body = draft.value?.replace(/^\n+/, '').trimEnd()
   if (!body?.trim() || saving.value) return
@@ -102,15 +103,16 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
   <div class="kptx" :class="{ idle }" @pointerdown.stop>
     <!-- эталон под размытием: открыто — сказано, новое — только что открылось, размыто — не сказано; после «Готово» несказанное — красным -->
     <!-- правка карандашом — на том же месте, без белого окна: тот же шрифт и переносы, кнопки справа в последней строке, высота не меняется -->
-    <section v-if="draft !== null" class="kbtx" @keydown.stop @keydown.esc="cancel">
+    <section v-if="draft !== null" class="kbtx fx" @keydown.stop @keydown.esc="cancel">
       <div class="kbfx">
         <RichEdit v-model="draft" @keydown.ctrl.enter.prevent="save" @keydown.meta.enter.prevent="save" />
         <div class="kbfb"><button type="button" :disabled="saving" @click="cancel">Отмена</button><button type="button" class="ok" :disabled="saving || !draft.trim()" @click="save">{{ saving ? 'Сохраняю…' : 'Сохранить' }}</button></div>
       </div>
       <p v-if="saveErr" class="kbfe" role="alert">{{ saveErr }}</p>
     </section>
-    <section v-else-if="txOpen || idle || edit" class="kbtx">
-      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-if="kept(step.ideal) && styled[j]?.sp" class="ksps">{{ ' '.repeat(styled[j].sp) }}</span><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="[r.cls, { hd: !cov.hit[j] && !done && !peek.has('t' + j) }]" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template><span v-if="canFix" class="kbslot"><button type="button" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button></span></p>
+    <section v-else-if="txOpen || idle || edit" class="kbtx" :class="{ fx: canFix }">
+      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-if="kept(step.ideal) && styled[j]?.sp" class="ksps">{{ ' '.repeat(styled[j].sp) }}</span><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="[r.cls, { hd: !cov.hit[j] && !done && !peek.has('t' + j) }]" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template><span v-if="canFix" class="kbslot" /></p>
+      <button type="button" v-if="canFix" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button>
     </section>
     <!-- что расслышал Transcribe — по этому тексту открывается текст выше -->
     <section v-if="!edit && !idle" class="kbhr" :class="{ cp: trTxt }" aria-live="polite">
@@ -123,7 +125,10 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 <style scoped>
 .ksps { white-space: pre-wrap }          /* двойные пробелы и отступы, набранные руками */
 .kbslot { display: inline-block; width: 200px; height: 0; vertical-align: middle; white-space: nowrap; line-height: 0 }          /* место под «Отмена» и «Сохранить» — чтобы при правке текст не переезжал */
-.kbpen { width: 30px; height: 30px; margin: -15px 0 0 4px; padding: 6px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; vertical-align: top }
+.kbtx { position: relative }
+/* карандаш — в правом верхнем углу эталона; место под него одинаково при показе и правке, чтобы строки не переезжали */
+.fx .kbtxq::before, .fx .kbfx :deep(.reb)::before { content: ''; float: right; width: 34px; height: 30px }
+.kbpen { position: absolute; top: 0; right: 0; width: 30px; height: 30px; padding: 6px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer }
 .kbpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
 .kbfx { position: relative }
 .kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: none; line-height: 1.35 }
