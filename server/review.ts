@@ -7,6 +7,7 @@
 import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
 import { fail } from './errors.js'
 import { makeAccess } from './access.js'
+import { histRef, dropHist } from './reviewHist.js'
 import { str, id } from './clean.js'
 import type { TokenUser } from './types.js'
 
@@ -41,7 +42,7 @@ export function snapMonths(mon: ReviewMonths, list: ReviewItem[]): ReviewMonths 
   for (const m of Object.keys(mon).sort().slice(0, -MONTHS_KEEP)) delete mon[m]
   return mon
 }
-export interface ReviewDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp'> }
+export interface ReviewDeps { db: Firestore; FieldValue: Pick<typeof FV, 'serverTimestamp' | 'arrayUnion'> }
 
 export const REVIEW_LIMITS = { items: 1200, batch: 200, hist: 8, key: 500, text: 500 }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -53,7 +54,7 @@ const cnt = (v: unknown, what: string) => { const n = Number(v ?? 0); if (!Numbe
 const cut = (v: unknown, what: string, required = false) => str(typeof v === 'string' ? v.trim().slice(0, REVIEW_LIMITS.text).trim() : v, what, REVIEW_LIMITS.text, required)
 
 /** Одна запись словаря: только известные поля нужных типов и длины */
-export function cleanReviewItem(v: unknown): ReviewItem {
+export function cleanReviewItem(v: unknown, histMax = REVIEW_LIMITS.hist): ReviewItem {
   if (!isObj(v)) throw fail(400, 'bad review item')
   const key = str(v.key, 'key', REVIEW_LIMITS.key, true)
   if (key.startsWith('__')) throw fail(400, 'bad key')
@@ -62,7 +63,7 @@ export function cleanReviewItem(v: unknown): ReviewItem {
   if (tag ? !key.startsWith(v.kind + ':') : /^(skill|topic|screen):/.test(key)) throw fail(400, 'bad key')
   const s = Number(v.s); if (!Number.isFinite(s) || s < 0 || s > 100) throw fail(400, 'bad strength')
   if (!Array.isArray(v.hist)) throw fail(400, 'bad hist')
-  const hist = v.hist.slice(0, REVIEW_LIMITS.hist).map((h): ReviewHist => {
+  const hist = v.hist.slice(0, histMax).map((h): ReviewHist => {
     if (!isObj(h) || (h.ok !== null && typeof h.ok !== 'boolean')) throw fail(400, 'bad hist')
     const lesson = str(h.lesson, 'lesson', 120)
     if (h.g != null && ![1, 2, 3, 4].includes(h.g as number)) throw fail(400, 'bad hist')
@@ -116,20 +117,30 @@ export function makeReview({ db, FieldValue }: ReviewDeps) {
       return { items: items((await col().doc(await mine(user)).get()).data()) }
     },
 
+    /** Вся история одного слова (новые сверху); преподаватель с studentId — ученика */
+    async history(user: TokenUser, key: unknown, studentId?: unknown): Promise<{ hist: ReviewHist[] }> {
+      if (studentId && user.role !== 'teacher') throw fail(403, 'forbidden')
+      const who = studentId ? id(studentId, 'student id') : await mine(user)
+      const d = (await histRef(db, who, str(key, 'key', REVIEW_LIMITS.key, true)).get()).data()
+      return { hist: [...((d?.h ?? []) as ReviewHist[])].sort((a, b) => b.t - a.t) }
+    },
+
     /** Изменённые записи → в свой словарь (остальные не трогаем) */
     async save(user: TokenUser, input: unknown): Promise<{ count: number }> {
       const raw = isObj(input) ? input.items : null
       if (!isObj(raw)) throw fail(400, 'bad body')
       const list = Object.values(raw).filter((v) => !(isObj(v) && typeof v.key === 'string' && v.key.length > REVIEW_LIMITS.key))          // запись с огромным ключом пропускаем, остальные сохраняем
       if (list.length > REVIEW_LIMITS.batch) throw fail(413, 'too many items')
-      const clean = list.map(cleanReviewItem), docId = await mine(user)
+      const clean = list.map((v) => cleanReviewItem(v, 20)), docId = await mine(user)
       let count = 0
       await db.runTransaction(async (tx) => {
         const ref = col().doc(docId), d = (await tx.get(ref)).data(), cur = { ...items(d) }
-        for (const x of clean) cur[x.key] = x
+        const full = clean.map((x) => [x.key, [...(cur[x.key]?.hist ?? []), ...x.hist]] as const)
+        for (const x of clean) cur[x.key] = { ...x, hist: x.hist.slice(0, REVIEW_LIMITS.hist) }
         count = Object.keys(cur).length
         if (count > REVIEW_LIMITS.items) throw fail(413, 'too many words')
         tx.set(ref, { items: cur, mon: snapMonths({ ...months(d) }, clean), updatedAt: FieldValue.serverTimestamp() })          // mon — снимки по месяцам (навыки и темы)
+        for (const [key, h] of full) if (h.length) tx.set(histRef(db, docId, key), { who: docId, key, h: FieldValue.arrayUnion(...h) }, { merge: true })          // повторы arrayUnion не добавляет
       })
       return { count }
     },
@@ -169,12 +180,14 @@ export function makeReview({ db, FieldValue }: ReviewDeps) {
         count = Object.keys(cur).length
         tx.set(ref, { ...d, items: cur, updatedAt: FieldValue.serverTimestamp() })
       })
+      await dropHist(db, docId, [...keys])
       return { count }
     },
 
     /** «Очистить»: свой словарь целиком */
     async reset(user: TokenUser): Promise<void> {
-      await col().doc(await mine(user)).delete()
+      const who = await mine(user)
+      await col().doc(who).delete(); await dropHist(db, who)
     },
   }
 }

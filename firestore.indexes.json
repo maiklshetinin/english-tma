@@ -29,5 +29,21 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "review",
+      "fieldPath": "items",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "review",
+      "fieldPath": "mon",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "reviewHist",
+      "fieldPath": "h",
+      "indexes": []
+    }
+  ]
 }

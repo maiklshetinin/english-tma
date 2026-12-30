@@ -2,8 +2,10 @@
 // Ключ записи «screen:курс:урок:экран» содержит урок: без переноса FSRS «теряется».
 // Меняются только ключ и подписи (tr — урок, unit — Chapter). f, s, due, seen, ok, bad, hist, fav не трогаем.
 // Лог — строки «[review-move]»: логи Render и «Консоль сервера» в панели разработчика.
-import type { Firestore } from 'firebase-admin/firestore'
+import { FieldValue as RealFV } from 'firebase-admin/firestore'
+import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
 import type { ReviewItem } from './review.js'
+import { histRef } from './reviewHist.js'
 import type { CourseItem } from './courses.js'
 
 type Doc = { items?: CourseItem[]; loose?: CourseItem[] }
@@ -23,7 +25,7 @@ function places(doc: Doc): Map<string, Place | null> {
   return out
 }
 
-export async function moveScreenMemory(db: Firestore, course: string, before: Doc, after: Doc): Promise<string[]> {
+export async function moveScreenMemory(db: Firestore, course: string, before: Doc, after: Doc, FieldValue: Pick<typeof FV, 'arrayUnion'> = RealFV): Promise<string[]> {
   const was = places(before), moved = new Map<string, Place>()
   for (const [step, p] of places(after)) {
     if (!p || !was.has(step)) continue          // на доске или новый экран
@@ -37,9 +39,10 @@ export async function moveScreenMemory(db: Firestore, course: string, before: Do
   const all: string[] = []
   for (const d of (await db.collection('review').get()).docs) {
     let lines: string[] = []
+    let renamed: [string, string][] = []
     await db.runTransaction(async (tx) => {
       const items: Record<string, ReviewItem> = { ...((await tx.get(d.ref)).data()?.items ?? {}) }
-      const log: string[] = []
+      const log: string[] = [], pairs: [string, string][] = []
       for (const [key, x] of Object.entries(items)) {
         if (!key.startsWith(prefix)) continue
         const rest = key.slice(prefix.length), cut = rest.indexOf(':'), oldLesson = rest.slice(0, cut), step = rest.slice(cut + 1)
@@ -48,14 +51,21 @@ export async function moveScreenMemory(db: Firestore, course: string, before: Do
         const to = `${prefix}${p.lesson}:${step}`, other = to !== key ? items[to] : undefined
         const age = (i: ReviewItem) => i.f?.last ?? i.seen
         delete items[key]
+        if (to !== key) pairs.push([key, to])
         // по новому ключу уже что-то есть — оставляем запись с более свежим ответом
         const best = other && age(other) > age(x) ? other : x
         items[to] = { ...best, key: to, tr: p.title, unit: p.unit }
         log.push(`[review-move] ${d.id}: экран ${step}, урок ${oldLesson} «${x.tr}» → ${p.lesson} «${p.title}», Chapter «${x.unit ?? ''}» → «${p.unit}»${other ? ' (были две записи, оставлена свежая)' : ''}`)
       }
       if (log.length) tx.update(d.ref, { items })
-      lines = log
+      lines = log; renamed = pairs
     })
+    for (const [from, to] of renamed) {          // полная история переезжает вместе с ключом
+      const old = histRef(db, d.id, from), h = (await old.get()).data()?.h as unknown[] | undefined
+      if (!h?.length) continue
+      await histRef(db, d.id, to).set({ who: d.id, key: to, h: FieldValue.arrayUnion(...h) }, { merge: true })
+      await old.delete()
+    }
     lines.forEach((l) => console.log(l))
     all.push(...lines)
   }

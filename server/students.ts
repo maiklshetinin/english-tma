@@ -1,5 +1,6 @@
 // Ученики и приглашения. Сайт НЕ ходит в Firestore напрямую: всё идёт через эти функции на сервере,
 // а доступ определяется ролью из проверенного токена. Тест: node students.test.mjs
+import { dropHist } from './reviewHist.js'
 import crypto from 'node:crypto'
 import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
 import { fail } from './login.js'
@@ -218,6 +219,7 @@ export function makeStudents({ db, FieldValue, photoByUsername, tz = 'Europe/Mos
       batch.delete(ref)
       batch.delete(db.collection('paths').doc(id))
       batch.delete(db.collection('srs').doc(id))
+      await dropHist(db, id)
       batch.delete(db.collection('review').doc(id))          // «Твой словарь» ученика
       batch.delete(db.collection('courseProgress').doc(id))  // прохождение курсов
       for (const d of (await db.collection('invites').where('studentId', '==', id).get()).docs) batch.delete(d.ref)

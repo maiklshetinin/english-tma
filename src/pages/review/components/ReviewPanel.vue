@@ -1,4 +1,5 @@
 <script setup>
+import FullHist from './FullHist.vue'
 import { durExact } from '../../../utils/runlog'
 // Review — как «Your vocabulary» в Busuu: слова и фразы из пройденных уроков, сила каждого (слабое / среднее / сильное).
 // Нажал на строку — история: где встречалось, верно / ошибка, когда повторить. Пока — данные этого браузера (pages/review/store.ts).
@@ -160,7 +161,7 @@ async function reset() {
       <!-- шапка как над колодой в «Словах»: одна тонкая строка внутри рамки графика — счётчики (нажал — фильтр списка) · фильтр · вид · масштаб.
            Счётчики — слот графика (lead); графика нет (выключен или словарь пуст) — счётчики отдельной строкой -->
       <template v-if="chartOn && list.length">
-        <ReviewChart :items="dictCh" :cfg="cfgNow" tall :peek-on="jars">
+        <ReviewChart :student-id="studentId" :items="dictCh" :cfg="cfgNow" tall :peek-on="jars">
           <template #lead><span class="cn"><button v-for="(lv, n) in ['weak', 'medium', 'strong']" :key="lv" :class="[lv, { on: filter === lv, z: !count(lv) }]" :title="filter === lv ? 'Показать все' : 'Показать только эти в списке ниже'" @click="filter = filter === lv ? 'all' : lv"><template v-if="n"> · </template><b>{{ count(lv) }}</b> {{ { weak: 'слабых', medium: 'средних', strong: 'сильных' }[lv] }}</button><small v-if="!items && review.sync !== 'local'" class="sy" :class="review.sync" :title="{ loading: 'Загрузка…', synced: 'Сохранено на сервере', error: 'Не сохранено — повторим' }[review.sync]">{{ { loading: '…', synced: '✓', error: 'не сохранено' }[review.sync] }}</small></span></template>
         </ReviewChart>
       </template>
@@ -212,7 +213,7 @@ async function reset() {
             <!-- заголовок истории: счёт ответов (остальное — в показателях над графиком) -->
             <p v-if="!x.st.isNew" class="sm">верно {{ x.ok }} · ошибок {{ x.bad }}</p>
             <button v-if="canDel" class="del" @click="delWord(x)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>Удалить из словаря</button>
-            <ul><li v-for="(h, k) in x.hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ when(h.t) }}<template v-if="h.sec != null"> · {{ durExact(h.sec) }}</template></small></li></ul>
+            <FullHist :item="x" :student-id="studentId" v-slot="{ hist }"><ul><li v-for="(h, k) in hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ when(h.t) }}<template v-if="h.sec != null"> · {{ durExact(h.sec) }}</template></small></li></ul></FullHist>
           </div>
         </template>
       </div>

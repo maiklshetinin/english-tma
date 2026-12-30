@@ -1,5 +1,6 @@
 <script setup>
 // «Повторяется N-й раз» в подвале упражнения: наведение или нажатие открывает тот же график памяти (WordCurve) и список ответов.
+import FullHist from '../pages/review/components/FullHist.vue'
 import { ref, computed, onBeforeUnmount } from 'vue'
 import WordCurve from './WordCurve.vue'
 import { durExact } from '../utils/runlog'
@@ -27,10 +28,10 @@ const fmtAt = (x) => new Date(x).toLocaleString('ru-RU', { day: '2-digit', month
     <div v-if="open && item" class="rhp" role="dialog" aria-label="История повторений">
       <button type="button" class="rhx" aria-label="Закрыть" @click="close">✕</button>
       <WordCurve :item="item" :cfg="cfg"><template #side><span class="tot">верно {{ item.ok }} · ошибок {{ item.bad }}</span></template></WordCurve>
-      <ul>
+      <FullHist :item="item" v-slot="{ hist }"><ul>
         <li v-if="held"><span class="now">сейчас</span>ещё не записан<small v-if="took != null">{{ durExact(took) }}</small></li>
-        <li v-for="(h, k) in item.hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}</small><em>{{ h.sec != null ? durExact(h.sec) : '—' }}</em></li>
-      </ul>
+        <li v-for="(h, k) in hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}</small><em>{{ h.sec != null ? durExact(h.sec) : '—' }}</em></li>
+      </ul></FullHist>
     </div>
   </span>
 </template>

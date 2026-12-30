@@ -1,4 +1,5 @@
 <script setup>
+import FullHist from './FullHist.vue'
 import { durExact } from '../../../utils/runlog'
 // График Review «Где сейчас слова» — тот же график, что у колод (PileChart.vue): каждое слово урока — мини-карточка
 // (фото слова или текст) в стопке дня, когда его пора повторять; цвет карточки без фото — уровень (слабое / среднее / сильное).
@@ -14,6 +15,7 @@ import WordCurve from '../../../components/WordCurve.vue'
 
 const props = defineProps({
   items: { type: Object, required: true },             // словарь { ключ: RItem }
+  studentId: { type: [String, Number], default: null },
   cfg: { type: Object, required: true },               // { retention, maxDays }
   lesson: { type: String, default: '' },               // сразу показать только слова этого урока
   dock: Boolean,                                       // компактно — сверху урока
@@ -82,7 +84,7 @@ const fmtAt = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month
         <div v-if="items[id]" class="mem">
           <WordCurve :item="items[id]" :cfg="cfg"><template #side><span class="tot">верно {{ items[id].ok }} · ошибок {{ items[id].bad }}</span></template></WordCurve>
           
-          <ul><li v-for="(h, k) in items[id].hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}<template v-if="h.sec != null"> · {{ durExact(h.sec) }}</template></small></li></ul>
+          <FullHist :item="items[id]" :student-id="studentId" v-slot="{ hist }"><ul><li v-for="(h, k) in hist" :key="k"><span :class="h.ok === null ? 'n' : h.ok ? 'y' : 'x'">{{ h.ok === null ? 'встретилось' : h.ok ? 'верно' : 'ошибка' }}</span>{{ h.ex }}<template v-if="h.lesson"> · {{ h.lesson }}</template><small>{{ fmtAt(h.t) }}<template v-if="h.sec != null"> · {{ durExact(h.sec) }}</template></small></li></ul></FullHist>
         </div>
       </template>
     </PileChart>

@@ -8,6 +8,7 @@
 //  • Журнал (21.11.2026): каждый заход в урок — отдельная запись lessonLogs/<кто>_<run>: какие экраны пройдены, верно / ошибка / без оценки,
 //    сколько секунд, с какой попытки и что ответил. Пишется по ходу урока (пачкой раз в несколько секунд и при закрытии), поэтому видно и
 //    незаконченный урок. Читается во вкладке Review «Журнал» — по дням: сколько уроков, сколько минут, результат каждого.
+import { dropHist } from './reviewHist.js'
 import type { Firestore, FieldValue as FV, DocumentReference, SetOptions } from 'firebase-admin/firestore'
 import { fail } from './errors.js'
 import { makeAccess } from './access.js'
@@ -467,7 +468,7 @@ export function makeLearn({ db, FieldValue, get, filesOf, now = Date.now }: Lear
       if (b.what === 'all') {
         const batch = db.batch()
         batch.delete(progress().doc(sid)); batch.delete(db.collection('review').doc(sid))
-        await batch.commit(); await dropLogs(sid); return { ok: true }
+        await batch.commit(); await dropHist(db, sid); await dropLogs(sid); return { ok: true }
       }
       if (b.what !== 'course') throw fail(400, 'bad what')
       const cid = cleanId(b.courseId, 'course id')
