@@ -3,9 +3,13 @@ export const COLORS = { orange: '#cd8a30', red: '#db153b', green: '#2e7d32', blu
 const ALNUM = /[\p{L}\p{N}]/u
 
 /** разметка → [{ ch, b, i, c }] без служебных знаков */
+// метка «набрано руками» (ставит карандаш): у такого эталона переносы строк и пробелы показываются как есть. Невидимый знак, trim() его не срезает
+export const KEEP = '\u2063'
+export const kept = (src) => String(src || '').startsWith(KEEP)
+
 export function parse(src) {
   const out = []
-  String(src || '').replace(/\r/g, '').split('\n').forEach((line, n) => {
+  String(src || '').replaceAll(KEEP, '').replace(/\r/g, '').split('\n').forEach((line, n) => {
     if (n) out.push({ ch: '\n', b: false, i: false, u: false, c: '' })
     let b = false, i = false, u = false, o = false, c = ''
     for (let k = 0; k < line.length; k++) {
@@ -29,7 +33,7 @@ export function parse(src) {
 export const plain = (src) => parse(src).map((x) => x.ch).join('')
 
 /** одиночный перенос внутри абзаца (следы вставки из PDF) → пробел; пустая строка и пункт («•», «-», «1.») — остаются */
-export const unwrap = (src) => String(src || '').replace(/\r/g, '').replace(/([^\n])[ \t]*\n(?![ \t]*(?:\n|[•\-–—]|\d{1,2}[.)]\s))[ \t]*/g, '$1 ').trim()
+export const unwrap = (src) => kept(src) ? String(src).replaceAll(KEEP, '').replace(/\r/g, '') : String(src || '').replace(/\r/g, '').replace(/([^\n])[ \t]*\n(?![ \t]*(?:\n|[•\-–—]|\d{1,2}[.)]\s))[ \t]*/g, '$1 ').trim()
 
 /** [{ ch, b, i, c }] → разметка */
 export function serialize(chars) {
@@ -77,15 +81,16 @@ export function runs(chars, extra = () => '') {
 /** буквы по словам — в том же порядке, что cov.words (cover.js, splitD): знаки без букв («—», «•») липнут к следующему слову */
 export function styledWords(src) {
   const all = parse(src), words = []
-  let cur = [], pre = [], br = 0
+  let cur = [], pre = [], br = 0, sp = 0, at = 0          // sp — пробелов перед словом сверх одного (в начале строки — все)
   const flush = () => {
     if (!cur.length) return
-    if (cur.some((x) => ALNUM.test(x.ch))) { words.push({ chars: cur, pre, br: words.length ? br : 0 }); pre = []; br = 0 }
+    if (cur.some((x) => ALNUM.test(x.ch))) { words.push({ chars: cur, pre, br: words.length ? br : 0, sp: at }); pre = []; br = 0 }
     else pre.push(...cur, { ch: ' ' })
     cur = []
   }
   all.forEach((x, k) => {
-    if (/\s/.test(x.ch)) { flush(); if (x.ch === '\n') br++; return }
+    if (/\s/.test(x.ch)) { flush(); if (x.ch === '\n') { br++; sp = 0 } else sp++; return }
+    if (!cur.length) { const before = all[k - 1 - sp]; at = !sp ? 0 : !before || before.ch === '\n' ? sp : sp - 1; sp = 0 }
     cur.push(x)
     const t = (j) => all[j]?.ch || ''
     if (/[-‐‑–—]/.test(x.ch) && ALNUM.test(t(k - 1)) && ALNUM.test(t(k - 2)) && ALNUM.test(t(k + 1)) && ALNUM.test(t(k + 2))) flush()

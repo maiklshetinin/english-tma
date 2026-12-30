@@ -1,10 +1,10 @@
 <script setup>
-// Мини-редактор эталона: текст виден сразу оформленным; выделили — над выделением меню. Наружу (v-model) — та же разметка, что и раньше.
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+// Мини-редактор эталона: текст виден сразу оформленным; сверху постоянная панель оформления. Наружу (v-model) — та же разметка, что и раньше.
+import { ref, onMounted } from 'vue'
 import { COLORS, parse, serialize, runs } from './rich'
 const props = defineProps({ modelValue: { type: String, default: '' } })
 const emit = defineEmits(['update:modelValue'])
-const box = ref(null), wrap = ref(null), menu = ref(null)          // menu — где показать: { x, y }
+const box = ref(null), wrap = ref(null)
 // цвета меню: имя из набора или свой #rrggbb; «green» в меню нет, но старый зелёный текст читается
 const MENU = { orange: 'Оранжевый', '#7b4224': 'Коричневый', red: 'Красный', blue: 'Голубой', '#5e17eb': 'Фиолетовый', '#cb6ce6': 'Сиреневый' }
 const BYCOLOR = Object.fromEntries(Object.entries(COLORS).map(([n, h]) => [h, n]))
@@ -16,7 +16,7 @@ function colorName(v) {
 }
 const picker = ref(null), canDrop = 'EyeDropper' in window
 let kept = null          // выделение: пипетка и палитра его сбивают
-const keep = () => { kept = window.getSelection().getRangeAt(0).cloneRange() }
+const keep = () => { const s = window.getSelection(); kept = s.rangeCount && box.value.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null }
 function paint(hex) { if (!kept) return; box.value.focus(); const s = window.getSelection(); s.removeAllRanges(); s.addRange(kept); cmd('foreColor', hex) }
 async function drop() { keep(); try { paint((await new window.EyeDropper().open()).sRGBHex) } catch { /* отменили клавишей Esc */ } }
 function palette() { keep(); picker.value.click() }
@@ -63,37 +63,49 @@ function read() {
 }
 const sync = () => emit('update:modelValue', read())
 
-function place() {
-  const s = window.getSelection()
-  if (!box.value || !s?.rangeCount || s.isCollapsed || !box.value.contains(s.anchorNode) || !box.value.contains(s.focusNode)) { menu.value = null; return }
-  const r = s.getRangeAt(0).getBoundingClientRect(), w = wrap.value.getBoundingClientRect()
-  const half = Math.min(235, w.width / 2)
-  menu.value = { x: Math.max(half, Math.min(w.width - half, r.left + r.width / 2 - w.left)), y: r.top - w.top }
-}
-function cmd(name, val) { box.value.focus(); document.execCommand(name, false, val); sync(); place() }
+function cmd(name, val) { box.value.focus(); document.execCommand(name, false, val); sync() }
 const color = (c) => cmd('foreColor', c ? COLORS[c] || c : BASE)
+/** «• » в начале выделенных строк (или строки с курсором); уже стоит у всех — убрать */
+function bullet() {
+  box.value.focus()
+  const sel = window.getSelection()
+  if (!sel.rangeCount) return
+  if (!box.value.querySelector(':scope > div')) document.execCommand('formatBlock', false, 'div')
+  const r = sel.getRangeAt(0), lines = [...box.value.children].filter((d) => d.tagName === 'DIV' && r.intersectsNode(d))
+  const has = lines.length && lines.every((d) => d.textContent.startsWith('• '))
+  for (const d of lines) {
+    const first = document.createTreeWalker(d, NodeFilter.SHOW_TEXT).nextNode()
+    if (has) first?.deleteData(0, 2)
+    else if (!d.textContent.startsWith('• ')) {
+      if (first) first.insertData(0, '• ')
+      else d.prepend('• ')
+    }
+  }
+  sync()
+}
 function paste(e) { document.execCommand('insertText', false, e.clipboardData.getData('text/plain')) }
 
 onMounted(() => {
   box.value.innerHTML = toHtml(props.modelValue)          // один раз: дальше поле живёт само, чтобы курсор не прыгал
   document.execCommand('styleWithCSS', false, false)
-  document.addEventListener('selectionchange', place)
   box.value.focus()
 })
-onBeforeUnmount(() => document.removeEventListener('selectionchange', place))
 </script>
 
 <template>
   <div ref="wrap" class="re">
-    <div v-if="menu" class="rem" role="toolbar" aria-label="Оформление" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @mousedown.prevent @pointerdown.prevent>
+    <div class="rem" role="toolbar" aria-label="Оформление" @mousedown.prevent @pointerdown.prevent>
       <button type="button" title="Жирный (Ctrl+B)" @click="cmd('bold')"><b>Ж</b></button>
       <button type="button" title="Курсив (Ctrl+I)" @click="cmd('italic')"><i>К</i></button>
       <button type="button" title="Подчеркнуть (Ctrl+U)" @click="cmd('underline')"><u>Ч</u></button>
+      <i class="sep" />
       <button v-for="(name, c) in MENU" :key="c" type="button" :title="name" :aria-label="name" @click="color(c)"><span :style="{ background: COLORS[c] || c }" /></button>
       <button v-if="canDrop" type="button" title="Пипетка: взять цвет с экрана" aria-label="Пипетка" @click="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4 9-9 3 3-9 9zM13 6l5 5M15 8l3-4 2 2-4 3" /></svg></button>
       <button type="button" title="Свой цвет из палитры" aria-label="Свой цвет из палитры" @click="palette"><span class="any" /></button>
       <button type="button" title="Обычный цвет" @click="color('')"><span class="def" /></button>
-      <button type="button" title="Убрать всё оформление" @click="cmd('removeFormat'); color('')">✕</button>
+      <i class="sep" />
+      <button type="button" class="txt" title="Сделать строки списком или убрать список" @click="bullet">• Список</button>
+      <button type="button" class="txt" title="Убрать оформление у выделенного" @click="cmd('removeFormat'); color('')">Очистить</button>
     </div>
     <input ref="picker" type="color" class="pick" tabindex="-1" aria-hidden="true" @change="paint($event.target.value)" />
     <div ref="box" class="reb" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Эталон" @input="sync" @paste.prevent="paste" />
@@ -105,14 +117,14 @@ onBeforeUnmount(() => document.removeEventListener('selectionchange', place))
 .reb { min-height: 120px; padding: 10px 12px; background: #fff; border: 1px solid #d9b98a; border-radius: 8px; font: 400 23px/1.6 'Times New Roman', 'PT Serif', Georgia, serif; -webkit-text-stroke: .2px; color: #1c0f05; white-space: pre-wrap; word-break: break-word; cursor: text; user-select: text !important; -webkit-user-select: text !important }
 .reb :deep(*) { user-select: text !important; -webkit-user-select: text !important }
 .reb :deep(b) { font-weight: 700 }
-.rem { position: absolute; z-index: 20; transform: translate(-50%, calc(-100% - 8px)); display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: #351a05; box-shadow: 0 4px 14px rgba(53, 26, 5, .3); width: max-content; max-width: 100%; flex-wrap: wrap; justify-content: center }
-.rem button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #fff6e8; font: 17px 'PT Serif', Georgia, serif; cursor: pointer }
-.rem button:hover { background: #6b3f1d }
-.rem span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff6e8 }
+.rem { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 20; width: max-content; max-width: 100%; box-sizing: border-box; box-shadow: 0 4px 14px rgba(53, 26, 5, .14); display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 5px 8px; border: 1px solid #e3c79c; border-radius: 10px; background: #fff6e8 }
+.rem button { display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #351a05; font: 17px 'PT Serif', Georgia, serif; cursor: pointer }
+.rem button.txt { padding: 0 10px; font: 700 13px var(--font, system-ui), sans-serif }
+.rem button:hover { background: #f2dab5 }
+.rem .sep { width: 1px; height: 22px; margin: 0 6px; background: #e3c79c }
+.rem span { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(53, 26, 5, .2) }
 .rem span.def { background: #351a05 }
 .rem span.any { background: conic-gradient(#e53935, #fdd835, #43a047, #1e88e5, #8e24aa, #e53935) }
 .rem svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
 .pick { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none }
-/* на телефоне своё меню «копировать» всплывает над выделением — наше показываем под ним */
-@media (pointer: coarse) { .rem { transform: translate(-50%, 40px) } }
 </style>

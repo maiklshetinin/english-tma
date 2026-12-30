@@ -7,7 +7,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, inject } from 'vue'
 import { apiRequest } from '../../firebase'
 import { directCover } from './cover'
-import { styledWords, runs, unwrap } from './rich'
+import { styledWords, runs, unwrap, kept, KEEP } from './rich'
 import RichEdit from './RichEdit.vue'
 import { kpNet, netOf, openSession, txShow as txOpen } from './session'
 const props = defineProps({ step: { type: Object, required: true }, done: Boolean, edit: Boolean, idle: Boolean })
@@ -55,8 +55,9 @@ const fix = () => { draft.value = unwrap(props.step.ideal); saveErr.value = '' }
 const cancel = () => { draft.value = null }
 watch([() => props.step.id, () => props.done], cancel)          // карандаш только после «Готово»
 async function save() {
-  const step = props.step, text = draft.value?.trim()
-  if (!text || saving.value) return
+  const step = props.step, body = draft.value?.replace(/^\n+/, '').trimEnd()
+  if (!body?.trim() || saving.value) return
+  const text = KEEP + body
   saving.value = true; saveErr.value = ''
   try {
     const url = `/courses/${encodeURIComponent(cr.id)}/items/${encodeURIComponent(cr.item)}/steps/${encodeURIComponent(step.id)}/ideal`
@@ -109,7 +110,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
       <p v-if="saveErr" class="kbfe" role="alert">{{ saveErr }}</p>
     </section>
     <section v-else-if="txOpen || idle || edit" class="kbtx">
-      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="[r.cls, { hd: !cov.hit[j] && !done && !peek.has('t' + j) }]" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template><span v-if="canFix" class="kbslot"><button type="button" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button></span></p>
+      <p class="kbtxq" data-pick @mousedown.stop @selectstart.stop @dragstart.stop><template v-for="(x, j) in cov.words" :key="j"><br v-for="b in styled[j]?.br || 0" :key="'br' + b"><span v-if="kept(step.ideal) && styled[j]?.sp" class="ksps">{{ ' '.repeat(styled[j].sp) }}</span><span v-for="(r, k) in runs(styled[j]?.pre ?? [])" :key="'p' + k" :class="[r.cls, { hd: !cov.hit[j] && !done && !peek.has('t' + j) }]" :style="r.st">{{ r.t }}</span><span :class="[cov.hit[j] ? (dNew.has(j) ? 'nw' : 'on') : done ? 'ms' : peek.has('t' + j) ? 'pk' : 'hd']" @click="!cov.hit[j] && !done && look('t' + j)" :data-word="cov.hit[j] || done ? '' : null"><template v-for="(r, k) in parts(j)" :key="k"><i v-if="r.cls.includes('bt')" :style="r.st" :class="[r.cls, { pk: done || peek.has('e' + j) }]" title="Нажмите — окончание покажется на 3 с (в процент не идёт). Скажите слово целиком — откроется насовсем" @click.stop="!done && look('e' + j)">{{ r.t }}</i><span v-else :class="r.cls" :style="r.st">{{ r.t }}</span></template></span>{{ x.g ? '' : ' ' }}</template><span v-if="canFix" class="kbslot"><button type="button" class="kbpen" title="Исправить эталон" aria-label="Исправить эталон" @click="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button></span></p>
     </section>
     <!-- что расслышал Transcribe — по этому тексту открывается текст выше -->
     <section v-if="!edit && !idle" class="kbhr" :class="{ cp: trTxt }" aria-live="polite">
@@ -120,6 +121,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 </template>
 
 <style scoped>
+.ksps { white-space: pre-wrap }          /* двойные пробелы и отступы, набранные руками */
 .kbslot { display: inline-block; width: 200px; height: 0; vertical-align: middle; white-space: nowrap; line-height: 0 }          /* место под «Отмена» и «Сохранить» — чтобы при правке текст не переезжал */
 .kbpen { width: 30px; height: 30px; margin: -15px 0 0 4px; padding: 6px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; vertical-align: top }
 .kbpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
