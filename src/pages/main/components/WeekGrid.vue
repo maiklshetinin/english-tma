@@ -38,6 +38,7 @@ const money = (d) => moneyByDay.value[d]
 
 // Цена урока (настройка): та же сумма, что идёт в деньги дня; у группы — за всех, кто не отменил. 0 — не пишем
 const priceOf = (l) => (lessonPrice.value && !l.trial ? lessonMoney(l, studentStore.byId).plan : 0)
+const lostOf = (l) => (lessonPrice.value && !l.trial ? lessonMoney(l, studentStore.byId).lost : 0)      // отменённое — красным «−сумма», как под суммой дня
 const ghostPrice = (g) => (lessonPrice.value ? g.studentIds.reduce((sum, id) => sum + priceAt(studentStore.byId(id), g.date, g.hour), 0) : 0)
 function dropState(d, h) {                       // подсветка ячейки под призраком: ok / swap / bad (в обеих таблицах одинаково)
   const o = dnd.over
@@ -280,11 +281,11 @@ onUnmounted(() => { cancelAnimationFrame(graf); removeEventListener('pointermove
             @pointerdown="down($event, l)" @click.stop="tapLesson(l, $event)" @contextmenu.stop="ctx($event, l)" @dragstart.prevent>
             <template v-if="isGroup(l)">
               <AvatarStack class="st-lg" :students="group(l)" :size="39" :max="3" :ring="ringOf(l)" /><AvatarStack class="st-sm" :students="group(l)" :size="26" :max="2" :ring="ringOf(l)" />
-              <span v-if="priceOf(l)" class="tx"><small class="pr">{{ fmtMoney(priceOf(l)) }}</small></span>
+              <span v-if="priceOf(l) || lostOf(l)" class="tx"><small v-if="priceOf(l)" class="pr">{{ fmtMoney(priceOf(l)) }}</small><small v-if="lostOf(l)" class="pr minus">−{{ fmtMoney(lostOf(l)) }}</small></span>
               <span v-if="l.done" class="tick" title="Проведён"><svg viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.9" /></svg></span>
             </template>
-            <template v-else-if="orphan(l)"><span class="q">?</span><span class="tx"><span class="nm">{{ goneName(l) || 'Нет ученика' }}</span><small v-if="priceOf(l)" class="pr">{{ fmtMoney(priceOf(l)) }}</small></span></template>
-            <template v-else><Avatar :s="first(l)" :size="39" /><span class="tx"><span class="nm">{{ first(l).name }}</span><small v-if="priceOf(l)" class="pr">{{ fmtMoney(priceOf(l)) }}</small></span><span v-if="l.done" class="tick" title="Проведён"><svg viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.9" /></svg></span></template>
+            <template v-else-if="orphan(l)"><span class="q">?</span><span class="tx"><span class="nm">{{ goneName(l) || 'Нет ученика' }}</span><small v-if="priceOf(l)" class="pr">{{ fmtMoney(priceOf(l)) }}</small><small v-if="lostOf(l)" class="pr minus">−{{ fmtMoney(lostOf(l)) }}</small></span></template>
+            <template v-else><Avatar :s="first(l)" :size="39" /><span class="tx"><span class="nm">{{ first(l).name }}</span><small v-if="priceOf(l)" class="pr">{{ fmtMoney(priceOf(l)) }}</small><small v-if="lostOf(l)" class="pr minus">−{{ fmtMoney(lostOf(l)) }}</small></span><span v-if="l.done" class="tick" title="Проведён"><svg viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.9" /></svg></span></template>
             <span v-if="unknown(l)" class="tick q" title="Урок прошёл — укажите статус: проведён или отменён">?</span>
             <span v-if="allOff(l)" class="tick x" title="Отменён"><svg viewBox="0 0 16 16"><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" /></svg></span><i v-else-if="offCount(l)" class="off" :title="`Отменили: ${offCount(l)}`">✕{{ offCount(l) }}</i>
             <i v-if="l.minute" class="min" :title="`Начало в ${hh(l.hour, l.minute)}`">:{{ String(l.minute).padStart(2, '0') }}</i>
@@ -394,6 +395,7 @@ html[data-theme='dark'] .dsum.ok { color: var(--green) }
 .chip .tx { display: none; min-width: 0; text-align: left; line-height: 1.15 }
 .chip .pr { overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 800; color: var(--hint) }
 .chip.done .pr { color: var(--hint-2) }
+.chip .pr.minus { display: block; color: var(--red-d) }      /* после .done .pr — красный и у проведённой группы с одной отменой */
 /* Группа: без правого отступа, чтобы сумма помещалась */
 @media (min-width: 720px) { .chip.group:not(.hasmin) { padding-right: 0 } }
 /* Галочка «проведён» — как в GitHub: белая галочка в зелёном кружке */
