@@ -1,7 +1,7 @@
 <script setup>
-// «Повторяется N-й раз» в подвале упражнения: наведение или нажатие открывает тот же график памяти (WordCurve) и список ответов.
+// «Повторяется N-й раз» в подвале упражнения: нажатие открывает тот же график памяти (WordCurve) и список ответов.
 import FullHist from '../pages/review/components/FullHist.vue'
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed } from 'vue'
 import WordCurve from './WordCurve.vue'
 import { durExact } from '../utils/runlog'
 
@@ -12,18 +12,14 @@ const props = defineProps({
   cfg: { type: Object, required: true },
 })
 const n = computed(() => (props.item ? props.item.ok + props.item.bad : 0) + (props.held ? 1 : 0))
-const open = ref(false), pinned = ref(false)
-let t = null
-const enter = (e) => { if (e.pointerType === 'mouse') { clearTimeout(t); open.value = true } }
-const leave = (e) => { if (e.pointerType === 'mouse' && !pinned.value) t = setTimeout(() => { open.value = false }, 300) }
-const toggle = () => { clearTimeout(t); pinned.value = !pinned.value; open.value = pinned.value }
-const close = () => { clearTimeout(t); pinned.value = open.value = false }
-onBeforeUnmount(() => clearTimeout(t))
+const open = ref(false)
+const toggle = () => { open.value = !open.value }
+const close = () => { open.value = false }
 const fmtAt = (x) => new Date(x).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 </script>
 
 <template>
-  <span v-if="n" class="rh" @pointerenter="enter" @pointerleave="leave" @keydown.esc.stop="close" @keydown.enter.stop>
+  <span v-if="n" class="rh" @keydown.esc.stop="close" @keydown.enter.stop>
     <button type="button" class="rhb" :aria-expanded="open && !!item" :disabled="!item" @click="toggle">Повторяется {{ n }}-й раз</button>
     <div v-if="open && item" class="rhp" role="dialog" aria-label="История повторений">
       <button type="button" class="rhx" aria-label="Закрыть" @click="close">✕</button>
