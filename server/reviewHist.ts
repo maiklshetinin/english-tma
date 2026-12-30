@@ -5,7 +5,6 @@ import type { Firestore, Transaction, DocumentReference } from 'firebase-admin/f
 import type { ReviewHist } from './review.js'
 
 type Map_ = Record<string, ReviewHist[]>
-export interface HistDoc { h: Map_; parts: number }
 export const HIST_DOC_MAX = 700_000          // байт по оценке через JSON; с запасом до 1 МБ
 
 export const histKey = (key: string) => createHash('sha1').update(key).digest('hex')
@@ -16,30 +15,35 @@ const same = (x: ReviewHist) => `${x.t}|${x.ex}|${x.ok}`
 /** Только те ответы из add, которых ещё нет в list */
 const fresh = (list: ReviewHist[], add: ReviewHist[]) => { const seen = new Set(list.map(same)); return add.filter((x) => !seen.has(same(x)) && !!seen.add(same(x))) }
 
-export async function readHist(tx: Transaction, db: Firestore, who: string): Promise<HistDoc> {
-  const d = (await tx.get(histRef(db, who))).data()
-  return { h: (d?.h ?? {}) as Map_, parts: (d?.parts ?? 0) as number }
-}
+const bytes = (h: Map_) => Buffer.byteLength(JSON.stringify(h))
+const mask = (keys: string[]) => ({ fieldMask: ['parts', 'size', ...keys.map((k) => `h.${k}`)] })
 
-/** Дописать ответы (ключи карты — уже sha1) в прочитанный документ; переполнился — старое в архив */
-export function writeHist(tx: Transaction, db: Firestore, who: string, cur: HistDoc, add: Map_): void {
-  let h: Map_ = { ...cur.h }, parts = cur.parts
-  const added: Map_ = {}
-  for (const [k, list] of Object.entries(add)) {
-    const n = fresh(h[k] ?? [], list)
-    if (n.length) { added[k] = n; h[k] = [...(h[k] ?? []), ...n] }
+/** Читает и возвращает функцию записи (в транзакции все чтения должны быть раньше записей). Ключи add — уже sha1.
+ *  Из документа скачиваются только слова из add; целиком — лишь когда пора переносить в архив или нет счётчика size. */
+export async function planHist(tx: Transaction, db: Firestore, who: string, add: Map_): Promise<() => void> {
+  const ref = histRef(db, who), keys = Object.keys(add)
+  if (!keys.length) return () => {}
+  const d = (await tx.getAll(ref, mask(keys)))[0].data()
+  const old = (d?.h ?? {}) as Map_, changed: Map_ = {}, added: Map_ = {}
+  let parts = (d?.parts ?? 0) as number
+  for (const k of keys) {
+    const n = fresh(old[k] ?? [], add[k])
+    if (n.length) { added[k] = n; changed[k] = [...(old[k] ?? []), ...n] }
   }
-  if (!Object.keys(added).length) return
-  if (Object.keys(cur.h).length && Buffer.byteLength(JSON.stringify(h)) > HIST_DOC_MAX) {
-    tx.set(partRef(db, who, ++parts), { h: cur.h })
-    h = added
-  }
-  tx.set(histRef(db, who), { h, parts })
+  if (!Object.keys(added).length) return () => {}
+  const size = d && d.size === undefined ? undefined : ((d?.size ?? 0) as number) + bytes(added)
+  if (size !== undefined && size <= HIST_DOC_MAX) return () => tx.set(ref, { h: changed, parts, size }, { merge: true })
+  // счётчик мог завыситься после удалений — проверяем настоящий размер по всему документу
+  const all = ((await tx.get(ref)).data()?.h ?? {}) as Map_, h = { ...all, ...changed }
+  if (bytes(h) <= HIST_DOC_MAX || !Object.keys(all).length) return () => tx.set(ref, { h, parts, size: bytes(h) })
+  const archive = partRef(db, who, ++parts)
+  return () => { tx.set(archive, { h: all }); tx.set(ref, { h: added, parts, size: bytes(added) }) }
 }
 
 /** Главный документ и все архивные части (старые первыми) */
 async function readAll(tx: Transaction, db: Firestore, who: string): Promise<{ ref: DocumentReference; h: Map_; parts: number }[]> {
-  const main = await readHist(tx, db, who), out = []
+  const d = (await tx.get(histRef(db, who))).data()
+  const main = { h: (d?.h ?? {}) as Map_, parts: (d?.parts ?? 0) as number }, out = []
   for (let n = 1; n <= main.parts; n++) {
     const ref = partRef(db, who, n)
     out.push({ ref, h: ((await tx.get(ref)).data()?.h ?? {}) as Map_, parts: 0 })
@@ -47,14 +51,14 @@ async function readAll(tx: Transaction, db: Firestore, who: string): Promise<{ r
   return [...out, { ref: histRef(db, who), ...main }]
 }
 
-/** Вся история одного слова / упражнения, новые сверху */
+/** Вся история одного слова / упражнения, новые сверху. Из каждой части скачивается только это слово */
 export async function getHist(db: Firestore, who: string, key: string): Promise<ReviewHist[]> {
-  const k = histKey(key)
-  let list: ReviewHist[] = []
-  await db.runTransaction(async (tx) => {
-    list = []
-    for (const d of await readAll(tx, db, who)) list.push(...fresh(list, d.h[k] ?? []))
-  })
+  const k = histKey(key), opt = mask([k])
+  const main = (await db.getAll(histRef(db, who), opt))[0].data()
+  const refs = Array.from({ length: (main?.parts ?? 0) as number }, (_, i) => partRef(db, who, i + 1))
+  const old = refs.length ? await db.getAll(...refs, opt) : []
+  const list: ReviewHist[] = []
+  for (const h of [...old.map((d) => d.data()?.h), main?.h]) list.push(...fresh(list, (h as Map_ | undefined)?.[k] ?? []))
   return list.sort((a, b) => b.t - a.t)
 }
 
@@ -98,13 +102,14 @@ export async function migrateHist(db: Firestore): Promise<number> {
   for (const [who, refs] of byUser) {
     for (let i = 0; i < refs.length; i += 100) {
       await db.runTransaction(async (tx) => {
-        const cur = await readHist(tx, db, who), add: Map_ = {}, done: DocumentReference[] = []
+        const add: Map_ = {}, done: DocumentReference[] = []
         for (const ref of refs.slice(i, i + 100)) {
           const d = (await tx.get(ref)).data()
           if (!d) continue
           add[histKey(d.key)] = (d.h ?? []) as ReviewHist[]; done.push(ref)
         }
-        writeHist(tx, db, who, cur, add)
+        const write = await planHist(tx, db, who, add)
+        write()
         done.forEach((r) => tx.delete(r))
       })
       count += Math.min(100, refs.length - i)

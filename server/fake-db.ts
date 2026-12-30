@@ -53,7 +53,25 @@ const query = (c: string, filters: [string, string, unknown][] = [], order?: str
   },
 })
 
+// getAll с fieldMask: из документа отдаются только перечисленные поля ('a' или 'a.b')
+export const masks: string[][] = []
+const getAll = async (...args: any[]) => {
+  const opt = args.at(-1)?.fieldMask ? args.pop() : undefined
+  if (opt) masks.push(opt.fieldMask)
+  return Promise.all(args.map(async (ref: Ref) => {
+    const s = await ref.get()
+    if (!opt || !s.exists) return s
+    const out: Doc = {}
+    for (const path of opt.fieldMask as string[]) {
+      const [a, b] = path.split('.'), v = s._d![a]
+      if (b === undefined) { if (v !== undefined) out[a] = v } else if (v?.[b] !== undefined) (out[a] ??= {})[b] = v[b]
+    }
+    return new Snap(ref, out)
+  }))
+}
+
 export const db: any = {
+  getAll,
   collection: (c: string) => ({
     doc: (id?: string) => mkRef(c, id ?? `auto${++autoId}`),
     async add(d: Doc) { const ref = mkRef(c, `auto${++autoId}`); apply('set', ref, d); return ref },
@@ -70,6 +88,7 @@ export const db: any = {
   async runTransaction(fn: (tx: any) => Promise<unknown>) {
     const writes: [Op, Ref, Doc?, { merge?: boolean }?][] = []; let wrote = false
     const tx = {
+      async getAll(...args: any[]) { if (wrote) throw new Error('read after write'); return getAll(...args) },
       async get(ref: any) { if (wrote) throw new Error('read after write'); return ref.path ? new Snap(ref, clone(store.get(ref.path))) : ref.get() },          // документ или запрос
       set(ref: Ref, d: Doc, o?: { merge?: boolean }) { wrote = true; writes.push(['set', ref, d, o]) },
       update(ref: Ref, d: Doc) { wrote = true; writes.push(['update', ref, d]) },

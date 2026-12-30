@@ -7,7 +7,7 @@
 import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
 import { fail } from './errors.js'
 import { makeAccess } from './access.js'
-import { histKey, readHist, writeHist, getHist, dropHist } from './reviewHist.js'
+import { histKey, planHist, getHist, dropHist } from './reviewHist.js'
 import { str, id } from './clean.js'
 import type { TokenUser } from './types.js'
 
@@ -134,13 +134,13 @@ export function makeReview({ db, FieldValue }: ReviewDeps) {
       let count = 0
       await db.runTransaction(async (tx) => {
         const ref = col().doc(docId), d = (await tx.get(ref)).data(), cur = { ...items(d) }
-        const hd = await readHist(tx, db, docId)          // читать — до первой записи
         const full = clean.map((x) => [x.key, [...(cur[x.key]?.hist ?? []), ...x.hist]] as const)
+        const writeHist = await planHist(tx, db, docId, Object.fromEntries(full.map(([key, h]) => [histKey(key), [...h]])))          // читать — до первой записи
         for (const x of clean) cur[x.key] = { ...x, hist: x.hist.slice(0, REVIEW_LIMITS.hist) }
         count = Object.keys(cur).length
         if (count > REVIEW_LIMITS.items) throw fail(413, 'too many words')
         tx.set(ref, { items: cur, mon: snapMonths({ ...months(d) }, clean), updatedAt: FieldValue.serverTimestamp() })          // mon — снимки по месяцам (навыки и темы)
-        writeHist(tx, db, docId, hd, Object.fromEntries(full.map(([key, h]) => [histKey(key), [...h]])))          // повторы не добавляются
+        writeHist()          // повторы не добавляются
       })
       return { count }
     },

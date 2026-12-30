@@ -1,8 +1,8 @@
 // Полная история ответов: один документ на пользователя, без повторов, архив при переполнении, перенос старого формата
 import assert from 'node:assert/strict'
-import { db, store, FieldValue } from './fake-db.js'
+import { db, store, masks, FieldValue } from './fake-db.js'
 import { makeReview } from './review.js'
-import { histKey, getHist, moveHist, migrateHist, dropHist, readHist, writeHist } from './reviewHist.js'
+import { histKey, getHist, moveHist, migrateHist, dropHist, planHist } from './reviewHist.js'
 
 const review = makeReview({ db, FieldValue }), t = { uid: 'tg:1', role: 'teacher' } as never
 const who = 'teacher_tg:1'
@@ -17,18 +17,25 @@ assert.equal((await review.history(t, 'cat')).hist.length, 30)
 assert.equal((await review.history(t, 'dog')).hist.length, 3)
 assert.equal((await review.get(t)).items.cat.hist.length, 8)
 
+// скачивается только нужное слово, а не весь документ
+masks.length = 0
+await review.history(t, 'dog'); await save(item('dog', 4, 4))
+assert.ok(masks.length === 2 && masks.every((m) => m.join() === `parts,size,h.${histKey('dog')}`))
+assert.equal((await review.history(t, 'dog')).hist.length, 4)
+
 await moveHist(db, who, [['dog', 'fox']])
 assert.equal((await getHist(db, who, 'dog')).length, 0)
-assert.equal((await getHist(db, who, 'fox')).length, 3)
+assert.equal((await getHist(db, who, 'fox')).length, 4)
 
 await review.remove(t, { keys: ['cat'] })
 assert.equal((await getHist(db, who, 'cat')).length, 0)
-assert.equal((await getHist(db, who, 'fox')).length, 3)
+assert.equal((await getHist(db, who, 'fox')).length, 4)
 
 // переполнение: старое уходит в архив, читается всё вместе
 const big = 'я'.repeat(120)
 for (let part = 0; part < 6; part++) await db.runTransaction(async (tx: never) => {
-  writeHist(tx, db, who, await readHist(tx, db, who), { [histKey('big')]: Array.from({ length: 1000 }, (_, i) => h(part * 1000 + i, big)) })
+  const write = await planHist(tx, db, who, { [histKey('big')]: Array.from({ length: 1000 }, (_, i) => h(part * 1000 + i, big)) })
+  write()
 })
 assert.ok(store.get(`reviewHist/${who}`).parts >= 1)
 assert.ok(docs().every((k) => Buffer.byteLength(JSON.stringify(store.get(k))) < 1_000_000))
