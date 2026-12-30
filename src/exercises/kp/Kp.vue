@@ -3,7 +3,8 @@
 // (KpText.vue), слова проявляются по мере речи (kp/session.js — расшифровка Transcribe Live, kp/cover.js — сверка слов). «Готово» подводит итог.
 // Здесь — рамка экрана: вопрос (номер, звезда, озвучка, «Эталон»), спидометр процента, «рация» микрофона и «Готово» в подвале, журнал нейросети колонкой,
 // кнопки правки. Вид — как домашка курса: кремовый фон, шрифт PT Serif.
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, inject } from 'vue'
+import { apiRequest } from '../../firebase'
 import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'          // «тр-тр-тр» микрофона
 import ExHead from '../parts/ExHead.vue'
 import ExText from '../parts/ExText.vue'
@@ -106,6 +107,26 @@ const r = computed(() => p.st.kp)                          // { score, ok, misse
 const tier = computed(() => { const s = r.value?.score ?? 0; return s >= pass.value ? 'ok' : s >= 40 ? 'mid' : 'low' })
 const tierT = { ok: 'Зачтено', mid: 'Почти', low: 'Не зачтено' }
 
+// ---------- Вопрос: правка карандашом прямо в уроке ----------
+const cr = inject('exCourse', null)
+const canFixQ = computed(() => !!(cr?.canWrite && cr.item && !p.edit && !p.idle))
+const qDraft = ref(false), qBox = ref(null), qSaving = ref(false), qErr = ref('')
+const qFix = () => { qDraft.value = true; qErr.value = ''; nextTick(() => { qBox.value.textContent = props.step.text ?? ''; qBox.value.focus(); window.getSelection().selectAllChildren(qBox.value); window.getSelection().collapseToEnd() }) }
+const qCancel = () => { qDraft.value = false }
+watch(() => props.step.id, qCancel)
+async function qSave() {
+  const step = props.step, text = qBox.value?.innerText.trim()
+  if (!text || qSaving.value) return
+  qSaving.value = true; qErr.value = ''
+  try {
+    const url = `/courses/${encodeURIComponent(cr.id)}/items/${encodeURIComponent(cr.item)}/steps/${encodeURIComponent(step.id)}/text`
+    const r = await apiRequest(url, { method: 'POST', body: JSON.stringify({ text }) })
+    if (!r.ok) throw new Error(String(r.status))
+    step.text = (await r.json()).text
+    if (step === props.step) qDraft.value = false
+  } catch (e) { qErr.value = `Не сохранилось (${e.message})` } finally { qSaving.value = false }
+}
+
 // ---------- Вопрос: звезда, озвучка, автозвук ----------
 const tts = ref(false), gIcon = aiIcon('Gemini')
 const ttsText = computed(() => kpPlain(props.step.text ?? '').trim())
@@ -139,9 +160,17 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
       </Teleport>
       <div class="kqw" :class="{ kqtx: !p.edit }" :data-pick="p.edit ? null : ''" @pointerdown="!p.edit && $event.stopPropagation()" @mousedown="!p.edit && $event.stopPropagation()" @selectstart="!p.edit && $event.stopPropagation()" :style="{ '--kqi': step.n ? `${String(step.n).length * 0.5 + 0.55}em` : '0em' }">
         <component :is="p.edit ? 'button' : 'span'" v-if="p.edit || step.star" :type="p.edit ? 'button' : undefined" class="kst" :class="{ off: p.edit && !step.star }" :title="p.edit ? (step.star ? 'Обязательный вопрос (звезда) — убрать' : 'Сделать обязательным (красная звезда)') : 'Ответ нужно знать обязательно'" @click="p.edit && toggleStar()"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 50L38.4 3.4L35.4 37.8Z" class="s1" /><path d="M50 50L38.4 3.4L57.1 32.4Z" class="s2" /><path d="M50 50L90.7 24.6L57.1 32.4Z" class="s1" /><path d="M50 50L90.7 24.6L69.0 51.3Z" class="s2" /><path d="M50 50L86.8 80.9L69.0 51.3Z" class="s1" /><path d="M50 50L86.8 80.9L54.6 68.4Z" class="s2" /><path d="M50 50L32.0 94.5L54.6 68.4Z" class="s1" /><path d="M50 50L32.0 94.5L33.9 60.1Z" class="s2" /><path d="M50 50L2.1 46.7L33.9 60.1Z" class="s1" /><path d="M50 50L2.1 46.7L35.4 37.8Z" class="s2" /></svg></component>
-        <ExText v-model="step.text" tag="div" class="kqt" :ph="step.lang === 'en-US' ? 'What did you do yesterday?' : 'Kiedy i jak obchodzimy Mikołajki?'" multi>
+        <div v-if="qDraft" class="kqt kqed" @keydown.stop @pointerdown.stop>
+          <span v-if="step.n" class="kqn">{{ step.n }}.</span><span ref="qBox" class="kqin" contenteditable="plaintext-only" role="textbox" aria-label="Текст вопроса" @keydown.enter.exact.prevent="qSave" @keydown.esc="qCancel" />
+          <span class="kqqb">
+            <em v-if="qErr" role="alert">{{ qErr }}</em>
+            <button type="button" @click="qCancel">Отмена</button>
+            <button type="button" class="ok" :disabled="qSaving" @click="qSave">{{ qSaving ? 'Сохраняю…' : 'Сохранить' }}</button>
+          </span>
+        </div>
+        <ExText v-else v-model="step.text" tag="div" class="kqt" :ph="step.lang === 'en-US' ? 'What did you do yesterday?' : 'Kiedy i jak obchodzimy Mikołajki?'" multi>
           <template #before><span v-if="step.n" class="kqn">{{ step.n }}.</span></template>
-          <span v-if="step.n" class="kqn">{{ step.n }}.</span>{{ step.text || '…' }}
+          <span v-if="step.n" class="kqn">{{ step.n }}.</span>{{ step.text || '…' }}<button v-if="canFixQ" type="button" class="kqpen" title="Исправить вопрос" aria-label="Исправить вопрос" @pointerdown.stop @click.stop="qFix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></svg></button>
         </ExText>
         <span v-if="!p.edit" class="kqg" :class="txTier" :title="`Раскрыто ${txPct}% эталона · зачёт от ${pass}%`">          <!-- спидометр — в правом краю плашки вопроса, за тонкой чертой -->
           <svg viewBox="0 0 120 66" role="img" :aria-label="`Раскрыто ${txPct} %`"><path d="M12 60 A48 48 0 0 1 108 60" class="tr" /><path v-if="txPct > 0" :d="txArc" class="fl" /><path :d="`M${tick[0][0]} ${tick[0][1]} L${tick[1][0]} ${tick[1][1]}`" class="tk" /><line x1="60" y1="60" :x2="txNeedle[0]" :y2="txNeedle[1]" class="nd" /><circle cx="60" cy="60" r="6" class="nd" /></svg>
@@ -210,6 +239,17 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 </template>
 
 <style scoped>
+/* карандаш вопроса — в правом верхнем углу плашки, виден при наведении; кнопки правки всплывают под плашкой и ничего не сдвигают */
+.kqt { position: relative }
+.kqpen { position: absolute; top: -12px; right: -12px; width: 28px; height: 28px; padding: 5px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; opacity: 0; transition: opacity .15s }
+.kqpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
+.kqw:hover .kqpen, .kqpen:focus-visible { opacity: 1 }
+@media (hover: none) { .kqpen { opacity: .7 } }          /* на телефоне наводить нечем — виден всегда */
+.kqin { outline: none; white-space: pre-wrap; cursor: text }
+.kqqb { position: absolute; top: calc(100% + 6px); right: 0; z-index: 25; display: flex; align-items: center; gap: 8px; text-indent: 0; font: 800 13px var(--font, system-ui), sans-serif; -webkit-text-stroke: 0 }
+.kqqb button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: #f5ddb8; color: #351a05; font: inherit; cursor: pointer }
+.kqqb button.ok { background: #7a4424; color: #fff }
+.kqqb em { color: #b3261e; font-style: normal; background: #fff6e8; padding: 4px 8px; border-radius: 8px }
 /* вопрос можно выделить и скопировать, даже если плеер запретил выделение на всём окне */
 .kqw.kqtx .kqt, .kqw.kqtx .kqt :deep(*) { user-select: text !important; -webkit-user-select: text !important; cursor: text }
 .kq { display: flex; align-items: center; gap: 14px; min-height: 84px; flex-shrink: 0 }          /* 29.11.2026: .kq лежит в прокручиваемой flex-колонке .body; при min-height: 0 (ниже) её сжимало, когда контента много, — карточка эталона наезжала на вопрос, а прокрутки не было */

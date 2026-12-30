@@ -128,7 +128,9 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbtx { position: relative }
 /* карандаш — в правом верхнем углу эталона; место под него одинаково при показе и правке, чтобы строки не переезжали */
 .fx .kbtxq::before, .fx .kbfx :deep(.reb)::before { content: ''; float: right; width: 34px; height: 30px }
-.kbpen { position: absolute; top: 0; right: 0; width: 30px; height: 30px; padding: 6px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer }
+.kbpen { position: absolute; top: 0; right: 0; width: 30px; height: 30px; padding: 6px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; opacity: 0; transition: opacity .15s }
+.kbtx:hover .kbpen, .kbpen:focus-visible { opacity: 1 }          /* виден только при наведении на эталон */
+@media (hover: none) { .kbpen { opacity: .7 } }          /* на телефоне наводить нечем — виден всегда */
 .kbpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
 .kbfx { position: relative }
 .kbfx :deep(.reb) { min-height: 0; margin: 0; padding: 0 9px; border: 0; border-radius: 8px; background: #fff4e0; outline: none; line-height: 1.35 }
