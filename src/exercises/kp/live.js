@@ -25,17 +25,22 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
   let ws = null, mic = null, ctx = null, node = null, src = null, done = false, ready = false
   const pre = []          // звук, пришедший до готовности связи (ownMic: false) — не больше 3 с
   const sendPcm = (pcm) => ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)), mimeType: 'audio/pcm;rate=16000' } } }))
+  // отпустить микрофон, не закрывая связь: хвост расшифровки ещё дойдёт
+  const release = () => { mic?.getTracks().forEach((t) => t.stop()); node?.disconnect(); src?.disconnect(); ctx?.close().catch(() => {}); mic = node = src = ctx = null }
   function stop(reason = '') {
     if (done) return; done = true
     try { if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) } catch { /* */ }
     setTimeout(() => { try { ws?.close() } catch { /* */ } }, 600)          // последние слова успевают прийти
-    mic?.getTracks().forEach((t) => t.stop()); node?.disconnect(); src?.disconnect(); ctx?.close().catch(() => {})
+    release()
     on.state?.(reason ? 'error' : 'ended', reason)
   }
   async function startMic() {
-    mic = await navigator.mediaDevices.getUserMedia(micOpts(false))
+    const stream = await navigator.mediaDevices.getUserMedia(micOpts(false))
+    if (done) { stream.getTracks().forEach((t) => t.stop()); return }          // выключили, пока браузер открывал микрофон
+    mic = stream
     ctx = new AudioContext({ sampleRate: 16000 })
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })))
+    if (done) return
     src = ctx.createMediaStreamSource(mic); node = new AudioWorkletNode(ctx, 'tma-mic'); src.connect(node)
     node.port.onmessage = (e) => {
       if (done || ws?.readyState !== 1 || held) return          // «Пауза» в «Live (голос)» — не шлём
@@ -55,7 +60,8 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
       ready = true
       if (ownMic) { try { await startMic() } catch (err) { return stop(err?.name === 'NotAllowedError' ? 'Нет доступа к микрофону — разрешите его в браузере' : 'Микрофон не запустился: ' + (err?.message || err)) } }
       else while (pre.length) sendPcm(pre.shift())
-      on.state?.('live'); return
+      if (!done) on.state?.('live')
+      return
     }
     const sc = m.serverContent
     if (sc?.interimInputTranscription?.text != null) on.interim?.(sc.interimInputTranscription.text)
@@ -68,7 +74,7 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
     const r = e.reason || ''
     stop(e.code === 1000 ? '' : /API key|key not valid/i.test(r) ? 'Ключ не принят Google' : /quota|exhaust|limit/i.test(r) ? 'Лимит модели расшифровки исчерпан' : !ready && /model|not found|not supported/i.test(r) ? `Модель «${model}» недоступна этому ключу: ${r}` : `Соединение закрылось (${e.code})${r ? ': ' + r : ''}`)
   }
-  return { stop: () => stop(''), hold: (v) => { held = !!v },
+  return { stop: () => stop(''), release, hold: (v) => { held = !!v },
     /** ownMic: false — кусок звука (Int16Array, 16 кГц) от хозяина микрофона */
     push: (pcm) => { if (done || held) return; if (ready && ws?.readyState === 1) sendPcm(pcm); else if (pre.length < 30) pre.push(pcm) },
     /** Звук кончился (рация: нажали «отправить») — распознать хвост сразу, не дожидаясь паузы; потом можно слать снова */

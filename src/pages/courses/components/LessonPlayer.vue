@@ -79,7 +79,7 @@ let exT0 = 0, exHid = 0, exHidAt = 0
 let exOff = 0, exOffAt = 0, exTimed = false          // 16.12.2026: паузы по ходу экрана — у «Разговора» время идёт, только пока открыто соединение с Gemini (exClock)
 let exLast = { id: '', ms: 0, pos: 0 }          // 16.12.2026: время ушедшего экрана — «Разговор» докладывает в журнал уже в момент ухода (onBeforeUnmount), когда таймер экрана закрыт
 const spent = ref(0)          // мс — сумма времён выполнения упражнений урока
-const exVis = () => { if (!exT0) return; if (document.hidden) { if (!exHidAt) exHidAt = Date.now() } else if (exHidAt) { exHid += Date.now() - exHidAt; exHidAt = 0 } }
+const exVis = () => { if (!exT0) return; if (document.hidden) { if (!exHidAt && !exOffAt) exHidAt = Date.now() } else if (exHidAt) { exHid += Date.now() - exHidAt; exHidAt = 0 } }
 const exMs = () => (exT0 ? Math.max(0, Date.now() - exT0 - exHid - (exHidAt ? Date.now() - exHidAt : 0) - exOff - (exOffAt ? Date.now() - exOffAt : 0)) : 0)
 // Кружки сверху (08.12.2026): над каждым — время, которое засчиталось в урок. exIdx — место экрана в очереди, tm — секунды по местам.
 // У текущего время идёт и останавливается ровно на «Готово» (freeze) — так сверху видно, что засчиталось; у экранов без проверки — на «Продолжить»
@@ -96,8 +96,8 @@ function exStart() { if (!armed.value || st.done) return;
 function exClock(on, from) {
   if (!exTimed || (from && from.id !== step.value?.id)) return
   const t = Date.now()
-  if (on) { if (!exT0) { armed.value = false; exT0 = t; exHid = 0; exHidAt = document.hidden ? t : 0; exOff = 0; exOffAt = 0 } else if (exOffAt) { exOff += t - exOffAt; exOffAt = 0 } }
-  else if (exT0 && !exOffAt) exOffAt = t
+  if (on) { if (!exT0) { armed.value = false; exT0 = t; exHid = 0; exHidAt = document.hidden ? t : 0; exOff = 0; exOffAt = 0 } else if (exOffAt) { exOff += t - exOffAt; exOffAt = 0; if (document.hidden) exHidAt = t } }
+  else if (exT0 && !exOffAt) { if (exHidAt) { exHid += t - exHidAt; exHidAt = 0 } exOffAt = t }          // пауза и скрытая вкладка не накладываются — иначе вычитались дважды и время пропадало
 }
 const onPress = (e) => { if (e.target?.closest?.('button, input, textarea, [role="button"], [contenteditable="true"]') && !e.target.closest('.go[data-next]')) exStart() }
 function exClose() { if (!exT0) return; const ms = st.took != null ? st.took * 1000 : exMs(); spent.value += ms; if (exIdx >= 0) tm[exIdx] = Math.round(ms / 1000); exLast = { id: props.steps[retry ? seq.value[exIdx] : exIdx]?.id ?? '', ms, pos: exIdx }; exT0 = 0 }          // exIdx — место ушедшего экрана в очереди (i уже на следующем)

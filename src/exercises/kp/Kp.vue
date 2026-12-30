@@ -33,8 +33,8 @@ const net = computed(() => kpNet[props.step.id] ?? null)          // читае�
 const dic = ref('idle'), dicDraft = ref(''), dicErr = ref(''), dicLvl = ref(0), dicT0 = ref(0), dicNow = ref(0)
 let dicS = null, dicTm = 0
 const mmss = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
-const dicSec = computed(() => mmss((dicNow.value - dicT0.value) / 1000))
 const spokeS = computed(() => (p.st.spoke || 0) + (dic.value === 'live' && dicT0.value ? (dicNow.value - dicT0.value) / 1000 : 0))
+const dicSec = computed(() => mmss(spokeS.value))          // на кнопке — всё наговоренное за этот ответ, а не с последнего включения
 const addText = (t) => { const x = String(t || '').trim(); if (x && !p.st.done) p.st.text = ((p.st.text || '').trim() + ' ' + x).trim() }
 // бегущие линии, как в Claude: каждые 70 мс громкость — новой полоской справа, старые уезжают влево
 const WAVE_N = 24, WAVE_STEP = 7
