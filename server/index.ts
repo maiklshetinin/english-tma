@@ -16,6 +16,7 @@ import { makeSchedule } from './schedule.js'
 import { makeContent } from './content.js'
 import { makeSrs } from './srs.js'
 import { makeReview } from './review.js'
+import { migrateHist } from './reviewHist.js'
 import { makeCourses } from './courses.js'
 import { makeLearn } from './learn.js'
 import { isDeckKey, makeStorage } from './storage.js'
@@ -100,6 +101,7 @@ const groups = makeGroups({ db, FieldValue })
 const content = makeContent({ db, FieldValue })
 const srs = makeSrs({ db, FieldValue })
 const review = makeReview({ db, FieldValue })
+migrateHist(db).then((n) => { if (n) console.log(`[review-hist] перенесено старых документов: ${n}`) }).catch((e) => console.error('[review-hist] перенос не удался', e))
 const courses = makeCourses({ db, FieldValue })
 const learn = makeLearn({ db, FieldValue, get: (id) => courses.get(id), filesOf: (c) => courses.filesOf(c) })
 const storage = makeStorage(env)                // кружки курсов — в S3 (см. storage.ts); без переменных S3_* — выключено

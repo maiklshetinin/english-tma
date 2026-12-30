@@ -2,10 +2,9 @@
 // Ключ записи «screen:курс:урок:экран» содержит урок: без переноса FSRS «теряется».
 // Меняются только ключ и подписи (tr — урок, unit — Chapter). f, s, due, seen, ok, bad, hist, fav не трогаем.
 // Лог — строки «[review-move]»: логи Render и «Консоль сервера» в панели разработчика.
-import { FieldValue as RealFV } from 'firebase-admin/firestore'
-import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
+import type { Firestore } from 'firebase-admin/firestore'
 import type { ReviewItem } from './review.js'
-import { histRef } from './reviewHist.js'
+import { moveHist } from './reviewHist.js'
 import type { CourseItem } from './courses.js'
 
 type Doc = { items?: CourseItem[]; loose?: CourseItem[] }
@@ -25,7 +24,7 @@ function places(doc: Doc): Map<string, Place | null> {
   return out
 }
 
-export async function moveScreenMemory(db: Firestore, course: string, before: Doc, after: Doc, FieldValue: Pick<typeof FV, 'arrayUnion'> = RealFV): Promise<string[]> {
+export async function moveScreenMemory(db: Firestore, course: string, before: Doc, after: Doc): Promise<string[]> {
   const was = places(before), moved = new Map<string, Place>()
   for (const [step, p] of places(after)) {
     if (!p || !was.has(step)) continue          // на доске или новый экран
@@ -60,12 +59,7 @@ export async function moveScreenMemory(db: Firestore, course: string, before: Do
       if (log.length) tx.update(d.ref, { items })
       lines = log; renamed = pairs
     })
-    for (const [from, to] of renamed) {          // полная история переезжает вместе с ключом
-      const old = histRef(db, d.id, from), h = (await old.get()).data()?.h as unknown[] | undefined
-      if (!h?.length) continue
-      await histRef(db, d.id, to).set({ who: d.id, key: to, h: FieldValue.arrayUnion(...h) }, { merge: true })
-      await old.delete()
-    }
+    await moveHist(db, d.id, renamed)          // полная история переезжает вместе с ключом
     lines.forEach((l) => console.log(l))
     all.push(...lines)
   }

@@ -7,7 +7,7 @@
 import type { Firestore, FieldValue as FV } from 'firebase-admin/firestore'
 import { fail } from './errors.js'
 import { makeAccess } from './access.js'
-import { histRef, dropHist } from './reviewHist.js'
+import { histKey, readHist, writeHist, getHist, dropHist } from './reviewHist.js'
 import { str, id } from './clean.js'
 import type { TokenUser } from './types.js'
 
@@ -121,8 +121,7 @@ export function makeReview({ db, FieldValue }: ReviewDeps) {
     async history(user: TokenUser, key: unknown, studentId?: unknown): Promise<{ hist: ReviewHist[] }> {
       if (studentId && user.role !== 'teacher') throw fail(403, 'forbidden')
       const who = studentId ? id(studentId, 'student id') : await mine(user)
-      const d = (await histRef(db, who, str(key, 'key', REVIEW_LIMITS.key, true)).get()).data()
-      return { hist: [...((d?.h ?? []) as ReviewHist[])].sort((a, b) => b.t - a.t) }
+      return { hist: await getHist(db, who, str(key, 'key', REVIEW_LIMITS.key, true)) }
     },
 
     /** Изменённые записи → в свой словарь (остальные не трогаем) */
@@ -135,12 +134,13 @@ export function makeReview({ db, FieldValue }: ReviewDeps) {
       let count = 0
       await db.runTransaction(async (tx) => {
         const ref = col().doc(docId), d = (await tx.get(ref)).data(), cur = { ...items(d) }
+        const hd = await readHist(tx, db, docId)          // читать — до первой записи
         const full = clean.map((x) => [x.key, [...(cur[x.key]?.hist ?? []), ...x.hist]] as const)
         for (const x of clean) cur[x.key] = { ...x, hist: x.hist.slice(0, REVIEW_LIMITS.hist) }
         count = Object.keys(cur).length
         if (count > REVIEW_LIMITS.items) throw fail(413, 'too many words')
         tx.set(ref, { items: cur, mon: snapMonths({ ...months(d) }, clean), updatedAt: FieldValue.serverTimestamp() })          // mon — снимки по месяцам (навыки и темы)
-        for (const [key, h] of full) if (h.length) tx.set(histRef(db, docId, key), { who: docId, key, h: FieldValue.arrayUnion(...h) }, { merge: true })          // повторы arrayUnion не добавляет
+        writeHist(tx, db, docId, hd, Object.fromEntries(full.map(([key, h]) => [histKey(key), [...h]])))          // повторы не добавляются
       })
       return { count }
     },
