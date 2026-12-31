@@ -1144,6 +1144,13 @@ function chapLessons(x) {
   return x.grp ? { u: x.grp, ls: doc.loose.filter(l => l.grp === x.grp && l.type === 'lesson') } : null          // урок на доске сам по себе — можно
 }
 const lastLesson = (x) => { const c = chapLessons(x); return !!c && c.ls.length <= 1 }
+// Удаляются уроки (сами или вместе с Chapter) — сначала переспрашиваем
+function askLessons(list) {
+  const ls = list.filter(v => v.type === 'lesson'); if (!ls.length) return true
+  const k = ls.reduce((n, l) => n + (l.steps?.length ?? 0), 0), u = list.filter(v => v.type === 'unit')
+  const what = u.length === 1 ? `«${u[0].title}»` : u.length ? 'выделенное' : ls.length === 1 ? `урок «${ls[0].title}»` : 'выделенные уроки'
+  return ask(`Удалить ${what}?`, { text: `Уроков: ${ls.length}${k ? `, в них ${screens(k)}` : ''}. Вернуть можно через Ctrl+Z.`, ok: 'Удалить', danger: true })
+}
 async function delSelected() {
   const ids = new Set(msel.value); if (!ids.size) return
   for (const x of [...doc.items, ...doc.loose]) {          // выделены все уроки Chapter, а сама она — нет: один оставляем
@@ -1151,6 +1158,7 @@ async function delSelected() {
   }
   if (!ids.size) return
   for (const x of [...doc.items, ...doc.loose]) if (ids.has(x.id) && x.type === 'unit') withChapter(x).forEach(v => ids.add(v.id))          // глава — вместе с уроками
+  if (!(await askLessons([...doc.items, ...doc.loose].filter(x => ids.has(x.id))))) return
   const steps = boxOf().filter(o => o.k === 'step' && o.course === doc.id && ids.has(o.id) && !ids.has(o.lesson))     // свои экраны (чужие курсы не трогаем)
   const items = [...doc.items, ...doc.loose].filter(x => ids.has(x.id)), notes = (doc.notes ?? []).filter(n => ids.has(n.id)), inks = (doc.ink ?? []).filter(k => ids.has(k.id))
   const n = items.length + notes.length + inks.length + steps.length
@@ -1243,10 +1251,10 @@ const flyTree = computed(() => {
 // глава на доске — точь-в-точь как на рельсе: уроки под ней с теми же отступами (та же раскладка), кружки ровно под главой
 const kidDy = (ks) => layoutOf([{ type: 'unit' }, ...ks]).slice(1).map(p => p.y)
 function snapKids(u) {
-  const ks = doc.loose.filter(l => l.grp === u.id).sort((a, b) => a.y - b.y); if (!ks.length) return
+  const ks = doc.loose.filter(l => l.grp === u.id).sort(byPlace); if (!ks.length) return
   const dy = kidDy(ks); ks.forEach((v, k) => { const y = Math.round(u.y + dy[k]); if (v.x !== u.x) v.x = u.x; if (v.y !== y) v.y = y })
 }
-const kidsOf = (u) => { const ks = doc.loose.filter(l => l.grp === u.id).sort((a, b) => a.y - b.y); return ks.length ? ks : null }
+const kidsOf = (u) => { const ks = doc.loose.filter(l => l.grp === u.id).sort(byPlace); return ks.length ? ks : null }
 const dragIds = computed(() => new Set(drag.on ? [drag.item?.id, ...(drag.extra ?? []).map(v => v.id)] : []))
 // призрак жёстко за курсором: раскладка — от якоря (один раз), а движение — только сдвиг всего призрака (transform)
 const ftreeSt = computed(() => { if (drag.ax == null) return null; const c = toWorld(drag.x, drag.y); return { transform: `translate(${c.x - drag.ax}px, ${c.y - drag.ay}px)` } })
@@ -1302,11 +1310,25 @@ const layoutOf = (list, key = '') => {
     return { x: 0, y, side: 'r' }
   })
 }
+// Чекпоинт всегда в конце своей Chapter: внутри каждой главы — сначала всё остальное, потом чекпоинт
+const isCk = (x) => x.type === 'checkpoint'
+function ckLast(list) {
+  const out = []; let cks = []
+  for (const x of list) {
+    if (x.type === 'unit') { out.push(...cks); cks = [] }
+    ;(isCk(x) ? cks : out).push(x)
+  }
+  return out.concat(cks)
+}
+// на рельсе — исправляем, откуда бы порядок ни пришёл (старый черновик, вставка, коллега)
+watch(() => doc.items.map(x => x.id + ':' + x.type).join(), () => { const list = ckLast(doc.items); if (list.some((x, i) => x !== doc.items[i])) doc.items = list }, { immediate: true })
+// у главы на доске порядок задан высотой — чекпоинт при сортировке всегда последний
+const byPlace = (a, b) => isCk(a) - isCk(b) || a.y - b.y
 // Порядок на рельсе: взятое (если целимся в рельс) уже стоит на месте прицела
 const order = computed(() => {
   const list = doc.items.filter(x => !dragIds.value.has(x.id))
   if (drag.on && drag.over && drag.item?.type !== 'unit') list.splice(Math.min(drag.to, list.length), 0, drag.item, ...(drag.extra ?? []))      // новая глава — сразу с уроком и чекпоинтом
-  return list
+  return ckLast(list)
 })
 // тянем Chapter над рельсом — на месте будущего стыка раздвигается место во всю высоту главы: нижние главы уезжают вниз, в щели — магнит «Chapter»
 // тянем задание (урок, чекпоинт…) к рельсу: стыки-магниты между заданиями глав; рельс подсвечен — видно, куда можно положить
@@ -1547,7 +1569,8 @@ function nearest(w) {
   const keep = doc.items.filter(v => v.id !== drag.item?.id && !(drag.extra ?? []).includes(v)), P = layoutOf(keep), n = keep.length
   if (!n) return { i: 0, near: Math.abs(w.x) < 200 && Math.abs(w.y) < 260 }          // рельс пустой — «на рельсе» у его начала
   let i = 0; while (i < n && P[i].y < w.y) i++
-  if (drag.item?.type !== 'checkpoint') while (i > 0 && keep[i - 1].type === 'checkpoint') i--          // после чекпоинта главы урок не встаёт — только перед ним
+  if (drag.item?.type === 'checkpoint') { i = Math.max(1, i); while (i < n && keep[i].type !== 'unit') i++ }          // чекпоинт — только в конец главы
+  else while (i > 0 && keep[i - 1].type === 'checkpoint') i--          // после чекпоинта главы урок не встаёт — только перед ним
   const a = P[i - 1], b = P[i], rx = a && b ? a.x + (b.x - a.x) * Math.min(1, Math.max(0, (w.y - a.y) / Math.max(1, b.y - a.y))) : (a ?? b).x
   const inY = w.y > P[0].y - 140 && w.y < P[n - 1].y + 180
   return { i, near: inY && w.x > rx + CH_X0 - 40 && w.x < rx + CH_X1 + 40 }          // магнит — над всей плашкой главы (не только у самой линии), срабатывает раньше
@@ -1559,9 +1582,10 @@ function looseTarget(w) {
     if (c.from !== 'loose') continue
     const u = doc.loose.find(l => l.id === c.id); if (!u) continue
     if (w.x < u.x + CH_X0 - 40 || w.x > u.x + CH_X1 + 40 || w.y < c.box.y0 || w.y > c.box.y1 + 60) continue
-    const ks = doc.loose.filter(l => l.grp === u.id && l.id !== drag.item.id).sort((a, b) => a.y - b.y)
+    const ks = doc.loose.filter(l => l.grp === u.id && l.id !== drag.item.id).sort(byPlace)
     let i = 0; while (i < ks.length && ks[i].y < w.y) i++
-    if (drag.item.type !== 'checkpoint') while (i > 0 && ks[i - 1].type === 'checkpoint') i--
+    if (drag.item.type === 'checkpoint') i = ks.length
+    else while (i > 0 && ks[i - 1].type === 'checkpoint') i--
     const y = !ks.length ? u.y + 116 : i === 0 ? (u.y + ks[0].y) / 2 : i < ks.length ? (ks[i - 1].y + ks[i].y) / 2 : ks[i - 1].y + 90
     return { u: u.id, i, x: u.x, y, at: i < ks.length ? ks[i].y - 1 : (ks[i - 1]?.y ?? u.y) + 1 }
   }
@@ -1871,6 +1895,7 @@ const withChapter = (x) => (x?.type === 'unit' ? [x, ...((doc.items.includes(x) 
 async function remove() {
   const x = selItem.value; if (!x) return
   if (lastLesson(x)) return showToast(LAST_LESSON)
+  if (!(await askLessons(withChapter(x))) || !findAny(x.id)) return
   const all = withChapter(x), ids = new Set(all.map(v => v.id))
   for (const v of all) dropRefs([v.file, v.media && 'idb:' + v.media, ...(v.steps ?? []).flatMap(stepRefs)])
   doc.items = doc.items.filter(v => !ids.has(v.id)); doc.loose = doc.loose.filter(v => !ids.has(v.id))
