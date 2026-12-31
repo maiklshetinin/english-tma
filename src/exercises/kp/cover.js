@@ -1,9 +1,9 @@
 // Прямое совпадение (бывшее kpblurtext5): слова эталона ищем прямо в расшифровке речи ученика (Transcribe Live) и открываем слово, если оно там есть.
 // Чистые функции (импорт только rich.js) (тест: cover.test.ts).
-// Правила (чтобы «w», «na», «jest» не открывались случайно):
-//  1) слово из 5+ букв (основа — первые 5 букв, как везде) открывается само, если его основа есть в любой из расшифровок;
-//  2) короткое слово (3–4 буквы) — если основа есть в расшифровке И рядом (в том же предложении) открыто соседнее слово;
-//  3) совсем короткое (1–2 буквы: «w», «z», «na») — если рядом открыто слово и оно либо есть в расшифровке, либо зажато между двумя открытыми (ASR их часто глотает);
+// Правила (31.12.2026):
+//  1) любое слово, и короткое тоже, открывается само; сказано один раз — открыто первое такое в эталоне, повторили — следующее;
+//  2) слово из 5+ букв засчитывается и с другим окончанием, короткое — только точно;
+//  3) совсем короткое (1–2 буквы) открывается и без произнесения, если зажато между двумя открытыми (ASR их часто глотает);
 //  4) числа: цифра в эталоне ↔ числительное словом в расшифровке («6» ↔ «szóstego») и наоборот («cztery» ↔ «4»).
 import { plain } from './rich'
 const stemD = (w) => String(w).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 5)
@@ -72,7 +72,7 @@ export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL
     const lw = lowD(x.w), fw = foldD(x.w)
     const num = numOf(lw, en)
     if (num) { if (digits.includes(num) || nums(num).some((p) => toks.some((t) => numHit(t, p)))) hit[i] = true; return }
-    if (fw.length >= 5 && take(fw)) { hit[i] = true; tail[i] = 0 }          // сказано целиком — размытие снимается
+    if (take(fw)) { hit[i] = true; tail[i] = 0 }          // сказано целиком — размытие снимается
     else if (digPre.length && digPre.some((p) => numHit(fw, p)) && fw.length >= 3) hit[i] = true
   })
   // 1б) 06.12.2026: «почти слово» — не совпали 1–2 ПОСЛЕДНИЕ буквы (5+ букв, общее начало ≥ 3 и ≥ длина−2): слово открывается, а несовпавшие последние буквы остаются размытыми (tail[i] — сколько).
@@ -95,29 +95,18 @@ export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL
     const eq = (w, t) => { const n = numOf(lowD(w), en); return n ? numOf(t, en) === n || nums(n).includes(t) : foldD(w) === t }
     for (let i = 0; i + 2 < words.length; i++) if (!sentEnd(i) && !sentEnd(i + 1) && said.some((_, j) => [0, 1, 2].every((k) => said[j + k] && eq(words[i + k].w, said[j + k])))) hit[i] = hit[i + 1] = hit[i + 2] = true
   }
-  // 2) 3–4 буквы: слово есть в расшифровке (целиком) и рядом открыто сильное слово (по состоянию после шага 1)
-  const h1 = [...hit]
-  words.forEach((x, i) => { const fw = foldD(x.w); if (!hit[i] && fw.length >= 3 && fw.length < 5 && exact.has(fw) && near(i).some((j) => h1[j])) hit[i] = true })
-  // 3) 1–2 буквы: рядом открыто слово и оно есть в расшифровке, либо зажато между двумя открытыми
+  // 2) 1–2 буквы («w», «z») распознавание часто глотает: открываем, если слово зажато между двумя открытыми
   const h2 = [...hit]
   words.forEach((x, i) => {
-    const fw = foldD(x.w); if (hit[i] || fw.length >= 3) return
-    const nb = near(i), prev = i > 0 && !sentEnd(i - 1) && h2[i - 1], next = !sentEnd(i) && h2[i + 1]
-    if ((exact.has(fw) && nb.some((j) => h2[j])) || (prev && next)) hit[i] = true
+    if (!hit[i] && foldD(x.w).length < 3 && i > 0 && !sentEnd(i - 1) && h2[i - 1] && !sentEnd(i) && h2[i + 1]) hit[i] = true
   })
-  // 4) ещё раз 3–4 буквы — теперь и рядом с открытым коротким («z Miry»)
-  const h3 = [...hit]
-  words.forEach((x, i) => { const fw = foldD(x.w); if (!hit[i] && fw.length >= 3 && fw.length < 5 && exact.has(fw) && near(i).some((j) => h3[j])) hit[i] = true })
-  // подсветка в чате: слова речи, по которым открыто слово эталона. Короткие слова и числа токены не «тратят», поэтому на каждое открытое слово эталона подсвечиваем РОВНО ОДНО слово речи —
-  // то, у которого больше подсвеченных соседей (иначе «na», сказанное два раза, подсветилось бы оба раза при одном открытом «na»)
+  // подсветка в чате: обычные слова уже отмечены в take; числа слова речи не «тратят» — на каждое открытое число подсвечиваем одно слово
   words.forEach((x, i) => {
-    if (!hit[i]) return
-    const lw = lowD(x.w), fw = foldD(x.w), num = numOf(lw, en), pre = num ? [lw, ...nums(num).map(foldD)] : null
-    if (!pre && fw.length >= 5) return
-    const ok = (t) => !!t.t && (pre ? t.t === lw || numOf(t.t, en) === num || pre.slice(1).some((p) => numHit(t.t, p)) : t.t === fw)
-    let best = -1, bs = -1
-    pool.forEach((t, k) => { if (t.on || !ok(t)) return; const sc = (pool[k - 1]?.on ? 1 : 0) + (pool[k + 1]?.on ? 1 : 0); if (sc > bs) { bs = sc; best = k } })
-    if (best >= 0) pool[best].on = true
+    const lw = lowD(x.w), num = numOf(lw, en)
+    if (!hit[i] || !num) return
+    const pre = [lw, ...nums(num).map(foldD)]
+    const t = pool.find((p) => !p.on && p.t && (p.t === lw || numOf(p.t, en) === num || pre.slice(1).some((q) => numHit(p.t, q))))
+    if (t) t.on = true
   })
   const marks = raw.map((w, j) => ({ w, g: said0[j].g, on: pool[j].on }))
   const missed = []; let run = []

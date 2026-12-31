@@ -19,8 +19,8 @@ describe('directCover', () => {
   it('цифра в речи — слово в эталоне («cztery» ↔ «4»)', () => {
     expect(on(directCover('Adwent trwa cztery tygodnie.', 'trwa 4 tygodnie'))).toContain('cztery')
   })
-  it('предлог «w» без соседей не открывается случайно', () => {
-    expect(directCover('Dzieci dostają prezenty w butach.', 'w').matched).toBe(0)
+  it('сказанное «w» открывается и без соседей', () => {
+    expect(on(directCover('Dzieci dostają prezenty w butach.', 'w'))).toEqual(['w'])
   })
   it('missed: непокрытый хвост', () => {
     expect(directCover('Mikołajki obchodzimy grudnia. Dzieci dostają prezenty.', 'Mikołajki obchodzimy grudnia').missed).toEqual(['Dzieci dostają prezenty.'])
@@ -111,5 +111,17 @@ describe('directCover: дефис и тире', () => {
   })
   it('слова через дефис', () => {
     expect(directCover('Stosunki polsko-niemieckie.', 'stosunki polsko niemieckie').pct).toBe(100)
+  })
+})
+
+describe('directCover: короткие слова без соседей', () => {
+  const ideal = 'Rządził 5 dni. Po nim prezydentem został Wojciechowski. Po nim był kryzys.'
+  const open = (t: string) => on(directCover(ideal, t))
+  it('«po nim» открывает первую пару, повтор — вторую', () => {
+    expect(open('po nim')).toEqual(['Po', 'nim'])
+    expect(open('po nim po nim')).toEqual(['Po', 'nim', 'Po', 'nim'])
+  })
+  it('пересчёт с уже открытыми не открывает лишнего', () => {
+    const a = directCover(ideal, 'po nim'); expect(directCover(ideal, 'po nim', a.hit, a.tail).hit).toEqual(a.hit)
   })
 })
