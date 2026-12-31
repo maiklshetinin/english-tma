@@ -631,7 +631,7 @@ const voiceNow = () => ({ mine: muted.value ? 0 : Math.min(1, level.value * 1.8)
 </template>
 <template v-else>
 <button type="button" class="dk mc" :class="{ on: muted }" :disabled="st === 'connecting' || (st !== 'live' && !hasKeys)" :aria-label="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать'" :title="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать — текст появится в поле'" @click="st === 'live' ? mute() : dict ? dictStop() : dictStart()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /><path v-if="st === 'live' && muted" d="M4 4l16 16" /></svg></button>
-            <button v-if="canSend" type="button" class="dk snd" :disabled="!hasKeys" aria-label="Отправить" title="Отправить (Enter)" @click="sendText"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5" /></svg></button>
+            <button v-if="canSend" type="button" class="dk snd" :disabled="!hasKeys" aria-label="Отправить" title="Отправить (Enter)" @click="sendText"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
             <button type="button" class="dk wv act" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Голосовой режим — разговор с Gemini'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><span v-if="st === 'live' || st === 'connecting'" class="stl"><b>•••</b>Остановить</span><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
 </template>
           </div>
@@ -974,4 +974,8 @@ const voiceNow = () => ({ mine: muted.value ? 0 : Math.min(1, level.value * 1.8)
 .dock.live .drow > .dk.wv.act, .dock.connecting .drow > .dk.wv.act, .dock.live .drow > .dk.wv.act:hover:not(:disabled), .dock.connecting .drow > .dk.wv.act:hover:not(:disabled) { width: auto; padding: 0 10px; border-radius: 10px; background: var(--surface); color: var(--text); animation: none }
 .stl { font-size: 14px; white-space: nowrap } .stl b { margin-right: 6px; letter-spacing: 1px; color: #2d5aa8 }
 .dock:not(.big) .drow > .dk.act:hover:not(:disabled) { margin-top: 0; margin-bottom: 0 }          /* наведение на волну не должно растягивать поле */
+/* отправить и порядок кнопок — как у Claude: волна · микрофон · отправить */
+.drow > .snd ~ .wv { order: 5 }
+.dock .drow > .dk.snd, .dock .drow > .dk.snd:hover:not(:disabled) { width: 32px; height: 32px; margin: 2px; border-radius: 9px; background: #c6613f; color: #fff }
+.dock .drow > .dk.snd:disabled { opacity: .4 } .dock .drow > .dk.snd svg { width: 20px; height: 20px; stroke-width: 2 }
 </style>
