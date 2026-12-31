@@ -592,7 +592,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
         <span class="rpi" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v5h-5" /><path d="M9 12.5l2 2 4-4.5" /></svg></span>
         <div class="rpt-t">
           <b>Повторить сейчас</b>
-          <p v-if="repeatAll.steps.length">Со всего курса — в какой бы главе ни был: {{ repeatAll.words ? repeatAll.words + ' ' + plural(repeatAll.words, 'слово', 'слова', 'слов') : '' }}{{ repeatAll.words && repeatAll.screens ? ' и ' : '' }}{{ repeatAll.screens ? repeatAll.screens + ' ' + plural(repeatAll.screens, 'упражнение', 'упражнения', 'упражнений') : '' }}</p>
+          <p v-if="repeatAll.steps.length">Со всего курса — в какой бы главе ни был: {{ repeatAll.words ? repeatAll.words + ' ' + plural(repeatAll.words, 'слово', 'слова', 'слов') : '' }}{{ repeatAll.words && repeatAll.screens ? ' и ' : '' }}{{ repeatAll.screens ? repeatAll.screens + ' ' + plural(repeatAll.screens, 'упражнение', 'упражнения', 'упражнений') : '' }} · по алгоритму FSRS</p>
           <p v-else>Повторять пока нечего — всё свежее{{ repeatAll.next ? `, следующее ${relWhen(repeatAll.next)}` : '' }}.</p>
         </div>
         <span v-if="repeatAll.steps.length" class="rpn">{{ repeatAll.list.length }}</span>
