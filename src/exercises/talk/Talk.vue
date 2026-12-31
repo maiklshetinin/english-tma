@@ -10,7 +10,7 @@ import ExHead from '../parts/ExHead.vue'
 import { reqOf } from '../../utils/overlay'
 import ExText from '../parts/ExText.vue'
 import { usePlay, useEdit, inEditor } from '../ctx'
-import { startTalk, startTranscribe, sttModel, liveName, firstKey } from './live'
+import { startTalk, startTranscribe, sttModels, liveName, firstKey } from './live'
 import { DUPLEX } from './duplex'
 import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'
 import { ai } from '../../utils/gemini'
@@ -77,7 +77,7 @@ const think = (m) => /think/i.test(m)
 // 21.11.2026: язык — из JSON экрана (lang: "pl-PL" | "en-US" | "es-ES"), по нему же умолчания роли, замок PL / EN и подсказки
 const lang = computed(() => cfg.value.lang)          // в модель — явно (startTalk → languageCode)
 // список голосов — из Google; миниатюра на холсте (idle) не спрашивает
-watch(() => p?.idle, (v) => { if (!v) loadVoices(firstKey()) }, { immediate: true })
+watch(() => p?.idle, (v) => { const key = firstKey(); if (!v && key) { loadVoices(key); pickStt(key) } }, { immediate: true })
 const L = computed(() => LANGS[lang.value])
 const defPrompt = computed(() => talkCfg({ lang: lang.value }).prompt)
 function setF(k, v) { if (v) props.step[k] = v; else delete props.step[k]; ed.changed() }
@@ -208,7 +208,16 @@ onBeforeUnmount(attClear)
 // Сообщение в чат (13.12.2026, поле ввода как у Claude): можно писать, а не только говорить. Enter — отправить, Shift+Enter — новая строка
 // (на телефоне Enter — новая строка). Идёт разговор — текст (и картинка) уходят в Live как реплика ученика; разговора ещё нет — он начинается,
 // а написанное уходит первой репликой (queued). Картинку можно вставить из буфера (Ctrl+V) или перетащить на поле
-const dict = ref('')          // диктовка: '' | 'connecting' | 'on'
+const dict = ref('')          // диктовка: '' | 'connecting' | 'on' | 'send'
+const dictWave = ref(Array(140).fill(0))
+// модель транскрипции: список — из ключа, выбор запоминается в браузере (общий для диктовки и рации)
+const STT_KEY = 'tma.talk.stt'
+const sttList = ref([])
+const sttPick = ref((() => { try { return localStorage.getItem(STT_KEY) || '' } catch { return '' } })())
+const sttCur = computed(() => (sttList.value.includes(sttPick.value) ? sttPick.value : sttList.value[0] || ''))
+const sttName = (m) => liveName(m).replace(/^Gemini /, '').replace('transcribe', 'Transcribe')
+function setStt(m) { sttPick.value = m; try { localStorage.setItem(STT_KEY, m) } catch { /* приватный режим */ } }
+async function pickStt(key) { sttList.value = await sttModels(key); return sttCur.value }
 const draft = ref(''), taEl = ref(null), queued = ref(null)          // queued: { t, a } — ждёт соединения
 const hasText = computed(() => !!draft.value.trim())
 const canSend = computed(() => hasText.value || !!att.value)
@@ -268,8 +277,9 @@ async function dictStart() {
   if (!key) { err.value = 'Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini»'; return }
   const tok = ++dictTok
   err.value = ''; dict.value = 'connecting'
-  const model = await sttModel(key)
+  const model = await pickStt(key)
   if (tok !== dictTok || !dict.value) return
+  dictWave.value = Array(140).fill(0)
   let said = draft.value.trim(), part = ''
   const put = () => { draft.value = [said, part.trim()].filter(Boolean).join(' '); nextTick(grow) }
   dictS = startTranscribe({ key, model, lang: '', on: {          // lang '' — язык определяет сама модель
@@ -277,13 +287,20 @@ async function dictStart() {
       if (tok !== dictTok) return
       if (s === 'live' && !info) dict.value = 'on'
       if (s === 'error') { err.value = 'Диктовка: ' + info; dictS = null; dict.value = '' }
-      if (s === 'ended') { dictS = null; dict.value = '' }
+      if (s === 'ended' && dict.value !== 'send') { dictS = null; dict.value = '' }
     },
+    level: (v) => { if (tok === dictTok) dictWave.value = [...dictWave.value.slice(1), v] },
     interim: (t) => { if (tok !== dictTok) return; part = t; put() },
     final: (t) => { if (tok !== dictTok) return; said = [said, t.trim()].filter(Boolean).join(' '); part = ''; put() },
   } })
 }
 onBeforeUnmount(dictDrop)
+// «отправить» во время записи: дать дописаться последним словам и отправить
+function dictSend() {
+  const tok = dictTok
+  dict.value = 'send'; dictS?.stop(); dictS = null
+  setTimeout(() => { if (tok !== dictTok) return; dict.value = ''; sendText() }, 800)
+}
 function sendText() {
   const t = draft.value.trim(), a = att.value; if ((!t && !a) || !hasKeys.value) return
   dictDrop()
@@ -346,7 +363,7 @@ async function micStart() {
   sfxMicOn(); micOn = true
   lines.value.push({ role: 'me', t: '', closed: false, draft: true }); vLine = lines.value.at(-1); atEnd.value = true; nextTick(() => toEnd(false))          // облачко «Transcribe Live пишет…» — сразу в чате
   waveRun(true); c.trs = 'connecting'
-  const model = await sttModel(key)
+  const model = await pickStt(key)
   if (tok !== trTok) return
   c.stt = liveName(model)
   tr = startTranscribe({ key, model, lang: lang.value, extra: reqOf(cfg.value, 'transcribe'), on: {
@@ -620,7 +637,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
              под ним мелкая подпись слева и модель справа. Идёт разговор: микрофон — выключить звук, волна — завершить, в поле — эквалайзер и время.
              Разговора нет: микрофон и волна его начинают; написанное (и картинка) тоже начинают его первой репликой -->
         <div class="dkx">
-        <div class="dock" :class="[st, { mu: muted, big: tall || !!att || !!docState }]" @click.self="taEl?.focus()" @dragover.prevent @drop.prevent="onDrop">
+        <div class="dock" :class="[st, { mu: muted, big: tall || !!att || !!docState || !!dict }]" @click.self="taEl?.focus()" @dragover.prevent @drop.prevent="onDrop">
           <div v-if="docState && !att" class="att"><div class="ath doc" :class="{ bad: docState.err }"><span class="adc"><i v-if="docState.busy" class="adsp" /><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ docState.name }}</b><small>{{ docState.busy ? 'Читаю файл… PDF может занять до минуты' : docState.err }}</small></span></span><button v-if="!docState.busy" type="button" class="atx" aria-label="Убрать" title="Убрать" @click="docState = null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
           <div v-if="att" class="att"><div class="ath" :class="{ doc: !att.im }"><img v-if="att.im" :src="att.url" alt="Прикреплённая картинка" /><span v-else class="adc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ att.name }}</b><small>{{ att.doc.kind === 'pdf' ? 'PDF' : 'JSON' }} · {{ att.doc.chars.toLocaleString('ru-RU') }} зн.{{ att.doc.cut ? ' · обрежем' : '' }}</small></span></span><button type="button" class="atx" aria-label="Убрать вложение" title="Убрать вложение" @click="attClear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
           <!-- 27.12.2026: «Оценивать речь» — в самом поле ввода; после разговора поле раздвигается под отчёт с графиками -->
@@ -631,15 +648,22 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
             <textarea ref="taEl" v-model="draft" :readonly="!!dict" class="dta" rows="1" :placeholder="taPh" aria-label="Сообщение Gemini" spellcheck="false" enterkeyhint="send" @input="grow" @keydown="onTaKey" @keyup.stop @paste="onPaste" />
             <div v-if="st === 'live' || st === 'connecting'" ref="eqEl" class="eq" :class="[eqWho, { cn: st === 'connecting' }]" role="img" :aria-label="st === 'connecting' ? 'Подключаюсь к Gemini' : muted ? 'Микрофон выключен' : 'Эквалайзер голоса'"><i v-for="k in EQ_N" :key="k" /></div>
             <span v-if="st === 'live'" class="dt">{{ sec }}</span>
-            <button type="button" class="dk mc" :class="{ on: muted, rec: dict }" :disabled="st === 'connecting' || (st !== 'live' && !hasKeys)" :aria-label="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать'" :title="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать — текст появится в поле'" :aria-pressed="!!dict" @click="st === 'live' ? mute() : dict ? dictStop() : dictStart()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /><path v-if="st === 'live' && muted" d="M4 4l16 16" /></svg></button>
+            <template v-if="dict">
+<div class="dw" role="img" aria-label="Идёт запись"><i v-for="(v, k) in dictWave" :key="k" :style="{ height: 3 + v * 22 + 'px' }" /></div>
+<button type="button" class="dk stp" :disabled="dict === 'send'" aria-label="Остановить диктовку" title="Остановить — текст останется в поле" @click="dictStop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg></button>
+<button type="button" class="dk snd act" :disabled="dict === 'send'" aria-label="Отправить" title="Отправить сразу" @click="dictSend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg></button>
+</template>
+<template v-else>
+<button type="button" class="dk mc" :class="{ on: muted }" :disabled="st === 'connecting' || (st !== 'live' && !hasKeys)" :aria-label="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать'" :title="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать — текст появится в поле'" @click="st === 'live' ? mute() : dict ? dictStop() : dictStart()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /><path v-if="st === 'live' && muted" d="M4 4l16 16" /></svg></button>
             <button type="button" class="dk chev" :class="{ on: pop }" aria-label="Настройки" :aria-expanded="pop" title="Настройки: модель, голос, проверка" @click="pop = !pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button>
             <button v-if="canSend" type="button" class="dk snd" :disabled="!hasKeys" aria-label="Отправить" title="Отправить (Enter)" @click="sendText"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5" /></svg></button>
-            <button type="button" class="dk wv" :class="{ act: st === 'live' || st === 'connecting', lead: canSend && st !== 'live' && st !== 'connecting' }" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор с Gemini голосом'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
+            <button type="button" class="dk wv act" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Голосовой режим — разговор с Gemini'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
+</template>
           </div>
         </div>
         <div class="dnote">
           <span class="dn1">{{ st === 'ended' ? 'Разговор завершён. ' : '' }}Gemini — это ИИ и может ошибаться. Пожалуйста, перепроверяйте ответы.</span>
-          <span class="dn2"><button v-if="st === 'live'" type="button" class="dnb end" @click="stop">Завершить</button><label v-if="models.length" class="dnb dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить модель можно после завершения разговора' : 'Модель разговора'">{{ pickName }}<select :value="pick || lessonModel" :disabled="anyBusy" aria-label="Модель" @change="onModel($event.target.value)"><option value="">авто · {{ liveName(models[0]) }}{{ !editor && !lessonModel ? ' · из урока' : '' }}</option><option v-if="lessonModel && !models.includes(lessonModel)" :value="lessonModel">{{ liveName(lessonModel) }} · из урока</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ !editor && m === lessonModel ? ' · из урока' : '' }}{{ think(m) ? ' — думает дольше, отвечает с паузой' : '' }}</option></select></label><label class="dnb dv dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить голос можно после завершения разговора' : 'Голос Gemini'">{{ vShort }}<select :value="vSel" :disabled="anyBusy" aria-label="Голос" @change="onVoice($event.target.value)"><option v-if="!known && fitVoice(curModel, voice) === voice" :value="voice">{{ voice }} · из урока</option><optgroup v-for="g in groups" :key="g.label" :label="g.label"><option v-for="v in g.items" :key="v[0]" :value="v[0]">{{ vName(v) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label></span>
+          <span class="dn2"><button v-if="st === 'live'" type="button" class="dnb end" @click="stop">Завершить</button><label v-if="sttList.length" class="dnb dsel" :class="{ off: !!dict }" title="Модель транскрипции (диктовка и рация)">✍️ {{ sttName(sttCur) }}<select :value="sttCur" :disabled="!!dict" aria-label="Модель транскрипции" @change="setStt($event.target.value)"><option v-for="m in sttList" :key="m" :value="m">{{ sttName(m) }}</option></select></label><label v-if="models.length" class="dnb dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить модель можно после завершения разговора' : 'Модель разговора'">{{ pickName }}<select :value="pick || lessonModel" :disabled="anyBusy" aria-label="Модель" @change="onModel($event.target.value)"><option value="">авто · {{ liveName(models[0]) }}{{ !editor && !lessonModel ? ' · из урока' : '' }}</option><option v-if="lessonModel && !models.includes(lessonModel)" :value="lessonModel">{{ liveName(lessonModel) }} · из урока</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ !editor && m === lessonModel ? ' · из урока' : '' }}{{ think(m) ? ' — думает дольше, отвечает с паузой' : '' }}</option></select></label><label class="dnb dv dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить голос можно после завершения разговора' : 'Голос Gemini'">{{ vShort }}<select :value="vSel" :disabled="anyBusy" aria-label="Голос" @change="onVoice($event.target.value)"><option v-if="!known && fitVoice(curModel, voice) === voice" :value="voice">{{ voice }} · из урока</option><optgroup v-for="g in groups" :key="g.label" :label="g.label"><option v-for="v in g.items" :key="v[0]" :value="v[0]">{{ vName(v) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label></span>
         </div>
           <div v-if="pop" class="pop" role="dialog" aria-label="Настройки разговора" @wheel.stop>
             <div v-if="st === 'live'" class="pmic" title="Громкость вашего микрофона"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg><div class="pbar"><i :style="{ width: (muted ? 0 : Math.min(100, level * 180)) + '%' }" /></div></div>
@@ -868,7 +892,10 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .dk svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .dk:hover:not(:disabled), .dk.on { background: var(--surface) } .dk:disabled { opacity: .4; cursor: default }
 .dk.on:not(.act) { color: var(--acc) }
-.dk.rec, .dk.rec:hover:not(:disabled) { background: #d93025; color: #fff }
+.dk.stp { background: var(--surface) } .dk.stp svg { fill: currentColor }
+.dta[readonly] { font-style: italic; color: var(--hint) }
+.dw { order: 1; flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden }
+.dw i { flex: none; width: 3px; border-radius: 2px; background: var(--hint) }
 .dk.chev { width: 26px; margin-left: -8px; color: var(--hint) } .dk.chev svg { width: 18px; height: 18px }
 .dk.act, .dk.act:hover:not(:disabled) { width: 36px; height: 36px; margin: 2px; background: linear-gradient(135deg, var(--acc2), var(--acc)); color: #fff }          /* отправить и «разговор идёт» — акцентный кружок, как у Claude */
 .dk.act svg { width: 20px; height: 20px }
@@ -876,6 +903,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .drow > .pl { order: 1 } .drow > .dta { order: 2 } .drow > .eq { order: 3 } .drow > .dt { order: 4 } .drow > .wv.lead { order: 5 } .drow > .mc { order: 6 } .drow > .chev { order: 7 } .drow > .snd { order: 8 } .drow > .wv { order: 9 } .drow > .wv.lead { order: 5 }
 /* большое поле: сверху текст на всю ширину (до 260 px), под ним ряд кнопок — «+» слева, остальное справа */
 .dock.big .drow { flex-wrap: wrap } .dock.big .dta { flex: 0 0 100%; order: 0; padding: 8px 12px 6px } .dock.big .pl { margin-right: auto }
+.drow > .stp { order: 7 } .dock.big .drow > .pl:has(~ .dw) { margin-right: 6px }
 .att { padding: 8px 6px 4px }
 .ath { position: relative; display: inline-block; line-height: 0 } .ath img { display: block; width: 150px; height: 150px; object-fit: contain; background: var(--card); border: 1px solid var(--border); border-radius: 14px }          /* целиком, без обрезки — как у Claude */
 .ath.doc { display: flex; align-items: center; max-width: min(300px, 100%); padding: 10px 16px 10px 12px; line-height: 1.25; background: var(--card); border: 1px solid var(--border); border-radius: 14px }

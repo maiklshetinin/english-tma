@@ -256,11 +256,12 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
     flush: () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })) } }
 }
 /** Модель расшифровки из списка ключа (если Google назвал её иначе — например, с -preview) */
-export async function sttModel(key, fetcher = fetch) {
+export async function sttModels(key, fetcher = fetch) {
   try {
     const r = await fetcher(API + '?pageSize=1000', { headers: { 'x-goog-api-key': key } })
     const list = (JSON.parse(await r.text()).models ?? []).map((m) => String(m.name).replace(/^models\//, '')).filter((n) => /transcribe/i.test(n) && /live/i.test(n))
-    return list.sort((a, b) => ver(b) - ver(a))[0] || STT_MODEL
-  } catch { return STT_MODEL }
+    return list.length ? list.sort((a, b) => ver(b) - ver(a)) : [STT_MODEL]
+  } catch { return [STT_MODEL] }
 }
+export async function sttModel(key, fetcher = fetch) { return (await sttModels(key, fetcher))[0] }
 export const firstKey = () => ai.keys.find((x) => !(x.until > Date.now()))?.key ?? ai.keys[0]?.key ?? ''
