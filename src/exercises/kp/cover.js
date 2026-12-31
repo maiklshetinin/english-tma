@@ -47,34 +47,21 @@ const foldD = (w) => lowD(w).normalize('NFD').replace(/\p{M}/gu, '').replace(/ł
  *  Только так: «Mikołajki» и «Mikołaja» — РАЗНЫЕ слова (общее начало «Mikołaj» ещё не совпадение), раньше по первым 5 буквам открывались оба */
 const sameWord = (w, t) => { if (w === t) return true; const [a, b] = w.length <= t.length ? [w, t] : [t, w]; return a.length >= 5 && b.length - a.length <= 3 && b.startsWith(a) }
 
-/** 06.12.2026: распознавание иногда «повторяет» уже сказанное (тот же кусок 2–3 раза подряд, хотя человек сказал его один раз). Повтор — это 3+ слова подряд, которые уже встречались раньше в той же расшифровке:
- *  такие слова — эхо, они не участвуют в банке (иначе лишний «kraszanka» открыл бы «kraszanki» в конце эталона). → boolean[] */
-function echoW(a) {
-  const n = a.length, e = a.map(() => false)
-  for (let j = 1; j < n; j++) {
-    if (e[j] || !a[j]) continue
-    if (a[j] === a[j - 1] && a[j].length >= 3) { e[j] = true; continue }          // заикание: то же слово подряд («kolory kolory») — второе эхо
-    let best = 0
-    for (let i = 0; i < j; i++) { let L = 0; while (j + L < n && a[i + L] && a[i + L] === a[j + L]) L++; if (L > best) best = L }
-    if (best >= 3) { for (let k = 0; k < best; k++) e[j + k] = true; j += best - 1 }
-  }
-  return e
-}
 /** Слова эталона, открытые по совпадению с расшифровкой. text — строка расшифровки.
  *  Слабая проверка (05.12.2026): сказанное слово открывает ОДНО слово эталона — каждое слово речи «тратится»,
  *  поэтому «Mikołajki» не откроет заодно и «Mikołaja», а одно «Mikołaja» — только первое такое слово эталона, не все.
  *  prev — boolean[] открытых ранее слов: они остаются открытыми.
  *  tail[i] — сколько последних букв открытого слова размыто (не совпали); prevTail — то же с прошлого раза.
- *  → { pct, hit: boolean[], tail: number[], words: [{ w, s }], missed: string[], items: [], matched: число открытых слов, marks: [{ w, on, echo }] } */
+ *  → { pct, hit: boolean[], tail: number[], words: [{ w, s }], missed: string[], items: [], matched: число открытых слов, marks: [{ w, on }] }
+ *  Повторы в расшифровке засчитываются все (31.12.2026): сказал слово ещё раз — открывается следующее такое же в эталоне. */
 export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL') {
   const en = lang === 'en-US'
   const nums = (d) => (en ? numEn(+d) : numPre(d)), numHit = (t, p) => (en ? t === p : t.startsWith(foldD(p)))
   const words = splitD(plainD(ideal)).map(({ w, g }) => ({ w, g, s: stemD(w) })).filter((x) => x.s)
   const said0 = splitD(en ? shorten(String(text ?? ''), String(ideal ?? '')) : String(text ?? '')), raw = said0.map((x) => x.w)
   const list = raw.map(foldD)          // выровнено с raw (пустые после свёртки — как есть)
-  const echo = echoW(list)
-  const pool = list.map((t, j) => ({ t, used: echo[j], echo: echo[j], on: false }))          // эхо сразу «потрачено» — в банке его нет; on — подсветить в чате (зачтено)
-  const toks = list.filter((_, j) => !echo[j]).filter(Boolean), exact = new Set(toks), digits = toks.map((t) => numOf(t, en)).filter(Boolean)
+  const pool = list.map((t) => ({ t, used: false, on: false }))          // on — подсветить в чате (зачтено)
+  const toks = list.filter(Boolean), exact = new Set(toks), digits = toks.map((t) => numOf(t, en)).filter(Boolean)
   const digPre = digits.flatMap(nums), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0))          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
@@ -104,7 +91,7 @@ export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL
   })
   // 1в) английский: коротких слов много — 3 слова эталона подряд, сказанные подряд, открываются целиком («I woke up»)
   if (en) {
-    const said = list.filter((t, j) => t && !echo[j])
+    const said = list.filter(Boolean)
     const eq = (w, t) => { const n = numOf(lowD(w), en); return n ? numOf(t, en) === n || nums(n).includes(t) : foldD(w) === t }
     for (let i = 0; i + 2 < words.length; i++) if (!sentEnd(i) && !sentEnd(i + 1) && said.some((_, j) => [0, 1, 2].every((k) => said[j + k] && eq(words[i + k].w, said[j + k])))) hit[i] = hit[i + 1] = hit[i + 2] = true
   }
@@ -132,7 +119,7 @@ export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL
     pool.forEach((t, k) => { if (t.on || !ok(t)) return; const sc = (pool[k - 1]?.on ? 1 : 0) + (pool[k + 1]?.on ? 1 : 0); if (sc > bs) { bs = sc; best = k } })
     if (best >= 0) pool[best].on = true
   })
-  const marks = raw.map((w, j) => ({ w, g: said0[j].g, on: pool[j].on, echo: pool[j].echo }))
+  const marks = raw.map((w, j) => ({ w, g: said0[j].g, on: pool[j].on }))
   const missed = []; let run = []
   const end = () => { if (run.length >= 3) missed.push(run.map((x, k) => x.w + (x.g || k === run.length - 1 ? '' : ' ')).join('').replace(/[,;:]$/, '')); run = [] }
   words.forEach((x, i) => { if (hit[i]) end(); else { run.push(x); if (/[.!?]$/.test(x.w)) end() } }); end()

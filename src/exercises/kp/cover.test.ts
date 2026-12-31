@@ -84,19 +84,19 @@ describe('directCover: подсветка короткого слова — од
   })
 })
 
-describe('directCover: повторы в расшифровке (эхо, заикание)', () => {
+describe('directCover: повторы в расшифровке', () => {
   const ideal = 'Kraszanka jest jajko barwione na jednolity kolor. Pisanki i kraszanki symbolizują życie.'
-  it('повтор куска (3+ слов) не открывает похожее слово дальше по эталону', () => {
+  it('повтор куска открывает похожее слово дальше по эталону', () => {
     const t = 'Także jest kraszanka. Jajko barwione na jednolity kolor. Także jest kraszanka. Jajko barwione na jednolity kolor.'
     const r = directCover(ideal, t)
-    expect(r.hit[at(r, 'kraszanki')]).toBe(false); expect(r.marks.some((m: any) => m.echo)).toBe(true)
+    expect(r.hit[at(r, 'kraszanki')]).toBe(true)
   })
   it('обычная речь без повторов — как раньше', () => {
     expect(directCover(ideal, 'Jajko barwione na jednolity kolor').matched).toBeGreaterThanOrEqual(5)
   })
-  it('«kolory kolory» подряд — второе не открывает «kolor» дальше', () => {
+  it('«kolory kolory» подряд — второе открывает «kolor» дальше', () => {
     const r = directCover('Pisanka na różne kolory. Jajko na jednolity kolor.', 'Pisanka na różne kolory kolory')
-    expect(r.hit[at(r, 'kolor.')]).toBe(false)
+    expect(r.hit[at(r, 'kolor.')]).toBe(true)
   })
 })
 

@@ -117,7 +117,7 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
     <!-- что расслышал Transcribe — по этому тексту открывается текст выше -->
     <section v-if="!edit && !idle" class="kbhr" :class="{ cp: trTxt }" aria-live="polite">
       <button v-if="trTxt" type="button" class="kbcp" :class="{ ok: copied }" :title="copied ? 'Скопировано' : 'Скопировать всё надиктованное'" :aria-label="copied ? 'Скопировано' : 'Скопировать всё надиктованное'" @click="copySaid"><svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="copied" d="M5 12.5l4.5 4.5L19 7.5" /><template v-else><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M15 5.5V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" /></template></svg></button>
-      <div class="kbhl" :title="trTxt"><span :class="{ em: !trTail }"><template v-if="trM.w.length"><template v-if="trM.cut">… </template><template v-for="(m, k) in trM.w" :key="k"><mark v-if="m.on" class="kbhm t">{{ m.w }}</mark><span v-else :class="{ kbhe: m.echo }">{{ m.w }}</span>{{ m.g ? '' : ' ' }}</template></template><template v-else>{{ trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Пока тишина' }}</template></span></div>
+      <div class="kbhl" :title="trTxt"><span :class="{ em: !trTail }"><template v-if="trM.w.length"><template v-if="trM.cut">… </template><template v-for="(m, k) in trM.w" :key="k"><mark v-if="m.on" class="kbhm t">{{ m.w }}</mark><span v-else>{{ m.w }}</span>{{ m.g ? '' : ' ' }}</template></template><template v-else>{{ trN?.st === 'err' ? 'Transcribe не работает: ' + trN.err : 'Пока тишина' }}</template></span></div>
     </section>
   </div>
 </template>
@@ -185,7 +185,6 @@ onBeforeUnmount(() => { clearTimeout(dTm); clearTimeout(copyTm); lv?.stop() })
 .kbcp { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: #f2dab5; color: #7b4224; cursor: pointer }
 .kbcp:hover { background: #ebcd9f } .kbcp.ok, .kbcp.ok:hover { background: #d7ffb8; color: #2e8b00 }
 .kbcp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
-.kbhr .kbhe { opacity: .45 }          /* эхо (повтор уже сказанного) — в банке не участвует */
 .kbhr .kbhm { color: #351a05; border-radius: 3px; padding: 0 2px; font-weight: 700 } .kbhm.t { background: #fde68a }
 .kbhl { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding: 9px 0; font-size: 15px; font-weight: 600; color: #5c4632; line-height: 1.4; word-break: break-word }
 .kbhl + .kbhl { border-top: 1px solid #f1dcbc }
