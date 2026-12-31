@@ -436,11 +436,11 @@ function pickKind(k, e) {
 const unitOfTask = (id) => units.value.find(u => u.tasks.some(t => t.id === id))
 const unitName = (u) => (u ? `${u.title ?? ''} ${u.sub ?? ''}`.trim() : '')          // название Chapter — как в журнале
 function goRepeat(rv) { if (rv.steps.length) go({ ...rv, steps: rv.steps.slice() }) }
-// 10.12.2026: любую фиолетовую строку «Повторения» можно нажать — сессия начнётся с неё, дальше — остальные, которым пора (до RV_MAX); выйти и взять другую можно в любой момент
+// 10.12.2026: любую фиолетовую строку «Повторения» можно нажать — сессия начнётся с неё, дальше — следующие по списку, после конца — с начала (до RV_MAX); выйти и взять другую можно в любой момент
 function goRepeatAt(rv, k) {
   if (props.of || !rv.list[k]) return
-  const picked = rv.list[k], rest = rv.list.filter((_, j) => j !== k)
-  go({ ...rv, steps: sessionOf([picked, ...rest]).map((o) => o.st) })          // выбранное — первым, дальше только того же kind
+  const order = [...rv.list.slice(k), ...rv.list.slice(0, k)]
+  go({ ...rv, steps: sessionOf(order).map((o) => o.st) })          // выбранное — первым, дальше по порядку только того же kind
 }
 
 // вкладка «Путь → чекпоинты» панели «Графики»: тот же путь курса, справа от узлов — что куда попадает (в реальном времени)
