@@ -25,6 +25,7 @@ import J from './talk.json'
 import { gradeFromReply } from './grade'
 import { diffWords } from './diff'
 import SpeechVerdict from '../parts/SpeechVerdict.vue'
+import VoiceGlow from './VoiceGlow.vue'
 import { newCheck, runCheck, MIN_SPEECH, MAX_CHUNKS } from '../parts/speechCheck'
 import { LANGS, talkCfg, gradeOn, notesItems, notesAdd, notesRemove, notesHas, noteClean, talkSystem } from './defaults'
 import { showToast } from '../../composables/useToast'
@@ -221,7 +222,10 @@ async function pickStt(key) { sttList.value = await sttModels(key); return sttCu
 const draft = ref(''), taEl = ref(null), queued = ref(null)          // queued: { t, a } — ждёт соединения
 const hasText = computed(() => !!draft.value.trim())
 const canSend = computed(() => hasText.value || !!att.value)
-const taPh = computed(() => dict.value ? (dict.value === 'on' ? 'Говорите…' : 'Включаю микрофон…') : st.value === 'connecting' ? 'Подключаюсь к Gemini…' : 'Напишите сообщение…')
+const vPhase = ref('')
+const lastMine = () => { const l = lines.value.at(-1); return l?.role === 'me' ? l.t : '' }
+const liveHint = () => vPhase.value === 'ai' ? 'Gemini говорит…' : vPhase.value === 'wait' ? 'Gemini думает…' : muted.value ? 'Микрофон выключен' : vPhase.value === 'me' ? lastMine() || 'Говорите…' : 'Слушаю…'
+const taPh = computed(() => dict.value ? (dict.value === 'on' ? 'Говорите…' : 'Включаю микрофон…') : st.value === 'connecting' ? 'Подключаюсь к Gemini…' : st.value === 'live' ? liveHint() : 'Напишите сообщение…')
 const tall = ref(false)          // «большое» поле: текст не в одну строку или есть картинка — текст сверху на всю ширину, кнопки рядом снизу (как у Claude). Раз стало большим — таким и остаётся, пока поле не опустеет (иначе от смены ширины прыгало бы туда-сюда)
 function grow() {
   const e = taEl.value; if (!e) return
@@ -545,39 +549,8 @@ function popKey(e) { if (e.key === 'Escape') pop.value = false }
 const popOff = () => { document.removeEventListener('pointerdown', popAway, true); document.removeEventListener('keydown', popKey) }
 watch(pop, (v) => { if (v) { document.addEventListener('pointerdown', popAway, true); document.addEventListener('keydown', popKey) } else { popOff(); info.value = false } })
 onBeforeUnmount(popOff)
-// Эквалайзер: полоски двигаем прямо в DOM (без реактивности — 30 кадров в секунду не перерисовывают весь экран).
-// Громче говорит ученик — тёмные полоски, громче Gemini — акцентные; пауза — еле заметная «дорожка»; микрофон выключен — ровная серая; подключение — бегущая волна
-const EQ_N = 21
-const eqEl = ref(null), eqWho = ref('')
-const eqV = new Array(EQ_N).fill(0.08)
-let eqRaf = 0, eqPh = 0, eqLast = 0, eqAmp = 0
-const eqRM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-function eqPaint() { const k = eqEl.value?.children; if (!k) return; for (let i = 0; i < EQ_N && i < k.length; i++) k[i].style.transform = `scaleY(${eqV[i].toFixed(3)})` }
-function eqTick(ts) {
-  eqRaf = requestAnimationFrame(eqTick)
-  if (ts - eqLast < 32 || !eqEl.value) return
-  const dt = Math.min(0.1, (ts - eqLast) / 1000); eqLast = ts
-  const live = st.value === 'live', conn = st.value === 'connecting'
-  const mine = live && !muted.value ? Math.min(1, level.value * 1.8) : 0, theirs = live ? Math.min(1, outLevel() * 1.3) : 0
-  const who = theirs > mine && theirs > 0.05 ? 'ai' : mine > 0.05 ? 'me' : ''
-  if (who !== eqWho.value) eqWho.value = who
-  eqAmp += (Math.max(mine, theirs) - eqAmp) * 0.4
-  eqPh += dt * (conn ? 6 : 7.5)
-  for (let i = 0; i < EQ_N; i++) {
-    const env = Math.pow(Math.sin(Math.PI * (i + 0.5) / EQ_N), 0.7)          // к краям ниже, в середине выше
-    const wob = eqRM ? 0.7 : 0.55 + 0.45 * Math.sin(eqPh + i * 0.8) * Math.cos(eqPh * 0.63 - i * 0.43)
-    const rest = conn ? 0.16 + 0.34 * Math.max(0, Math.sin(eqPh * 0.9 - i * 0.42)) : muted.value ? 0.05 : 0.07
-    const target = Math.min(1, Math.max(rest, rest + eqAmp * env * (0.5 + wob)))
-    eqV[i] += (target - eqV[i]) * 0.45
-  }
-  eqPaint()
-}
-onMounted(() => {
-  if (props.part !== 'body') return
-  if (p?.mini) { for (let i = 0; i < EQ_N; i++) eqV[i] = 0.12 + 0.55 * Math.pow(Math.sin(Math.PI * (i + 0.5) / EQ_N), 0.7) * (0.5 + 0.5 * Math.abs(Math.sin(i * 1.7))); nextTick(eqPaint); return }          // миниатюра в меню: одна «застывшая» волна
-  eqRaf = requestAnimationFrame(eqTick)
-})
-onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
+// Громкость обоих голосов для облачка VoiceGlow (без реактивности — экран не перерисовывается)
+const voiceNow = () => ({ mine: muted.value ? 0 : Math.min(1, level.value * 1.8), theirs: Math.min(1, outLevel() * 1.3) })
 </script>
 
 <template>
@@ -640,6 +613,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
              под ним мелкая подпись слева и модель справа. Идёт разговор: микрофон — выключить звук, волна — завершить, в поле — эквалайзер и время.
              Разговора нет: микрофон и волна его начинают; написанное (и картинка) тоже начинают его первой репликой -->
         <div class="dkx">
+          <VoiceGlow v-if="newUi" :state="st" :get="voiceNow" @phase="vPhase = $event" />
         <div class="dock" :class="[st, { mu: muted, big: tall || !!att || !!docState || !!dict }]" @click.self="taEl?.focus()" @dragover.prevent @drop.prevent="onDrop">
           <div v-if="docState && !att" class="att"><div class="ath doc" :class="{ bad: docState.err }"><span class="adc"><i v-if="docState.busy" class="adsp" /><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ docState.name }}</b><small>{{ docState.busy ? 'Читаю файл… PDF может занять до минуты' : docState.err }}</small></span></span><button v-if="!docState.busy" type="button" class="atx" aria-label="Убрать" title="Убрать" @click="docState = null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
           <div v-if="att" class="att"><div class="ath" :class="{ doc: !att.im }"><img v-if="att.im" :src="att.url" alt="Прикреплённая картинка" /><span v-else class="adc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></svg><span><b>{{ att.name }}</b><small>{{ att.doc.kind === 'pdf' ? 'PDF' : 'JSON' }} · {{ att.doc.chars.toLocaleString('ru-RU') }} зн.{{ att.doc.cut ? ' · обрежем' : '' }}</small></span></span><button type="button" class="atx" aria-label="Убрать вложение" title="Убрать вложение" @click="attClear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div></div>
@@ -648,8 +622,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
           <div class="drow" @click.self="taEl?.focus()">
             <button type="button" class="dk pl" :disabled="imgBusy" aria-label="Прикрепить файл" title="Прикрепить картинку, PDF или JSON — Gemini увидит или прочитает и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
             <input ref="fileEl" type="file" accept="image/*,application/pdf,.pdf,application/json,.json" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
-            <textarea ref="taEl" v-model="draft" :readonly="!!dict" class="dta" rows="1" :placeholder="taPh" aria-label="Сообщение Gemini" spellcheck="false" enterkeyhint="send" @input="grow" @keydown="onTaKey" @keyup.stop @paste="onPaste" />
-            <div v-if="st === 'live' || st === 'connecting'" ref="eqEl" class="eq" :class="[eqWho, { cn: st === 'connecting' }]" role="img" :aria-label="st === 'connecting' ? 'Подключаюсь к Gemini' : muted ? 'Микрофон выключен' : 'Эквалайзер голоса'"><i v-for="k in EQ_N" :key="k" /></div>
+            <textarea ref="taEl" v-model="draft" :readonly="!!dict" class="dta" :class="{ said: vPhase === 'me' }" rows="1" :placeholder="taPh" aria-label="Сообщение Gemini" spellcheck="false" enterkeyhint="send" @input="grow" @keydown="onTaKey" @keyup.stop @paste="onPaste" />
             <span v-if="st === 'live'" class="dt">{{ sec }}</span>
             <template v-if="dict">
 <div class="dw" role="img" aria-label="Идёт запись"><i v-for="(v, k) in dictWave" :key="k" :style="{ height: 2 + v * 18 + 'px' }" /></div>
@@ -659,7 +632,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 <template v-else>
 <button type="button" class="dk mc" :class="{ on: muted }" :disabled="st === 'connecting' || (st !== 'live' && !hasKeys)" :aria-label="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать'" :title="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать — текст появится в поле'" @click="st === 'live' ? mute() : dict ? dictStop() : dictStart()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /><path v-if="st === 'live' && muted" d="M4 4l16 16" /></svg></button>
             <button v-if="canSend" type="button" class="dk snd" :disabled="!hasKeys" aria-label="Отправить" title="Отправить (Enter)" @click="sendText"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5" /></svg></button>
-            <button type="button" class="dk wv act" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Голосовой режим — разговор с Gemini'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect v-if="st === 'live' || st === 'connecting'" x="4" y="4" width="16" height="16" rx="2.5" style="fill: currentColor; stroke: none" /><path v-else d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
+            <button type="button" class="dk wv act" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Голосовой режим — разговор с Gemini'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><span v-if="st === 'live' || st === 'connecting'" class="stl"><b>•••</b>Остановить</span><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
 </template>
           </div>
         </div>
@@ -907,13 +880,6 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .dock .drow > .dk.wv.act, .dock .drow > .dk.wv.act:hover:not(:disabled) { background: transparent; color: var(--text) } .dock .drow > .dk.wv.act:hover:not(:disabled) { background: var(--surface) }
 .dock.live .drow > .dk.wv.act, .dock.connecting .drow > .dk.wv.act, .dock.live .drow > .dk.wv.act:hover:not(:disabled), .dock.connecting .drow > .dk.wv.act:hover:not(:disabled) { border-radius: 10px; background: #c6613f; color: #fff }
 /* голосовой режим в цветах Claude: терракотовый перелив по эквалайзеру и кнопке */
-.dock .eq i { animation: clsh 1.8s ease-in-out infinite }
-.dock .eq i:nth-child(7n+1) { animation-delay: -1.56s }
-.dock .eq i:nth-child(7n+2) { animation-delay: -1.30s }
-.dock .eq i:nth-child(7n+3) { animation-delay: -1.04s }
-.dock .eq i:nth-child(7n+4) { animation-delay: -0.78s }
-.dock .eq i:nth-child(7n+5) { animation-delay: -0.52s }
-.dock .eq i:nth-child(7n+6) { animation-delay: -0.26s }
 @keyframes clsh { 0%, 100% { background-color: #c6613f } 50% { background-color: #eeb39a } }
 .dock.live .drow > .dk.wv.act, .dock.connecting .drow > .dk.wv.act, .dock.live .drow > .dk.wv.act:hover:not(:disabled), .dock.connecting .drow > .dk.wv.act:hover:not(:disabled) { background: linear-gradient(110deg, #c6613f, #e8977a, #c6613f) 0 0 / 250% 100%; animation: clbg 2.4s linear infinite }
 @keyframes clbg { to { background-position: -250% 0 } }
@@ -943,10 +909,6 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .bfile b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700 } .bfile em { flex: none; font-style: normal; font-size: 11px; font-weight: 800; opacity: .7 }
 .atx { position: absolute; top: -7px; right: -7px; opacity: 0; transition: opacity .12s; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--text); color: var(--card); cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, .3) } .atx svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
 .ath:hover .atx, .atx:focus-visible { opacity: 1 } @media (hover: none) { .atx { opacity: 1 } }          /* крестик — при наведении (на телефоне всегда) */
-.eq { flex: none; width: 105px; height: 40px; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 2px; transition: opacity .2s }
-.eq i { flex: none; width: 3px; height: 24px; border-radius: 2px; background: var(--hint); transform: scaleY(.08); transform-origin: 50% 50%; will-change: transform; transition: background .25s }
-.eq.me i { background: var(--text) } .eq.ai i, .eq.cn i { background: var(--acc) }
-.dock.mu .eq { opacity: .45 }
 .dt { flex: none; min-width: 34px; margin: 0 2px; line-height: 40px; text-align: center; font-size: 12px; font-weight: 600; color: var(--hint); font-variant-numeric: tabular-nums }
 .dnote { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 0; font-size: 12.5px; line-height: 1.3; color: var(--hint) }          /* подпись под полем: слева предупреждение, справа модель и голос */
 .dn1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -1007,4 +969,8 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 @media (max-width: 380px) { .dk { width: 36px; height: 36px } }
 /* 27.12.2026: оценка речи внутри поля ввода */
 .dev { display: grid; gap: 6px; margin: 2px 0 4px; padding: 6px 8px; border-radius: 12px; background: rgba(75, 141, 248, .07); cursor: default }
+.dock { position: relative; z-index: 1 }
+.dta.said::placeholder { font-style: italic }
+.dock.live .drow > .dk.wv.act, .dock.connecting .drow > .dk.wv.act, .dock.live .drow > .dk.wv.act:hover:not(:disabled), .dock.connecting .drow > .dk.wv.act:hover:not(:disabled) { width: auto; padding: 0 10px; border-radius: 10px; background: var(--surface); color: var(--text); animation: none }
+.stl { font-size: 14px; white-space: nowrap } .stl b { margin-right: 6px; letter-spacing: 1px; color: #2d5aa8 }
 </style>
