@@ -272,7 +272,7 @@ async function dictStart() {
   if (tok !== dictTok || !dict.value) return
   let said = draft.value.trim(), part = ''
   const put = () => { draft.value = [said, part.trim()].filter(Boolean).join(' '); nextTick(grow) }
-  dictS = startTranscribe({ key, model, lang: lang.value, extra: reqOf(cfg.value, 'transcribe'), on: {
+  dictS = startTranscribe({ key, model, lang: '', on: {          // lang '' — язык определяет сама модель
     state: (s, info) => {
       if (tok !== dictTok) return
       if (s === 'live' && !info) dict.value = 'on'
