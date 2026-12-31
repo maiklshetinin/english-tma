@@ -239,9 +239,9 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 </template>
 
 <style scoped>
-/* карандаш вопроса — в правом верхнем углу плашки, виден при наведении; кнопки правки всплывают под плашкой и ничего не сдвигают */
+/* карандаш вопроса — в плашке сразу после текста (место под него есть всегда, на слова не налезает), виден при наведении; кнопки правки всплывают под плашкой и ничего не сдвигают */
 .kqt { position: relative }
-.kqpen { position: absolute; top: -12px; right: -12px; width: 28px; height: 28px; padding: 5px; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; opacity: 0; transition: opacity .15s }
+.kqpen { display: inline-block; vertical-align: -3px; margin-left: 8px; width: 24px; height: 24px; padding: 3px; text-indent: 0; border: 0; border-radius: 8px; background: #f5ddb8; color: #6b3f1d; cursor: pointer; opacity: 0; transition: opacity .15s }
 .kqpen svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
 .kqw:hover .kqpen, .kqpen:focus-visible { opacity: 1 }
 @media (hover: none) { .kqpen { opacity: .7 } }          /* на телефоне наводить нечем — виден всегда */
@@ -252,6 +252,7 @@ function toggleStar() { if (props.step.star) delete props.step.star; else props.
 .kqqb em { color: #b3261e; font-style: normal; background: #fff6e8; padding: 4px 8px; border-radius: 8px }
 /* вопрос можно выделить и скопировать, даже если плеер запретил выделение на всём окне */
 .kqw.kqtx .kqt, .kqw.kqtx .kqt :deep(*) { user-select: text !important; -webkit-user-select: text !important; cursor: text }
+.kqw.kqtx .kqt :deep(.kqpen), .kqw.kqtx .kqt :deep(.kqpen *) { cursor: pointer !important }          /* иначе правило выше даёт карандашу текстовый курсор */
 .kq { display: flex; align-items: center; gap: 14px; min-height: 84px; flex-shrink: 0 }          /* 29.11.2026: .kq лежит в прокручиваемой flex-колонке .body; при min-height: 0 (ниже) её сжимало, когда контента много, — карточка эталона наезжала на вопрос, а прокрутки не было */
 /* вопрос — как заголовок вопроса в ответах домашки: номер и текст на подложке, звезда наползает слева */
 .kqw { position: relative; flex: 1; min-width: 0; display: flex; align-items: center }
