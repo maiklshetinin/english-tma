@@ -1,6 +1,6 @@
 <script setup>
 // Главная преподавателя: две недели расписания + список учеников справа. Ученика тянем в ячейку — создаётся урок (сохраняется на сервере).
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { nowTick, weekDates, weekRange, slotKey, fmtSlot, hh, slotPast, nowIn, tz } from '../../store/app'
 import { goUp } from '../../router'
@@ -116,7 +116,24 @@ const money = computed(() => weekMoney(dates.value))
 // «План на месяц»: проведённые (факт) + запланированные уроки текущего месяца.
 // Уроки месяца до этой недели — отдельным запросом (GET /lessons/range), остальное — из стора (там свежие правки).
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
-const monthName = computed(() => MONTHS[+today.value.slice(5, 7) - 1])
+// Плашка месяца идёт за открытой неделей: на этой неделе — текущий месяц, на другой — месяц её четверга (как в календаре MonthPicker)
+const curYm = computed(() => today.value.slice(0, 7))
+const viewYm = computed(() => (week.value === 0 ? curYm.value : dates.value[3].slice(0, 7)))
+const otherMonths = ref({})                         // «2026-11» → уроки этого месяца с сервера
+async function loadOtherMonth(ym) {
+  if (isDemo || ym === curYm.value) return
+  const [y, m] = ym.split('-').map(Number)
+  const r = await apiRequest(`/lessons/range?from=${ym}-01&to=${ym}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}`)
+  if (r.ok) otherMonths.value = { ...otherMonths.value, [ym]: await r.json() }
+}
+watch(viewYm, (ym) => loadOtherMonth(ym).catch(() => {}))
+// пока другой месяц грузится, на плашке остаётся прежний (со своим названием) — без мигания неполной суммой
+const plateYm = ref(curYm.value)
+watchEffect(() => { const ym = viewYm.value; if (isDemo || ym === curYm.value || otherMonths.value[ym]) plateYm.value = ym })
+const monthName = computed(() => {
+  const [y, m] = plateYm.value.split('-')
+  return y === curYm.value.slice(0, 4) ? MONTHS[+m - 1] : `${MONTHS[+m - 1]} ${y}`
+})
 const monthPast = ref([])
 async function loadMonthPast() {
   const from = monthStart.value, to = shift(w1.value[0], -1)
@@ -125,9 +142,11 @@ async function loadMonthPast() {
   if (r.ok) monthPast.value = await r.json()
 }
 const monthMoney = computed(() => {
-  const m = new Map()
-  for (const l of monthPast.value) m.set(l.id, l)
-  for (const l of scheduleStore.lessons) if (l.date >= monthStart.value && l.date <= monthEnd.value) m.set(l.id, l)
+  const ym = plateYm.value, cur = ym === curYm.value, m = new Map()
+  // открытая неделя уже в сторе — там свежее, чем в ответе за месяц (например, урок только что убрали)
+  const fresh = scheduleStore.lessons.some(l => dates.value.includes(l.date)) ? dates.value : []
+  for (const l of cur ? monthPast.value : otherMonths.value[ym] ?? []) if (cur || !fresh.includes(l.date)) m.set(l.id, l)
+  for (const l of scheduleStore.lessons) if (l.date.startsWith(ym)) m.set(l.id, l)
   return moneyOf([...m.values()])      // заработано, прогноз и отмены за месяц — в том же виде, что у недели (WeekMoney)
 })
 function confirmGhost(g, quiet = false) {
