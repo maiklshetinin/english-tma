@@ -10,12 +10,12 @@ import ExHead from '../parts/ExHead.vue'
 import { reqOf } from '../../utils/overlay'
 import ExText from '../parts/ExText.vue'
 import { usePlay, useEdit, inEditor } from '../ctx'
-import { startTalk, startTranscribe, sttModel, liveModels, liveName, firstKey } from './live'
+import { startTalk, startTranscribe, sttModel, liveName, firstKey } from './live'
 import { DUPLEX } from './duplex'
 import { sfxMicOn, sfxMicOff } from '../../composables/useSfx'
 import { ai } from '../../utils/gemini'
 import { aiIcon } from '../../utils/ai'
-import { VOICES } from '../../utils/tts'
+import { loadVoices, voiceGroups, fitVoice, sexOf } from './voices'
 import { liveImage } from '../../utils/shrink'
 import { pdfText } from './pdfText'
 import { isJsonFile, isPdfFile, jsonDoc, pdfDoc, docMsg, MAX_JSON, MAX_PDF, MAX_CHARS } from './docfile'
@@ -36,8 +36,9 @@ const icon = aiIcon('Gemini')
 
 // модели и голос — в правке; модели — из ключа
 const cfg = computed(() => talkCfg(props.step))          // действующие настройки: свои поля экрана поверх умолчаний
-const models = computed(() => (tp.models.length ? [...tp.models.filter((m) => m !== 'gemini-live-1'), 'gemini-live-1', ...(props.step.ptt ? [] : [DUPLEX])] : tp.models)), voice = computed(() => cfg.value.voice)
-const lessonModel = computed(() => (cfg.value.model === 'auto' ? '' : cfg.value.model))          // 'auto' — самая свежая Live-модель ключа
+const TALK_MODELS = ['gemini-4-live', 'gemini-live-1', DUPLEX]          // в разговоре — только эти три
+const models = computed(() => (tp.models.length ? TALK_MODELS.filter((m) => !(props.step.ptt && m === DUPLEX)) : [])), voice = computed(() => cfg.value.voice)
+const lessonModel = computed(() => (TALK_MODELS.includes(cfg.value.model) ? cfg.value.model : ''))          // 'auto' или другая модель в уроке — первая из списка
 onMounted(() => { if (!p?.idle) loadModels(); if (p?.mini && props.part === 'body') demo() })
 // Миниатюра в меню «Exercise» (24.11.2026): экран «в работе» — разговор идёт, в чате видно, чем вариант отличается:
 // рация — облачко «Transcribe Live пишет…», обычный разговор — текстом. Без сети и микрофона
@@ -57,21 +58,26 @@ watch(() => p?.idle, (v) => { if (!v) loadModels() })
 // 21.11.2026: выбираются в подвале (part="fb"), «Оценивать речь» — вверху экрана; состояние общее — prefs.js
 // голос и модель — из JSON экрана; в редакторе пилюля меняет сам экран, у ученика — только это открытие (prefs.js)
 const editor = inEditor()
-const pick = computed(() => (editor ? '' : tp.pick)), vpick = computed(() => (editor ? '' : tp.voice))
-const vSel = computed(() => vpick.value || voice.value)
+const pick = computed(() => (!editor && TALK_MODELS.includes(tp.pick) ? tp.pick : '')), vpick = computed(() => (editor ? '' : tp.voice))
+const curModel = computed(() => pick.value || lessonModel.value || models.value[0] || '')
+const vSel = computed(() => fitVoice(curModel.value, vpick.value || voice.value))          // старая модель новый голос не умеет — Kore
 // в редакторе: совпало с умолчанием (код ← настройки курса) — поле экрана убрать, иначе записать
 const base = () => talkCfg({ ptt: props.step.ptt, lang: props.step.lang })
 function onVoice(v) { if (editor) setF('voice', v === base().voice ? '' : v); else setVPick(v === voice.value ? '' : v) }
 function onModel(v) { if (editor) setF('model', (v || 'auto') === base().model ? '' : v || 'auto'); else setPick(v === lessonModel.value ? '' : v) }
 // надписи на «таблетках» подвала — коротко (список под ними — полный)
 const pickName = computed(() => liveName(pick.value || lessonModel.value || models.value[0] || ''))
-const vShort = computed(() => { const n = vpick.value || voice.value, v = VOICES.find((x) => x[0] === n); return v ? `${n} ${v[1] === 'женский' ? '♀' : '♂'}` : n })
-const vName = (n) => { const v = VOICES.find((x) => x[0] === n); return v ? `${v[0]} · ${v[1] === 'женский' ? '♀' : '♂'} ${v[2]}` : n }
+const vShort = computed(() => { const n = vSel.value, x = sexOf(n); return x ? `${n} ${x === 'женский' ? '♀' : '♂'}` : n })
+const groups = computed(() => voiceGroups(curModel.value, lang.value))
+const known = computed(() => groups.value.some((g) => g.items.some((v) => v[0] === voice.value)))
+const vName = (v) => `${v[0]}${v[1] ? (v[1] === 'женский' ? ' · ♀' : ' · ♂') : ''} ${v[2]}`
 const think = (m) => /think/i.test(m)
 // язык разговора — польский: расшифровка и голос закреплены, перед ролью — «замок» (lock): иначе Live-модель сама угадывает язык
 // и с акцентом «слышит» русский (20.11.2026)
 // 21.11.2026: язык — из JSON экрана (lang: "pl-PL" | "en-US" | "es-ES"), по нему же умолчания роли, замок PL / EN и подсказки
 const lang = computed(() => cfg.value.lang)          // в модель — явно (startTalk → languageCode)
+// список голосов — из Google; миниатюра на холсте (idle) не спрашивает
+watch(() => p?.idle, (v) => { if (!v) loadVoices(firstKey()) }, { immediate: true })
 const L = computed(() => LANGS[lang.value])
 const defPrompt = computed(() => talkCfg({ lang: lang.value }).prompt)
 function setF(k, v) { if (v) props.step[k] = v; else delete props.step[k]; ed.changed() }
@@ -125,10 +131,10 @@ async function start() {
   if (!key) { err.value = 'Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini»'; unqueue(); return }
   let m = pick.value || lessonModel.value
   if (ptt.value && m === DUPLEX) m = ''          // рацию Duplex не умеет
-  if (!m) { const l = await liveModels(key); m = l[0] }
+  if (!m) m = TALK_MODELS[0]
   used.value = m
   if (!m) { err.value = 'Google не дал этому ключу ни одной Live-модели'; unqueue(); return }
-  usedV.value = vpick.value || voice.value
+  usedV.value = fitVoice(m, vpick.value || voice.value)
   const c = cfg.value
   mkCtl(); logT0 = Date.now(); lg('app', `подключаюсь · ${liveName(m)} · голос ${usedV.value} · ${lang.value}${ptt.value ? ' · рация' : ''}`)
   sess = startTalk({ key, model: m, voice: usedV.value, lang: lang.value, system: talkSystem(c), opener: queued.value ? '' : c.opener, manual: ptt.value,
@@ -540,7 +546,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
       <label class="tl">Роль Gemini <small>видит только ИИ · пусто — консул на Карту поляка</small></label>
       <textarea class="tp" :value="step.prompt || ''" :placeholder="defPrompt" rows="6" spellcheck="false" @pointerdown.stop @keydown.stop @input="setF('prompt', $event.target.value)" />
       <div class="trow" @pointerdown.stop>
-        <label>Голос <select :value="voice" @change="setF('voice', $event.target.value === 'Kore' ? '' : $event.target.value)"><option v-for="v in VOICES" :key="v[0]" :value="v[0]">{{ v[0] }} · {{ v[1] === 'женский' ? '♀' : '♂' }} {{ v[2] }}</option></select></label>
+        <label>Голос <select :value="voice" @change="setF('voice', $event.target.value === 'Kore' ? '' : $event.target.value)"><option v-if="!known" :value="voice">{{ voice }}</option><optgroup v-for="g in groups" :key="g.label" :label="g.label"><option v-for="v in g.items" :key="v[0]" :value="v[0]">{{ vName(v) }}</option></optgroup></select></label>
         <label>Модель <select :value="lessonModel" @change="setF('model', $event.target.value)"><option value="">авто{{ models[0] ? ' · ' + liveName(models[0]) : '' }}</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ think(m) ? ' — думает дольше' : '' }}</option></select></label>
       </div>
       <p class="tn">Речь уходит в модель сырым звуком (без распознавания браузером), язык закреплён. Разговор идёт ключами Gemini из профиля того, кто открыл урок (Live API, без лимита запросов). Лучше в наушниках. Все настройки модели (замок языка, первая реплика, пауза, температура, шумодав) — в JSON экрана, кнопка «{ }».</p>
@@ -605,7 +611,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
         </div>
         <div class="dnote">
           <span class="dn1">{{ st === 'ended' ? 'Разговор завершён. ' : '' }}Gemini — это ИИ и может ошибаться. Пожалуйста, перепроверяйте ответы.</span>
-          <span class="dn2"><button v-if="st === 'live'" type="button" class="dnb end" @click="stop">Завершить</button><label v-if="models.length" class="dnb dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить модель можно после завершения разговора' : 'Модель разговора'">{{ pickName }}<select :value="pick || lessonModel" :disabled="anyBusy" aria-label="Модель" @change="onModel($event.target.value)"><option value="">авто · {{ liveName(models[0]) }}{{ !editor && !lessonModel ? ' · из урока' : '' }}</option><option v-if="lessonModel && !models.includes(lessonModel)" :value="lessonModel">{{ liveName(lessonModel) }} · из урока</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ !editor && m === lessonModel ? ' · из урока' : '' }}{{ think(m) ? ' — думает дольше, отвечает с паузой' : '' }}</option></select></label><label class="dnb dv dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить голос можно после завершения разговора' : 'Голос Gemini'">{{ vShort }}<select :value="vSel" :disabled="anyBusy" aria-label="Голос" @change="onVoice($event.target.value)"><option v-if="!VOICES.some((x) => x[0] === voice)" :value="voice">{{ voice }} · из урока</option><optgroup label="Женские"><option v-for="v in VOICES.filter((x) => x[1] === 'женский')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup><optgroup label="Мужские"><option v-for="v in VOICES.filter((x) => x[1] === 'мужской')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label></span>
+          <span class="dn2"><button v-if="st === 'live'" type="button" class="dnb end" @click="stop">Завершить</button><label v-if="models.length" class="dnb dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить модель можно после завершения разговора' : 'Модель разговора'">{{ pickName }}<select :value="pick || lessonModel" :disabled="anyBusy" aria-label="Модель" @change="onModel($event.target.value)"><option value="">авто · {{ liveName(models[0]) }}{{ !editor && !lessonModel ? ' · из урока' : '' }}</option><option v-if="lessonModel && !models.includes(lessonModel)" :value="lessonModel">{{ liveName(lessonModel) }} · из урока</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ !editor && m === lessonModel ? ' · из урока' : '' }}{{ think(m) ? ' — думает дольше, отвечает с паузой' : '' }}</option></select></label><label class="dnb dv dsel" :class="{ off: anyBusy }" :title="anyBusy ? 'Сменить голос можно после завершения разговора' : 'Голос Gemini'">{{ vShort }}<select :value="vSel" :disabled="anyBusy" aria-label="Голос" @change="onVoice($event.target.value)"><option v-if="!known && fitVoice(curModel, voice) === voice" :value="voice">{{ voice }} · из урока</option><optgroup v-for="g in groups" :key="g.label" :label="g.label"><option v-for="v in g.items" :key="v[0]" :value="v[0]">{{ vName(v) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label></span>
         </div>
           <div v-if="pop" class="pop" role="dialog" aria-label="Настройки разговора" @wheel.stop>
             <div v-if="st === 'live'" class="pmic" title="Громкость вашего микрофона"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg><div class="pbar"><i :style="{ width: (muted ? 0 : Math.min(100, level * 180)) + '%' }" /></div></div>
@@ -623,9 +629,8 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
               <select :value="pick || lessonModel" :disabled="tp.busy[step.id]" aria-label="Модель" @change="onModel($event.target.value)"><option value="">авто · {{ liveName(models[0]) }}{{ !editor && !lessonModel ? ' · из урока' : '' }}</option><option v-if="lessonModel && !models.includes(lessonModel)" :value="lessonModel">{{ liveName(lessonModel) }} · из урока</option><option v-for="m in models" :key="m" :value="m">{{ liveName(m) }}{{ !editor && m === lessonModel ? ' · из урока' : '' }}{{ think(m) ? ' — думает дольше, отвечает с паузой' : '' }}</option></select></label>
             <label class="po" :class="{ off: anyBusy }" :title="editor ? 'Голос Gemini — пишется в экран (voice в JSON)' : 'Голос Gemini — из урока; выбор здесь — только на этот раз'"><span><b>Голос</b></span>
               <select :value="vSel" :disabled="anyBusy" aria-label="Голос" @change="onVoice($event.target.value)">
-                <option v-if="!VOICES.some((x) => x[0] === voice)" :value="voice">{{ voice }} · из урока</option>
-                <optgroup label="Женские"><option v-for="v in VOICES.filter((x) => x[1] === 'женский')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup>
-                <optgroup label="Мужские"><option v-for="v in VOICES.filter((x) => x[1] === 'мужской')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label>
+                <option v-if="!known && fitVoice(curModel, voice) === voice" :value="voice">{{ voice }} · из урока</option>
+                <optgroup v-for="g in groups" :key="g.label" :label="g.label"><option v-for="v in g.items" :key="v[0]" :value="v[0]">{{ vName(v) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label>
             <div v-if="C?.net?.length" class="net pnet" aria-live="polite"><span v-for="x in C.net" :key="x.k" class="nt" :class="x.st" :title="x.name + ' — ' + x.txt"><i class="nd" /><b>{{ x.name }}</b> {{ x.txt }}<em v-if="x.st === 'busy'" class="dd"><i>.</i><i>.</i><i>.</i></em></span>
               <button v-if="C?.log?.length" type="button" class="jb" :class="{ on: logOpen }" title="Журнал Live: что ушло в модель и что она ответила" @click="logOpen = !logOpen">Журнал · {{ C.log.length }}</button></div>
           </div>
@@ -678,9 +683,8 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
         <label class="pill" :class="{ off: anyBusy }" :title="editor ? 'Голос Gemini — пишется в экран (voice в JSON)' : 'Голос Gemini — из урока; выбор здесь — только на этот раз'">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg><span class="pv">{{ vShort }}</span>
           <select :value="vSel" :disabled="anyBusy" aria-label="Голос" @change="onVoice($event.target.value)">
-            <option v-if="!VOICES.some((x) => x[0] === voice)" :value="voice">{{ voice }} · из урока</option>
-            <optgroup label="Женские"><option v-for="v in VOICES.filter((x) => x[1] === 'женский')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup>
-            <optgroup label="Мужские"><option v-for="v in VOICES.filter((x) => x[1] === 'мужской')" :key="v[0]" :value="v[0]">{{ vName(v[0]) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label>
+            <option v-if="!known && fitVoice(curModel, voice) === voice" :value="voice">{{ voice }} · из урока</option>
+            <optgroup v-for="g in groups" :key="g.label" :label="g.label"><option v-for="v in g.items" :key="v[0]" :value="v[0]">{{ vName(v) }}{{ !editor && v[0] === voice ? ' · из урока' : '' }}</option></optgroup></select></label>
       </div>
       <div v-if="C?.net?.length" class="net" aria-live="polite"><span v-for="x in C.net" :key="x.k" class="nt" :class="x.st" :title="x.name + ' — ' + x.txt"><i class="nd" /><b>{{ x.name }}</b> {{ x.txt }}<em v-if="x.st === 'busy'" class="dd"><i>.</i><i>.</i><i>.</i></em></span>
         <button v-if="C?.log?.length" type="button" class="jb" :class="{ on: logOpen }" title="Журнал Live: что ушло в модель и что она ответила" @click="logOpen = !logOpen">Журнал · {{ C.log.length }}</button></div>
