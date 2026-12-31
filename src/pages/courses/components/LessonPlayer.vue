@@ -562,9 +562,10 @@ providePlay(reactive({
 .single .go { background: var(--surface); color: var(--hint); cursor: default; font-size: 13px; padding: 9px 16px }
 .single .top { padding-top: 14px }
 /* «назад» — такой же круглый 36px, как кнопки справа (PresenceBar .cur): общий хедер — назад · кружки урока · ряд кнопок */
-.lp.dm .top > .back-btn, .lp.dm .top > .x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--hint); box-shadow: 0 2px 10px rgba(0, 0, 0, .1), 0 0 0 1px rgba(0, 0, 0, .04); cursor: pointer }
-.lp.dm .top > .back-btn:hover, .lp.dm .top > .x:hover { background: var(--card); color: var(--text) }
-.lp.dm .top > .back-btn svg, .lp.dm .top > .x svg { width: 18px; height: 18px }
+/* «назад» — та же квадратная кнопка в рамке, что везде (BackButton); здесь свой стиль только у крестика */
+.lp.dm .top > .x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--hint); box-shadow: 0 2px 10px rgba(0, 0, 0, .1), 0 0 0 1px rgba(0, 0, 0, .04); cursor: pointer }
+.lp.dm .top > .x:hover { background: var(--card); color: var(--text) }
+.lp.dm .top > .x svg { width: 18px; height: 18px }
 .lp.dm .top { align-items: flex-end; padding-top: 8px; padding-bottom: 2px } .lp.dm .top > :first-child:not(.dots) { margin-bottom: 4px }
 .lp.dm:not(.embedded):not(.single) .top { position: relative; padding-top: 2px; padding-bottom: 0 }          /* высота шапки одна при любой ширине (раньше до 900px было 8px + 2px — шапка выше) */
 .lp.dm:not(.embedded):not(.single) .body { padding-top: 12px }
