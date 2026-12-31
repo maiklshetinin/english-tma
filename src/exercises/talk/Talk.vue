@@ -973,4 +973,5 @@ const voiceNow = () => ({ mine: muted.value ? 0 : Math.min(1, level.value * 1.8)
 .dta.said::placeholder { font-style: italic }
 .dock.live .drow > .dk.wv.act, .dock.connecting .drow > .dk.wv.act, .dock.live .drow > .dk.wv.act:hover:not(:disabled), .dock.connecting .drow > .dk.wv.act:hover:not(:disabled) { width: auto; padding: 0 10px; border-radius: 10px; background: var(--surface); color: var(--text); animation: none }
 .stl { font-size: 14px; white-space: nowrap } .stl b { margin-right: 6px; letter-spacing: 1px; color: #2d5aa8 }
+.dock:not(.big) .drow > .dk.act:hover:not(:disabled) { margin-top: 0; margin-bottom: 0 }          /* наведение на волну не должно растягивать поле */
 </style>
