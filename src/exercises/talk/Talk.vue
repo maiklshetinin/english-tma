@@ -653,19 +653,19 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
             <span v-if="st === 'live'" class="dt">{{ sec }}</span>
             <template v-if="dict">
 <div class="dw" role="img" aria-label="Идёт запись"><i v-for="(v, k) in dictWave" :key="k" :style="{ height: 2 + v * 18 + 'px' }" /></div>
-<button type="button" class="dk stp" :disabled="dict === 'send'" aria-label="Остановить диктовку" title="Остановить — текст останется в поле" @click="dictStop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" /></svg></button>
+<button type="button" class="dk stp" :disabled="dict === 'send'" aria-label="Остановить диктовку" title="Остановить — текст останется в поле" @click="dictStop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /></svg></button>
 <button type="button" class="dk snd act" :disabled="dict === 'send'" aria-label="Отправить" title="Отправить сразу" @click="dictSend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg></button>
 </template>
 <template v-else>
 <button type="button" class="dk mc" :class="{ on: muted }" :disabled="st === 'connecting' || (st !== 'live' && !hasKeys)" :aria-label="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать'" :title="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать — текст появится в поле'" @click="st === 'live' ? mute() : dict ? dictStop() : dictStart()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /><path v-if="st === 'live' && muted" d="M4 4l16 16" /></svg></button>
-            <button type="button" class="dk chev" :class="{ on: pop }" aria-label="Нейросеть и настройки" :aria-expanded="pop" title="Нейросеть, голос, транскрипция, проверка" @click="pop = !pop">{{ pickName || 'Настройки' }}</button>
             <button v-if="canSend" type="button" class="dk snd" :disabled="!hasKeys" aria-label="Отправить" title="Отправить (Enter)" @click="sendText"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5" /></svg></button>
-            <button type="button" class="dk wv act" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Голосовой режим — разговор с Gemini'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
+            <button type="button" class="dk wv act" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Голосовой режим — разговор с Gemini'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect v-if="st === 'live' || st === 'connecting'" x="4" y="4" width="16" height="16" rx="2.5" style="fill: currentColor; stroke: none" /><path v-else d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
 </template>
           </div>
         </div>
         <div class="dnote">
           <span class="dn1">{{ st === 'ended' ? 'Разговор завершён. ' : '' }}Gemini — это ИИ и может ошибаться. Пожалуйста, перепроверяйте ответы.</span>
+          <span class="dn2"><button type="button" class="chev mdl" :class="{ on: pop }" aria-label="Нейросеть и настройки" :aria-expanded="pop" title="Нейросеть, голос, транскрипция, проверка" @click="pop = !pop"><b>{{ pickName || 'Настройки' }}</b> {{ vSel }}</button></span>
         </div>
           <div v-if="pop" class="pop" role="dialog" aria-label="Настройки разговора" @wheel.stop>
             <div v-if="st === 'live'" class="pmic" title="Громкость вашего микрофона"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg><div class="pbar"><i :style="{ width: (muted ? 0 : Math.min(100, level * 180)) + '%' }" /></div></div>
@@ -904,7 +904,26 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .dock .drow > .dw ~ .dk { width: 36px; height: 36px; margin: 2px; border-radius: 10px }
 .dock .drow > .dw ~ .dk.snd { background: #c6613f; color: #fff }
 .dock .drow > .dw ~ .dk.stp { width: 44px; height: 44px; margin: 0 2px; border-radius: 12px } .dock .drow > .dw ~ .dk.stp svg { width: 30px; height: 30px }
-.dock .drow > .dk.chev { order: 5; width: auto; margin: 0; padding: 0 10px; border-radius: 10px; font: inherit; font-size: 14px; white-space: nowrap }
+.dock .drow > .dk.wv.act, .dock .drow > .dk.wv.act:hover:not(:disabled) { background: transparent; color: var(--text) } .dock .drow > .dk.wv.act:hover:not(:disabled) { background: var(--surface) }
+.dock.live .drow > .dk.wv.act, .dock.connecting .drow > .dk.wv.act, .dock.live .drow > .dk.wv.act:hover:not(:disabled), .dock.connecting .drow > .dk.wv.act:hover:not(:disabled) { border-radius: 10px; background: #c6613f; color: #fff }
+/* голосовой режим в цветах Claude: терракотовый перелив по эквалайзеру и кнопке */
+.dock .eq i { animation: clsh 1.8s ease-in-out infinite }
+.dock .eq i:nth-child(7n+1) { animation-delay: -1.56s }
+.dock .eq i:nth-child(7n+2) { animation-delay: -1.30s }
+.dock .eq i:nth-child(7n+3) { animation-delay: -1.04s }
+.dock .eq i:nth-child(7n+4) { animation-delay: -0.78s }
+.dock .eq i:nth-child(7n+5) { animation-delay: -0.52s }
+.dock .eq i:nth-child(7n+6) { animation-delay: -0.26s }
+@keyframes clsh { 0%, 100% { background-color: #c6613f } 50% { background-color: #eeb39a } }
+.dock.live .drow > .dk.wv.act, .dock.connecting .drow > .dk.wv.act, .dock.live .drow > .dk.wv.act:hover:not(:disabled), .dock.connecting .drow > .dk.wv.act:hover:not(:disabled) { background: linear-gradient(110deg, #c6613f, #e8977a, #c6613f) 0 0 / 250% 100%; animation: clbg 2.4s linear infinite }
+@keyframes clbg { to { background-position: -250% 0 } }
+@media (prefers-reduced-motion: reduce) { .dock .eq i, .dock .drow > .dk.wv.act { animation: none !important } .dock .eq i { background-color: #c6613f } }
+/* низкое поле в одну строку, пропорции как у Claude: около 46 px */
+.dock:not(.big) { padding-top: 4px; padding-bottom: 4px }
+.dock:not(.big) .dta { height: 36px; min-height: 36px; padding-top: 6px; padding-bottom: 6px }
+.dock:not(.big) .drow > .dk { width: 36px; height: 36px; margin-top: 0; margin-bottom: 0 }
+.dock:not(.big) .drow > .eq { height: 36px } .dock:not(.big) .drow > .dt { line-height: 36px }
+.mdl { border: 0; border-radius: 8px; background: transparent; padding: 4px 8px; font: inherit; font-size: 14px; font-weight: 400; color: var(--hint); white-space: nowrap; cursor: pointer } .mdl b { font-weight: 600; color: var(--text) } .mdl:hover, .mdl.on { background: var(--surface) }
 .dw i { flex: none; width: 2px; border-radius: 2px; background: var(--hint) }
 .dk.chev { width: 26px; margin-left: -8px; color: var(--hint) } .dk.chev svg { width: 18px; height: 18px }
 .dk.act, .dk.act:hover:not(:disabled) { width: 36px; height: 36px; margin: 2px; background: linear-gradient(135deg, var(--acc2), var(--acc)); color: #fff }          /* отправить и «разговор идёт» — акцентный кружок, как у Claude */
