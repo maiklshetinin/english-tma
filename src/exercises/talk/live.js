@@ -213,6 +213,7 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
   }
   async function startMic() {
     mic = await navigator.mediaDevices.getUserMedia(micOpts(false))
+    if (done) return mic.getTracks().forEach((t) => t.stop())          // остановили, пока браузер включал микрофон
     ctx = new AudioContext({ sampleRate: 16000 })
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })))
     src = ctx.createMediaStreamSource(mic); node = new AudioWorkletNode(ctx, 'tma-mic'); src.connect(node)
@@ -232,6 +233,7 @@ export function startTranscribe({ key, model = STT_MODEL, lang = 'pl-PL', rec = 
     let m; try { m = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()) } catch { return }
     if (m.setupComplete) {
       ready = true
+      if (done) return
       if (ownMic) { try { await startMic() } catch (err) { return stop(err?.name === 'NotAllowedError' ? 'Нет доступа к микрофону — разрешите его в браузере' : 'Микрофон не запустился: ' + (err?.message || err)) } }
       else while (pre.length) sendPcm(pre.shift())
       on.state?.('live'); return

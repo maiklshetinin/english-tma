@@ -126,6 +126,7 @@ function onScroll() {
 function toEnd(smooth = true) { bind(); const b = sc(); if (b) { b.scrollTo({ top: b.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); atEnd.value = true } }
 async function start() {
   if (st.value === 'connecting' || st.value === 'live') return
+  dictDrop()
   err.value = ''; note.value = ''; dropNotes(); lines.value = []; atEnd.value = true; resetEval()
   const key = firstKey()
   if (!key) { err.value = 'Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini»'; unqueue(); return }
@@ -207,10 +208,11 @@ onBeforeUnmount(attClear)
 // Сообщение в чат (13.12.2026, поле ввода как у Claude): можно писать, а не только говорить. Enter — отправить, Shift+Enter — новая строка
 // (на телефоне Enter — новая строка). Идёт разговор — текст (и картинка) уходят в Live как реплика ученика; разговора ещё нет — он начинается,
 // а написанное уходит первой репликой (queued). Картинку можно вставить из буфера (Ctrl+V) или перетащить на поле
+const dict = ref('')          // диктовка: '' | 'connecting' | 'on'
 const draft = ref(''), taEl = ref(null), queued = ref(null)          // queued: { t, a } — ждёт соединения
 const hasText = computed(() => !!draft.value.trim())
 const canSend = computed(() => hasText.value || !!att.value)
-const taPh = computed(() => st.value === 'connecting' ? 'Подключаюсь к Gemini…' : 'Напишите сообщение…')
+const taPh = computed(() => dict.value ? (dict.value === 'on' ? 'Говорите…' : 'Включаю микрофон…') : st.value === 'connecting' ? 'Подключаюсь к Gemini…' : 'Напишите сообщение…')
 const tall = ref(false)          // «большое» поле: текст не в одну строку или есть картинка — текст сверху на всю ширину, кнопки рядом снизу (как у Claude). Раз стало большим — таким и остаётся, пока поле не опустеет (иначе от смены ширины прыгало бы туда-сюда)
 function grow() {
   const e = taEl.value; if (!e) return
@@ -257,8 +259,34 @@ function deliver(t, a) {
   atEnd.value = true; nextTick(() => toEnd(false))
   return true
 }
+// Диктовка (микрофон, пока разговора нет): голос → текст в поле ввода; отправляет человек сам
+let dictS = null, dictTok = 0
+function dictStop() { dictS?.stop(); dictS = null; dict.value = '' }          // последние слова ещё допишутся
+function dictDrop() { dictTok++; dictStop() }          // сообщение ушло — опоздавшие слова в поле не возвращать
+async function dictStart() {
+  const key = firstKey()
+  if (!key) { err.value = 'Нужен ключ Gemini — добавьте его в профиле, раздел «Ключи Gemini»'; return }
+  const tok = ++dictTok
+  err.value = ''; dict.value = 'connecting'
+  const model = await sttModel(key)
+  if (tok !== dictTok || !dict.value) return
+  let said = draft.value.trim(), part = ''
+  const put = () => { draft.value = [said, part.trim()].filter(Boolean).join(' '); nextTick(grow) }
+  dictS = startTranscribe({ key, model, lang: lang.value, extra: reqOf(cfg.value, 'transcribe'), on: {
+    state: (s, info) => {
+      if (tok !== dictTok) return
+      if (s === 'live' && !info) dict.value = 'on'
+      if (s === 'error') { err.value = 'Диктовка: ' + info; dictS = null; dict.value = '' }
+      if (s === 'ended') { dictS = null; dict.value = '' }
+    },
+    interim: (t) => { if (tok !== dictTok) return; part = t; put() },
+    final: (t) => { if (tok !== dictTok) return; said = [said, t.trim()].filter(Boolean).join(' '); part = ''; put() },
+  } })
+}
+onBeforeUnmount(dictDrop)
 function sendText() {
   const t = draft.value.trim(), a = att.value; if ((!t && !a) || !hasKeys.value) return
+  dictDrop()
   draft.value = ''; docState.value = null; nextTick(grow)
   if (a) { if (a.url) URL.revokeObjectURL(a.url); att.value = null }
   const pack = a ? (a.doc ? { doc: a.doc, name: a.name } : { im: a.im, name: a.name }) : null
@@ -600,10 +628,10 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
           <div class="drow" @click.self="taEl?.focus()">
             <button type="button" class="dk pl" :disabled="imgBusy" aria-label="Прикрепить файл" title="Прикрепить картинку, PDF или JSON — Gemini увидит или прочитает и ответит" @click="pickImage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
             <input ref="fileEl" type="file" accept="image/*,application/pdf,.pdf,application/json,.json" class="fi" tabindex="-1" aria-hidden="true" @change="onImage" />
-            <textarea ref="taEl" v-model="draft" class="dta" rows="1" :placeholder="taPh" aria-label="Сообщение Gemini" spellcheck="false" enterkeyhint="send" @input="grow" @keydown="onTaKey" @keyup.stop @paste="onPaste" />
+            <textarea ref="taEl" v-model="draft" :readonly="!!dict" class="dta" rows="1" :placeholder="taPh" aria-label="Сообщение Gemini" spellcheck="false" enterkeyhint="send" @input="grow" @keydown="onTaKey" @keyup.stop @paste="onPaste" />
             <div v-if="st === 'live' || st === 'connecting'" ref="eqEl" class="eq" :class="[eqWho, { cn: st === 'connecting' }]" role="img" :aria-label="st === 'connecting' ? 'Подключаюсь к Gemini' : muted ? 'Микрофон выключен' : 'Эквалайзер голоса'"><i v-for="k in EQ_N" :key="k" /></div>
             <span v-if="st === 'live'" class="dt">{{ sec }}</span>
-            <button type="button" class="dk mc" :class="{ on: muted }" :disabled="st === 'connecting' || (st !== 'live' && !hasKeys)" :aria-label="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : 'Говорить голосом'" :title="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : 'Говорить голосом'" @click="st === 'live' ? mute() : start()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /><path v-if="st === 'live' && muted" d="M4 4l16 16" /></svg></button>
+            <button type="button" class="dk mc" :class="{ on: muted, rec: dict }" :disabled="st === 'connecting' || (st !== 'live' && !hasKeys)" :aria-label="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать'" :title="st === 'live' ? (muted ? 'Включить микрофон' : 'Выключить микрофон') : dict ? 'Остановить диктовку' : 'Диктовать — текст появится в поле'" :aria-pressed="!!dict" @click="st === 'live' ? mute() : dict ? dictStop() : dictStart()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /><path v-if="st === 'live' && muted" d="M4 4l16 16" /></svg></button>
             <button type="button" class="dk chev" :class="{ on: pop }" aria-label="Настройки" :aria-expanded="pop" title="Настройки: модель, голос, проверка" @click="pop = !pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button>
             <button v-if="canSend" type="button" class="dk snd" :disabled="!hasKeys" aria-label="Отправить" title="Отправить (Enter)" @click="sendText"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5" /></svg></button>
             <button type="button" class="dk wv" :class="{ act: st === 'live' || st === 'connecting', lead: canSend && st !== 'live' && st !== 'connecting' }" :disabled="st === 'idle' || st === 'ended' ? !hasKeys : false" :aria-label="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор'" :title="st === 'live' || st === 'connecting' ? 'Завершить разговор' : 'Начать разговор с Gemini голосом'" @click="st === 'live' || st === 'connecting' ? stop() : start()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></button>
@@ -840,6 +868,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .dk svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .dk:hover:not(:disabled), .dk.on { background: var(--surface) } .dk:disabled { opacity: .4; cursor: default }
 .dk.on:not(.act) { color: var(--acc) }
+.dk.rec, .dk.rec:hover:not(:disabled) { background: #d93025; color: #fff }
 .dk.chev { width: 26px; margin-left: -8px; color: var(--hint) } .dk.chev svg { width: 18px; height: 18px }
 .dk.act, .dk.act:hover:not(:disabled) { width: 36px; height: 36px; margin: 2px; background: linear-gradient(135deg, var(--acc2), var(--acc)); color: #fff }          /* отправить и «разговор идёт» — акцентный кружок, как у Claude */
 .dk.act svg { width: 20px; height: 20px }
