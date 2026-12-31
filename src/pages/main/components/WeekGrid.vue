@@ -398,6 +398,8 @@ html[data-theme='dark'] .dsum.ok { color: var(--green) }
 .chip .pr.minus { display: block; color: var(--red-d) }      /* после .done .pr — красный и у проведённой группы с одной отменой */
 /* Группа: без правого отступа, чтобы сумма помещалась */
 @media (min-width: 720px) { .chip.group:not(.hasmin) { padding-right: 0 } }
+/* сумма с минусом у группы прижата к правому краю ячейки: длинная заезжает влево на аватарки, а не обрезается */
+@media (min-width: 720px) { .chip.group .tx:has(.minus) { position: absolute; right: 3px; z-index: 5; text-align: right; text-shadow: 0 0 3px var(--card), 0 0 3px var(--card) } }
 /* Галочка «проведён» — как в GitHub: белая галочка в зелёном кружке */
 .chip .tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #1f883d } .chip .tick.x { background: #cf222e } .chip .tick.q { background: var(--orange); color: #fff; font-size: 11px; font-weight: 900; line-height: 1 } .chip .tick svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }  /* время в ячейке не пишем — только бирка «:30», если урок не с начала часа */
 .more { position: absolute; top: -6px; right: -4px; font-style: normal; font-size: 10px; font-weight: 900; background: var(--orange); color: #fff; border-radius: 99px; padding: 1px 5px }
