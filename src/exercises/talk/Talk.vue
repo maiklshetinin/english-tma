@@ -209,7 +209,7 @@ onBeforeUnmount(attClear)
 // (на телефоне Enter — новая строка). Идёт разговор — текст (и картинка) уходят в Live как реплика ученика; разговора ещё нет — он начинается,
 // а написанное уходит первой репликой (queued). Картинку можно вставить из буфера (Ctrl+V) или перетащить на поле
 const dict = ref('')          // диктовка: '' | 'connecting' | 'on' | 'send'
-const dictWave = ref(Array(140).fill(0))
+const dictWave = ref(Array(200).fill(0))
 // модель транскрипции: список — из ключа, выбор запоминается в браузере (общий для диктовки и рации)
 const STT_KEY = 'tma.talk.stt'
 const sttList = ref([])
@@ -269,8 +269,8 @@ function deliver(t, a) {
   return true
 }
 // Диктовка (микрофон, пока разговора нет): голос → текст в поле ввода; отправляет человек сам
-let dictS = null, dictTok = 0
-function dictStop() { dictS?.stop(); dictS = null; dict.value = '' }          // последние слова ещё допишутся
+let dictS = null, dictTok = 0, dictTm = 0
+function dictStop() { clearInterval(dictTm); dictS?.stop(); dictS = null; dict.value = '' }          // последние слова ещё допишутся
 function dictDrop() { dictTok++; dictStop() }          // сообщение ушло — опоздавшие слова в поле не возвращать
 async function dictStart() {
   const key = firstKey()
@@ -279,17 +279,20 @@ async function dictStart() {
   err.value = ''; dict.value = 'connecting'
   const model = await pickStt(key)
   if (tok !== dictTok || !dict.value) return
-  dictWave.value = Array(140).fill(0)
+  dictWave.value = Array(200).fill(0)
+  let lvl = 0          // полоски бегут по своему таймеру (каждые 50 мс), а не по кускам звука (раз в 100 мс)
+  clearInterval(dictTm)
+  dictTm = setInterval(() => { if (!dict.value || tok !== dictTok) return clearInterval(dictTm); dictWave.value = [...dictWave.value.slice(1), lvl] }, 50)
   let said = draft.value.trim(), part = ''
-  const put = () => { draft.value = [said, part.trim()].filter(Boolean).join(' '); nextTick(grow) }
-  dictS = startTranscribe({ key, model, lang: '', on: {          // lang '' — язык определяет сама модель
+  const put = () => { draft.value = [said, part.trim()].filter(Boolean).join(' '); nextTick(() => { grow(); if (taEl.value) taEl.value.scrollTop = taEl.value.scrollHeight }) }
+  dictS = startTranscribe({ key, model, lang: lang.value, extra: reqOf(cfg.value, 'transcribe'), on: {          // язык зашит в тип упражнения (pl / en / es)
     state: (s, info) => {
       if (tok !== dictTok) return
       if (s === 'live' && !info) dict.value = 'on'
       if (s === 'error') { err.value = 'Диктовка: ' + info; dictS = null; dict.value = '' }
       if (s === 'ended' && dict.value !== 'send') { dictS = null; dict.value = '' }
     },
-    level: (v) => { if (tok === dictTok) dictWave.value = [...dictWave.value.slice(1), v] },
+    level: (v) => { if (tok === dictTok) lvl = v },
     interim: (t) => { if (tok !== dictTok) return; part = t; put() },
     final: (t) => { if (tok !== dictTok) return; said = [said, t.trim()].filter(Boolean).join(' '); part = ''; put() },
   } })
@@ -649,7 +652,7 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
             <div v-if="st === 'live' || st === 'connecting'" ref="eqEl" class="eq" :class="[eqWho, { cn: st === 'connecting' }]" role="img" :aria-label="st === 'connecting' ? 'Подключаюсь к Gemini' : muted ? 'Микрофон выключен' : 'Эквалайзер голоса'"><i v-for="k in EQ_N" :key="k" /></div>
             <span v-if="st === 'live'" class="dt">{{ sec }}</span>
             <template v-if="dict">
-<div class="dw" role="img" aria-label="Идёт запись"><i v-for="(v, k) in dictWave" :key="k" :style="{ height: 3 + v * 22 + 'px' }" /></div>
+<div class="dw" role="img" aria-label="Идёт запись"><i v-for="(v, k) in dictWave" :key="k" :style="{ height: 2 + v * 18 + 'px' }" /></div>
 <button type="button" class="dk stp" :disabled="dict === 'send'" aria-label="Остановить диктовку" title="Остановить — текст останется в поле" @click="dictStop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg></button>
 <button type="button" class="dk snd act" :disabled="dict === 'send'" aria-label="Отправить" title="Отправить сразу" @click="dictSend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg></button>
 </template>
@@ -895,7 +898,11 @@ onBeforeUnmount(() => cancelAnimationFrame(eqRaf))
 .dk.stp { background: var(--surface) } .dk.stp svg { fill: currentColor }
 .dta[readonly] { font-style: italic; color: var(--hint) }
 .dw { order: 1; flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden }
-.dw i { flex: none; width: 3px; border-radius: 2px; background: var(--hint) }
+/* диктовка как у Claude: серый курсив сверху (3 строки), снизу волна и две квадратные кнопки — стоп и отправить */
+.dock .dta[readonly] { font-style: italic; color: var(--hint); max-height: 5.6em; overflow-y: auto }
+.dock .drow > .dw ~ .dk { width: 36px; height: 36px; margin: 2px; border-radius: 10px }
+.dock .drow > .dw ~ .dk.snd { background: #c6613f; color: #fff }
+.dw i { flex: none; width: 2px; border-radius: 2px; background: var(--hint) }
 .dk.chev { width: 26px; margin-left: -8px; color: var(--hint) } .dk.chev svg { width: 18px; height: 18px }
 .dk.act, .dk.act:hover:not(:disabled) { width: 36px; height: 36px; margin: 2px; background: linear-gradient(135deg, var(--acc2), var(--acc)); color: #fff }          /* отправить и «разговор идёт» — акцентный кружок, как у Claude */
 .dk.act svg { width: 20px; height: 20px }

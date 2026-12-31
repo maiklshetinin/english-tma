@@ -9,8 +9,9 @@ const CK = 'tma.talk.voices'
 const rd = () => { try { return JSON.parse(localStorage.getItem(CK)) ?? { at: 0, list: [] } } catch { return { at: 0, list: [] } } }
 export const catalog = ref(rd().list)
 
-// голос из расширенной библиотеки: имя начинается с локали («pl-pl-…»), у классических — просто имя («Kore»)
-export const isLibrary = (id) => /^[a-z]{2,3}-[a-z0-9]{2,3}-/i.test(id)
+// 30 классических голосов есть у всех моделей; всё остальное — расширенная библиотека (по виду имени не угадываем)
+const CLASSIC = new Set('achernar achird algenib algieba alnilam aoede autonoe callirrhoe charon despina enceladus erinome fenrir gacrux iapetus kore laomedeia leda orus puck pulcherrima rasalgethi sadachbia sadaltager schedar sulafat umbriel vindemiatrix zephyr zubenelgenubi'.split(' '))
+export const isLibrary = (id) => !CLASSIC.has(String(id).toLowerCase())
 // библиотеку умеют Gemini Live 1, Gemini 4 и новее
 export const hasLibrary = (m) => /^gemini-(live-\d+$|([4-9]|\d{2,})(\.\d+)?-)/.test(m)
 export const fitVoice = (m, v) => (!hasLibrary(m) && isLibrary(v) ? 'Kore' : v)
@@ -45,7 +46,7 @@ export function voiceGroups(model, lang) {
   const all = catalog.value, l = String(lang).toLowerCase()
   const classic = all.filter((v) => !isLibrary(v.id))
   const sets = [['', classic.length ? classic.map(row) : VOICES]]
-  if (hasLibrary(model)) sets.unshift([`Новые (${lang}) · `, all.filter((v) => isLibrary(v.id) && v.lang === l).map(row)])
+  if (hasLibrary(model)) sets.unshift([`Новые (${lang}) · `, all.filter((v) => isLibrary(v.id) && String(v.lang || v.id.slice(0, 5)).toLowerCase().replace('_', '-') === l).map(row)])
   return sets.flatMap(([head, list]) => [['женский', 'Женские'], ['мужской', 'Мужские'], ['', 'Другие']]
     .map(([sex, name]) => ({ label: head + name, items: list.filter((v) => v[1] === sex) })).filter((g) => g.items.length))
 }
