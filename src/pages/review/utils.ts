@@ -84,6 +84,16 @@ export function previewOf(m: RMem | undefined, t: number, cfg: Pick<AlgoCfg, 're
     return { g, minutes: step ? Math.max(1, (c.due.getTime() - at) / 60_000) : 0, days: step ? 0 : Math.max(1, Math.round(c.scheduled_days)) }
   })
 }
+/** Что будет после каждой из четырёх оценок (подсказка на кнопках): когда вернётся, какими будут кнопки в тот раз и сроки,
+ *  если дальше каждый раз «Хорошо». Считаем, что повторяют вовремя — ровно в срок. Ничего не записывает */
+export function forecastOf(m: RMem | undefined, t: number, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT) {
+  return previewOf(m, t, cfg).map(o => {
+    let x = rate(m, o.g, t, cfg, true)
+    const due = x.due!, next = previewOf(x, due, cfg), then: { minutes: number; days: number }[] = []
+    for (let k = 0; k < 3; k++) { const p = previewOf(x, x.due!, cfg)[2]; then.push({ minutes: p.minutes, days: p.days }); x = rate(x, 3, x.due!, cfg, true) }
+    return { ...o, due, next, then }
+  })
+}
 /** Записи до FSRS: память — из истории ответов (она хранится от новых к старым) */
 export function replay(x: Pick<RItem, 'hist'> & { kind?: RKind }, cfg: Pick<AlgoCfg, 'retention' | 'maxDays'> = ALGO_DEFAULT): RMem | undefined {
   let m: RMem | undefined

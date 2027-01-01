@@ -12,6 +12,8 @@ import { sfxResult, sfxTick } from '../../../composables/useSfx'
 import BackButton from '../../../components/BackButton.vue'
 import WordPop from './WordPop.vue'
 import RepeatHist from '../../../components/RepeatHist.vue'
+import GradeHint from '../../../components/GradeHint.vue'
+import { useGradeHint } from '../../../composables/useGradeHint'
 import { review as rvStore, toggleFav, algo } from '../../review/store'
 import { keyOf, previewOf, gradeName } from '../../review/utils'
 import { fmtSpan } from '../../../utils/fsrs'
@@ -323,6 +325,8 @@ const kpBar = computed(() => ((step.value?.kind === 'kp' && !!st.kp) || rated(st
 const needGrade = computed(() => rated(step.value) && st.grade == null)          // у карточки нет подсказки по проценту — без оценки дальше не идём
 const kpCur = computed(() => st.grade ?? st.kp?.grade ?? null)          // что уйдёт: нажатая вручную, иначе подсвеченная по проценту
 const kpOpts = computed(() => (kpBar.value ? previewOf(props.mem?.(step.value), Date.now(), { retention: algo.retention, maxDays: algo.maxDays }).map(o => ({ ...o, name: gradeName(o.g), span: fmtSpan(o.minutes, o.days) })) : []))
+// подсказка над кнопкой оценки: что будет, если нажать (мышь — навели, клавиатура — фокус, телефон — долгое нажатие)
+const hint = useGradeHint(kpBar)
 // «Повторяется N-й раз»: у оценки по кнопкам ответ до «Продолжить» ещё не записан (kpHold) — прибавляем его к счётчику
 const repItem = computed(() => (st.done && props.track && !props.single && !props.embedded && !props.edit && step.value ? props.itemOf?.(step.value) ?? null : null))
 const repHeld = computed(() => kpBar.value)
@@ -477,7 +481,8 @@ providePlay(reactive({
       <!-- как в Busuu: подвал выезжает зелёным или красным, значок ✓ / ✕ «выпрыгивает», звук — useSfx (выключается в Профиле) -->
       <span v-if="fbState" :key="fbState + i" class="mk" aria-hidden="true"><svg v-if="fbState === 'good'" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><svg v-else viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></span>
       <span class="fb"><component :is="ex.view" v-if="ex" :step="step" part="fb" /><RepeatHist v-if="repItem || repHeld" :key="step.id" :item="repItem" :held="repHeld" :took="st.took" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" /><small v-if="st.took != null && st.done && !single && !embedded" class="ftk" title="Время выполнения до результата: в голосовых и текстовых — с первого нажатия, в остальных — с открытия упражнения (скрытая вкладка не считается). Оно и пишется в журнал; урок — сумма таких времён">время выполнения — {{ tookT }}</small></span>
-      <span v-if="kpBar" class="grs" role="group" aria-label="Как вспомнилось"><button v-for="o in kpOpts" :key="o.g" type="button" class="gb" :class="['g' + o.g, { on: kpCur === o.g, sug: st.kp?.grade === o.g }]" :title="st.grade == null && st.kp?.grade === o.g ? 'Подсказано по проценту — «Продолжить» запишет её' : o.name" @click="grade(o.g)"><b>{{ o.name }}</b><small>{{ o.span }}</small></button></span>
+      <span v-if="kpBar" class="grs" role="group" aria-label="Как вспомнилось"><button v-for="o in kpOpts" :key="o.g" type="button" class="gb" :class="['g' + o.g, { on: kpCur === o.g, sug: st.kp?.grade === o.g }]" :aria-describedby="hint.at.value?.g === o.g ? 'grade-hint' : undefined" @pointerenter="hint.enter(o.g, $event)" @pointerleave="hint.leave" @pointerdown="hint.down(o.g, $event)" @pointerup="hint.up" @pointercancel="hint.up" @focus="hint.focus(o.g, $event)" @blur="hint.hide" @contextmenu.prevent @click="hint.click(o.g, $event, rated(step)) && grade(o.g)"><b>{{ o.name }}</b><small>{{ o.span }}</small></button></span>
+      <GradeHint v-if="kpBar && hint.at.value" :key="step.id" :g="hint.at.value.g" :anchor="hint.at.value.el" :mem="mem?.(step)" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" :again="rated(step)" :suggested="st.grade == null && st.kp?.grade === hint.at.value.g" />
       <template v-if="embedded && isFinal"><button class="go ghost" @click="emit('restart')">↺ Заново</button><button class="go" @click="emit('full')">Во весь экран</button></template>
       <template v-else-if="needCheck && !single && chatKp" />          <!-- «Ответ по смыслу»: «Проверить» внутри строки ввода (Kp.vue) -->
       <button v-else-if="needCheck && !single" class="go" :disabled="!canCheck" @click="checkAny">{{ defOf(step.kind)?.play?.checkText ?? 'Проверить' }}</button>
@@ -555,6 +560,7 @@ providePlay(reactive({
 /* «Ответ по смыслу»: 4 кнопки оценки FSRS (как в «Словах») — подсвечена та, что подсказал процент; нажал другую — уйдёт она */
 .grs { display: flex; gap: 6px }
 .gb { display: grid; gap: 1px; min-width: 78px; padding: 6px 10px; border: 2px solid transparent; border-radius: 14px; background: var(--surface); font: inherit; text-align: center; line-height: 1.2; cursor: pointer; transition: background .12s, border-color .12s }
+.gb { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }          /* долгое нажатие открывает подсказку, а не выделяет текст */
 .gb b { font-size: 13px; font-weight: 800 } .gb small { font-size: 11px; font-weight: 600; color: var(--hint) }
 .gb.g1 b { color: var(--red-d, #d33) } .gb.g2 b { color: #c77800 } .gb.g3 b { color: #128a55 } .gb.g4 b { color: var(--blue-d, #1c7ed6) }
 .gb.g1.on { border-color: var(--red, #ff4b4b); background: var(--red-l, #ffe5e5) } .gb.g2.on { border-color: #ff9600; background: #fff1dc } .gb.g3.on { border-color: #2dbd7e; background: #e3fbef } .gb.g4.on { border-color: var(--blue, #1cb0f6); background: #e0f4ff }
