@@ -3,6 +3,7 @@
 // кружки заданий с теми же значками, «Сейчас»). Нажал урок — он запускается во весь экран, как в Busuu; кружок и фото — тоже во весь экран.
 // Ничего не правит: править — «Открыть в редакторе». Курсы — с сервера (без сервера — один курс из этого браузера, как в редакторе).
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, provide } from 'vue'
+import { useCourseScroll } from '../../../composables/useCourseScroll'
 import { useRouter, useRoute } from 'vue-router'
 import { API, apiRequest, fb, isDemo } from '../../../firebase'
 import { theme } from '../../../composables/useTelegram'
@@ -65,7 +66,7 @@ const screens = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'экран' : [
 const state = (x) => (x.n < done.value ? 'done' : x.n === done.value ? 'current' : 'todo')
 
 async function loadCourse(id) {
-  open.value = null; peek.value = null; course.value = null; if (!id) return
+  scroll.pause(); open.value = null; peek.value = null; course.value = null; if (!id) return
   loading.value = true
   try {
     if (props.student) { const r = await apiRequest(`/my/courses/${id}`); if (!r.ok) throw new Error(`(${r.status})`); const d = await r.json(); course.value = d; run.value = d.run }
@@ -77,7 +78,7 @@ async function loadCourse(id) {
       if (self) run.value = q?.ok ? await q.json() : { done: 0, lessons: {} }
     }
   } catch (e) { err.value = e.message } finally { loading.value = false }
-  nextTick(() => { restore(); scrollToLast() })
+  nextTick(() => { restore(); resumeScroll(id) })
 }
 
 // путь: юниты с заданиями; прогресс курса — сколько заданий уже пройдено (как его видит ученик)
@@ -186,21 +187,15 @@ function tap(x) {
   if (x.type === 'video' || x.type === 'photo') { inline.value = inline.value === x.id ? null : x.id; return }
   peek.value = peek.value === x.id ? null : x.id          // всё остальное — карточкой под заданием, без перехода на отдельную страницу
 }
-function go(x, at = 0) { histSnap.value = x.virtual || props.of ? null : (ltOf(x)?.steps ?? null); rememberLast(x); startLog(x); startAt.value = at; peek.value = null; open.value = x; t0 = Date.now(); misses.clear(); for (const k in snap) delete snap[k]; for (const k in rvLog) delete rvLog[k] }
-// ── Лента сама приматывается к последнему уроку, где был (08.12.2026) ──
-// id последнего открытого урока хранится в браузере (tma.lastLesson.<курс>); открыли курс — лента встаёт на нём, нет такого — на «Сейчас».
-// Адрес с ?l= (перезагрузка внутри урока) не трогаем: там урок открывается сам. «Повторение» и «Повторить навыки» (virtual) не запоминаем.
-const LASTK = (id) => 'tma.lastLesson.' + id
-const readLast = (id) => { try { return localStorage.getItem(LASTK(id)) || '' } catch { return '' } }
-function rememberLast(x) { if (!x || x.virtual || props.of || !props.id) return; try { localStorage.setItem(LASTK(props.id), x.id) } catch { /* приватный режим */ } }
+function go(x, at = 0) { histSnap.value = x.virtual || props.of ? null : (ltOf(x)?.steps ?? null); startLog(x); startAt.value = at; peek.value = null; open.value = x; t0 = Date.now(); misses.clear(); for (const k in snap) delete snap[k]; for (const k in rvLog) delete rvLog[k] }
+// ── Лента открывается там, где её прокрутили в прошлый раз (composables/useCourseScroll) ──
+// Курс тут ещё не прокручивали — встаём на «Сейчас» (если он уже начат). В «пути ученика» из его карточки (of) не трогаем.
 const rootEl = ref(null)
-function scrollToLast() {
-  if (!urlOn() || route.query.l || !rootEl.value) return
-  const all = units.value.flatMap((u) => u.tasks), last = all.find((t) => t.id === readLast(props.id))
-  const target = last ?? (done.value > 0 ? all.find((t) => t.n === done.value) : null)          // нет запомненного — на «Сейчас» (если курс уже начат)
-  if (!target) return
-  const row = [...rootEl.value.querySelectorAll('.vrow[data-tid]')].find((r) => r.dataset.tid === target.id); if (!row) return
-  requestAnimationFrame(() => row.scrollIntoView?.({ block: 'center', behavior: 'auto' }))          // после раскладки — иначе высота рядов выше ещё не известна
+const scroll = useCourseScroll(rootEl)
+function resumeScroll(id) {
+  if (!urlOn() || id !== props.id || !course.value) return          // пока грузили, выбрали другой курс
+  const now = done.value > 0 ? units.value.flatMap((u) => u.tasks).find((t) => t.n === done.value) : null
+  scroll.resume(id, now?.id)
 }
 // «Повторить навыки» (как Review skills в Busuu, 18.11.2026) — у пройденного урока: короткая тренировка только по нему, до RV_MAX заданий:
 //  1) экраны урока, где ученик ошибался или которым по алгоритму пора (память экрана), — сначала забытые;
