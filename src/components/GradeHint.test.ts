@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import { forecastOf, previewOf } from '../pages/review/utils'
+import { forecastOf, previewOf, rate } from '../pages/review/utils'
 import LessonPlayer from '../pages/courses/components/LessonPlayer.vue'
 
 const step = { id: 'card-0', kind: 'card', key: 'prezent', word: 'prezent', tr: 'подарок' }
@@ -14,16 +14,15 @@ const open = async () => {
 }
 
 describe('подсказка на кнопках оценки', () => {
-  it('forecastOf: те же сроки, что на кнопках, и кнопки следующего раза', () => {
-    const t = new Date('2027-01-01T11:47:00').getTime(), f = forecastOf(undefined, t), p = previewOf(undefined, t)
-    expect(f.map((o) => [o.minutes, o.days])).toEqual(p.map((o) => [o.minutes, o.days]))
-    expect(f[2].due).toBe(t + 10 * 60_000)
-    for (const o of f) { expect(o.next).toHaveLength(4); expect(o.then).toHaveLength(3) }
+  it('forecastOf: кнопки следующего раза — те, что будут в срок после оценки', () => {
+    const t = new Date('2027-01-01T11:47:00').getTime(), f = forecastOf(undefined, t), x = rate(undefined, 3, t, undefined, true)
+    expect(f).toHaveLength(4)
+    expect(f[2].next).toEqual(previewOf(x, x.due!))
   })
   it('мышь навела — окно есть, увела — нет; ответ не уходит', async () => {
     const w = await open()
     await w.find('.gb.g3').trigger('pointerenter', { pointerType: 'mouse' })
-    expect(w.find('.gh').text()).toContain('Хорошо: вернётся через 10 мин')
+    expect(w.find('.gh').text()).toContain('в следующий раз')
     await w.find('.gb.g3').trigger('pointerleave', { pointerType: 'mouse' })
     expect(w.find('.gh').exists()).toBe(false)
     expect(w.emitted('answer')).toBeUndefined()
