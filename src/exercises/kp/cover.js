@@ -47,6 +47,33 @@ const foldD = (w) => lowD(w).normalize('NFD').replace(/\p{M}/gu, '').replace(/ł
  *  Только так: «Mikołajki» и «Mikołaja» — РАЗНЫЕ слова (общее начало «Mikołaj» ещё не совпадение), раньше по первым 5 буквам открывались оба */
 const sameWord = (w, t) => { if (w === t) return true; const [a, b] = w.length <= t.length ? [w, t] : [t, w]; return a.length >= 5 && b.length - a.length <= 3 && b.startsWith(a) }
 
+// ── Номера пунктов («1.» … «10.» в начале строки) ──
+// Сказал номер — цифрой или словом («dwa», «drugi», «drugiej») — открылся ОДИН такой номер, первый по тексту; сказал ещё раз — следующий.
+// Формы перечислены целиком: «czwartek», «piątek», «dwanaście» номерами не считаются (без диакритики, как после foldD)
+const ORD = '(y|a|e|ego|ej|ym)'
+const POINT_PL = ['jed(en|na|no|nego|nej|nym)|pierwsz(y|a|e|ego|ej|ym)', 'dwa|dwie|dwoch|dwu|drug(i|a|ie|iego|iej|im)', 'trzy|trzech|trzec(i|ia|ie|iego|iej|im)',
+  'cztery|czterech|czwart' + ORD, 'piec|pieciu|piat' + ORD, 'szesc|szesciu|szost' + ORD, 'siedem|siedmiu|siodm' + ORD, 'osiem|osmiu|osm' + ORD,
+  'dziewiec|dziewieciu|dziewiat' + ORD, 'dziesiec|dziesieciu|dziesiat' + ORD].map((x) => new RegExp(`^(${x})$`))
+// «dwudziestego czwartego», «dwa tysiące», «pierwszego maja» — это число или дата из рассказа, не номер пункта
+const BEFORE = /^(dwadziesc|dwudziest|trzydzie|czterdzie|piecdzie|szescdzie|siedemdzie|osiemdzie|dziewiecdzie|sto$|dwiescie|trzysta|czterysta|\p{L}+set$|tysi|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)/u
+const AFTER = /^(tysi|stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|wrzesnia|pazdziernika|listopada|grudnia)/
+const pointSaid = (list, j, n, en) => {
+  const t = list[j]
+  if (numOf(t, en) === String(n)) return true
+  if (!(en ? numEn(n).includes(t) : POINT_PL[n - 1].test(t))) return false
+  return !BEFORE.test(list[j - 1] ?? '') && (en || !AFTER.test(list[j + 1] ?? ''))
+}
+/** Номера слов эталона, которые — номера пунктов: «1.» … «10.» (или «1)») первым в строке */
+function pointsOf(text) {
+  const at = new Map(); let i = 0
+  for (const line of text.split('\n')) {
+    const ws = splitD(line).filter((x) => stemD(x.w)), m = /^(10|[1-9])[.)]$/.exec(ws[0]?.w ?? '')
+    if (m) at.set(i, +m[1])
+    i += ws.length
+  }
+  return at
+}
+
 /** Слова эталона, открытые по совпадению с расшифровкой. text — строка расшифровки.
  *  Слабая проверка (05.12.2026): сказанное слово открывает ОДНО слово эталона — каждое слово речи «тратится»,
  *  поэтому «Mikołajki» не откроет заодно и «Mikołaja», а одно «Mikołaja» — только первое такое слово эталона, не все.
@@ -61,19 +88,49 @@ export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL
   const said0 = splitD(en ? shorten(String(text ?? ''), String(ideal ?? '')) : String(text ?? '')), raw = said0.map((x) => x.w)
   const list = raw.map(foldD)          // выровнено с raw (пустые после свёртки — как есть)
   const pool = list.map((t) => ({ t, used: false, on: false }))          // on — подсветить в чате (зачтено)
-  const toks = list.filter(Boolean), exact = new Set(toks), digits = toks.map((t) => numOf(t, en)).filter(Boolean)
-  const digPre = digits.flatMap(nums), hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0))          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
+  const hit = words.map((_, i) => !!prev?.[i]), tail = words.map((_, i) => (prev?.[i] ? prevTail?.[i] || 0 : 0))          // 06.12.2026: prev — уже открытые слова: открытое не закрывается (расшифровка могла измениться/очиститься)
   const sentEnd = (j) => /[.!?]$/.test(words[j].w)          // слово последнее в предложении
   const near = (i) => [i - 1 >= 0 && !sentEnd(i - 1) ? i - 1 : -1, i + 1 < words.length && !sentEnd(i) ? i + 1 : -1].filter((j) => j >= 0)
   // слово эталона берёт себе слово речи: сначала точное, потом с другим окончанием; взяли — другим словам эталона оно уже не достанется
   const take = (fw) => { const t = pool.find((x) => !x.used && x.t === fw) || pool.find((x) => !x.used && sameWord(fw, x.t)); if (!t) return false; t.used = t.on = true; return true }
+  // 0) номера пунктов — раньше всех слов: они и в тексте стоят раньше
+  const points = pointsOf(plainD(ideal))
+  points.forEach((n, i) => {
+    const j = pool.findIndex((x, k) => !x.used && pointSaid(list, k, n, en))
+    if (j >= 0) { pool[j].used = pool[j].on = true; hit[i] = true }
+  })
+  // Числа тоже «тратят» сказанное: одно сказанное — одно место в эталоне.
+  // Часть числа — варианты его начала («24» = «dwudziest…» + «czwart…»); сказанное цифрами помнит, какие части ещё не отданы
+  const partsOf = (n) => (!en && n > 20 && n < 100 && n % 10 ? [numPre(n - (n % 10)), numPre(n % 10)] : [nums(n)]).filter((p) => p.length)
+  const left = new Map()
+  const takeNum = (num) => {
+    const same = pool.find((x) => !x.used && numOf(x.t, en) === num)
+    if (same) { same.used = same.on = true; return true }
+    const found = []
+    for (const part of partsOf(+num)) {
+      const t = pool.find((x) => !x.used && !found.includes(x) && x.t && part.some((p) => numHit(x.t, p)))
+      if (!t) return false
+      found.push(t)
+    }
+    for (const t of found) t.used = t.on = true
+    return found.length > 0
+  }
+  // в эталоне слово-числительное («drugim»), а расшифровка написала цифру («2»)
+  const takeDigit = (fw) => pool.some((t) => {
+    const n = numOf(t.t, en); if (!n || (t.used && !left.has(t))) return false
+    const parts = left.get(t) ?? partsOf(+n), k = parts.findIndex((part) => part.some((p) => numHit(fw, p)))
+    if (k < 0) return false
+    left.set(t, parts.filter((_, m) => m !== k)); t.used = t.on = true
+    return true
+  })
   // 1) сильные: 5+ букв, числа
   words.forEach((x, i) => {
+    if (points.has(i)) return
     const lw = lowD(x.w), fw = foldD(x.w)
     const num = numOf(lw, en)
-    if (num) { if (digits.includes(num) || nums(num).some((p) => toks.some((t) => numHit(t, p)))) hit[i] = true; return }
+    if (num) { if (takeNum(num)) hit[i] = true; return }
     if (take(fw)) { hit[i] = true; tail[i] = 0 }          // сказано целиком — размытие снимается
-    else if (digPre.length && digPre.some((p) => numHit(fw, p)) && fw.length >= 3) hit[i] = true
+    else if (fw.length >= 3 && takeDigit(fw)) hit[i] = true
   })
   // 1б) 06.12.2026: «почти слово» — не совпали 1–2 ПОСЛЕДНИЕ буквы (5+ букв, общее начало ≥ 3 и ≥ длина−2): слово открывается, а несовпавшие последние буквы остаются размытыми (tail[i] — сколько).
   // Уже открытое с размытым хвостом (в т.ч. из прошлого раза) тоже «тратит» своё слово речи — иначе то же слово речи открыло бы ещё одно слово эталона
@@ -98,15 +155,7 @@ export function directCover(ideal, text, prev = [], prevTail = [], lang = 'pl-PL
   // 2) 1–2 буквы («w», «z») распознавание часто глотает: открываем, если слово зажато между двумя открытыми
   const h2 = [...hit]
   words.forEach((x, i) => {
-    if (!hit[i] && foldD(x.w).length < 3 && i > 0 && !sentEnd(i - 1) && h2[i - 1] && !sentEnd(i) && h2[i + 1]) hit[i] = true
-  })
-  // подсветка в чате: обычные слова уже отмечены в take; числа слова речи не «тратят» — на каждое открытое число подсвечиваем одно слово
-  words.forEach((x, i) => {
-    const lw = lowD(x.w), num = numOf(lw, en)
-    if (!hit[i] || !num) return
-    const pre = [lw, ...nums(num).map(foldD)]
-    const t = pool.find((p) => !p.on && p.t && (p.t === lw || numOf(p.t, en) === num || pre.slice(1).some((q) => numHit(p.t, q))))
-    if (t) t.on = true
+    if (!hit[i] && !points.has(i) && foldD(x.w).length < 3 && i > 0 && !sentEnd(i - 1) && h2[i - 1] && !sentEnd(i) && h2[i + 1]) hit[i] = true
   })
   const marks = raw.map((w, j) => ({ w, g: said0[j].g, on: pool[j].on }))
   const missed = []; let run = []
