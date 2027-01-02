@@ -44,9 +44,10 @@ const props = defineProps({
   mini: Boolean,                                          // миниатюра экрана (ExerciseMini): всё по порядку, без случайностей и клавиш — тот же экран, только уменьшенный
   mem: { type: Function, default: null },                 // память экрана в Review: step → { s, d, last, … } | undefined — по ней подписаны 4 кнопки оценки у «Ответа по смыслу»
   itemOf: { type: Function, default: null },              // вся запись Review этого экрана — для «Повторяется N-й раз» в подвале
+  canLater: Boolean,                                      // «Повторить сейчас»: кнопка «Позже» — отложить экран без оценки
   edit: Boolean,                                          // правка на ветке (LessonRail): тот же экран, поля правятся на месте; подвал — от ветки (slot foot)
 })
-const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step', 'passed', 'word'])
+const emit = defineEmits(['close', 'done', 'next', 'restart', 'full', 'answer', 'miss', 'step', 'passed', 'word', 'later'])
 
 const i = ref(props.start), t0 = Date.now(), endT = ref(0)
 const dn = (d) => (d < 10 ? String(Math.round(d * 10) / 10).replace('.', ',') : Math.round(d)) + ' дн'      // память слова (стабильность FSRS) в днях
@@ -278,6 +279,7 @@ function next() {
   if (later.value && !(kp && kpBack.has(cur.value))) { seq.value.push(cur.value); if (kp) kpBack.add(cur.value) }
   i.value++
 }
+function postpone() { emit('later', step.value); i.value++ }
 const answer = computed(() => step.value?.opts?.[step.value.ans ?? 0])
 watch(isFinal, (f) => { if (f) exClose() })
 const time = computed(() => { const s = props.stats ? props.stats.sec : Math.round(spent.value / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })          // урок — сумма времён выполнения упражнений (24.11.2026)
@@ -481,6 +483,7 @@ providePlay(reactive({
       <!-- как в Busuu: подвал выезжает зелёным или красным, значок ✓ / ✕ «выпрыгивает», звук — useSfx (выключается в Профиле) -->
       <span v-if="fbState" :key="fbState + i" class="mk" aria-hidden="true"><svg v-if="fbState === 'good'" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><svg v-else viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></span>
       <span class="fb"><component :is="ex.view" v-if="ex" :step="step" part="fb" /><RepeatHist v-if="repItem || repHeld" :key="step.id" :item="repItem" :held="repHeld" :took="st.took" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" /><small v-if="st.took != null && st.done && !single && !embedded" class="ftk" title="Время выполнения до результата: в голосовых и текстовых — с первого нажатия, в остальных — с открытия упражнения (скрытая вкладка не считается). Оно и пишется в журнал; урок — сумма таких времён">время выполнения — {{ tookT }}</small></span>
+      <button v-if="canLater && (!st.done || needGrade)" type="button" class="lat" title="Повторю позже — без оценки" @click="postpone">Позже</button>
       <span v-if="kpBar" class="grs" role="group" aria-label="Как вспомнилось"><button v-for="o in kpOpts" :key="o.g" type="button" class="gb" :class="['g' + o.g, { on: kpCur === o.g, sug: st.kp?.grade === o.g }]" :aria-describedby="hint.at.value?.g === o.g ? 'grade-hint' : undefined" @pointerenter="hint.enter(o.g, $event)" @pointerleave="hint.leave" @pointerdown="hint.down(o.g, $event)" @pointerup="hint.up" @pointercancel="hint.up" @focus="hint.focus(o.g, $event)" @blur="hint.hide" @contextmenu.prevent @click="hint.click(o.g, $event, rated(step)) && grade(o.g)"><b>{{ o.name }}</b><small>{{ o.span }}</small></button></span>
       <GradeHint v-if="kpBar && hint.at.value" :key="step.id" :g="hint.at.value.g" :anchor="hint.at.value.el" :mem="mem?.(step)" :cfg="{ retention: algo.retention, maxDays: algo.maxDays }" />
       <template v-if="embedded && isFinal"><button class="go ghost" @click="emit('restart')">↺ Заново</button><button class="go" @click="emit('full')">Во весь экран</button></template>
@@ -560,6 +563,8 @@ providePlay(reactive({
 /* «Ответ по смыслу»: 4 кнопки оценки FSRS (как в «Словах») — подсвечена та, что подсказал процент; нажал другую — уйдёт она */
 .grs { display: flex; gap: 6px }
 .gb { display: grid; gap: 1px; min-width: 78px; padding: 6px 10px; border: 2px solid transparent; border-radius: 14px; background: var(--surface); font: inherit; text-align: center; line-height: 1.2; cursor: pointer; transition: background .12s, border-color .12s }
+.lat { flex: none; min-height: 44px; padding: 0 18px; border: 2px solid var(--border); border-radius: 22px; background: transparent; color: var(--hint); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer }
+.foot.deck .lat { height: 54px; border-radius: 12px }
 .gb { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }          /* долгое нажатие открывает подсказку, а не выделяет текст */
 .gb b { font-size: 13px; font-weight: 800 } .gb small { font-size: 11px; font-weight: 600; color: var(--hint) }
 .gb.g1 b { color: var(--red-d, #d33) } .gb.g2 b { color: #c77800 } .gb.g3 b { color: #128a55 } .gb.g4 b { color: var(--blue-d, #1c7ed6) }

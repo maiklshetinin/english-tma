@@ -3,6 +3,7 @@
 // кружки заданий с теми же значками, «Сейчас»). Нажал урок — он запускается во весь экран, как в Busuu; кружок и фото — тоже во весь экран.
 // Ничего не правит: править — «Открыть в редакторе». Курсы — с сервера (без сервера — один курс из этого браузера, как в редакторе).
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, provide } from 'vue'
+import { useLater } from '../../../composables/useLater'
 import { useCourseScroll } from '../../../composables/useCourseScroll'
 import { useRouter, useRoute } from 'vue-router'
 import { API, apiRequest, fb, isDemo } from '../../../firebase'
@@ -327,6 +328,7 @@ const screenItem = (step) => { if (step.key) return review.items[step.key]
   const h = homeOf(step); return h && cid.value ? review.items[screenKey(cid.value, h.id, step.id)] : undefined }
 const onWord = (w) => addWord(w, { lesson: homeOf(curStep.value)?.title, course: course.value?.title, courseId: cid.value })
 const onAnswer = (a) => {
+  later.answered(a.step.id, hitsOf(a.step, a).map((h) => keyOf(h.text)))
   if (a.took != null) (tooks[a.step.id] ??= {})[a.pos ?? 0] = a.took
   if (a.step.key) { answerWord(a.step.key, a.grade); return }          // своё слово — оценка в словарь; в журнал не пишем
   if (logged(a.step)) rlog?.answer(a.step.id, { ok: a.ok ?? null, text: a.text, score: a.score, took: a.took })          // took — время выполнения от плеера
@@ -383,6 +385,8 @@ function repeatOf(u) {
   const packed = packByKind(list)
   return { id: 'rv-' + u.id, type: 'repeat', title: 'Повторение', virtual: true, list: packed, steps: sessionOf(packed).map(o => o.st), words: words.size, screens: packed.filter(o => o.kind === 'screen').length, next: next === Infinity ? null : next, started }
 }
+const later = useLater(computed(() => props.id))
+const laterKey = (o) => (o.kind === 'word' ? 'w:' + keyOf(o.w) : 's:' + o.st.id)
 const repeats = computed(() => Object.fromEntries(units.value.map(u => [u.id, repeatOf(u)])))
 // 30.11.2026: «сегодня в 18:30» / «завтра в 09:15» — когда подойдёт следующее повторение (дальше — «через N дн»)
 const hhmm = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
@@ -410,9 +414,20 @@ const repeatAll = computed(() => {
   const list = packByKind(rs.flatMap(r => r.list).filter(o => (seen.has(o.st.id) ? false : (seen.add(o.st.id), true)))
     .sort((a, b) => (a.pct ?? -1) - (b.pct ?? -1)))
   const nexts = rs.map(r => r.next).filter(Boolean)
-  return { id: 'rv-all', type: 'repeat', title: 'Повторение', virtual: true, list, steps: sessionOf(list).map(o => o.st), started: rs.some(r => r.started),
-    words: rs.reduce((a, r) => a + (r.words || 0), 0), screens: list.filter(o => o.kind === 'screen').length, next: nexts.length ? Math.min(...nexts) : null }
+  // отложенные («Повторю позже») — отдельно: не в списке, не в счётчике и не в кнопке «Повторить»
+  const parked = (o) => !props.of && later.has(laterKey(o))
+  const active = list.filter(o => !parked(o)), aside = list.filter(parked)
+  return { id: 'rv-all', type: 'repeat', title: 'Повторение', virtual: true, list: active, later: aside, steps: sessionOf(active).map(o => o.st), started: rs.some(r => r.started),
+    words: Math.max(0, rs.reduce((a, r) => a + (r.words || 0), 0) - aside.filter(o => o.kind === 'word').length), screens: active.filter(o => o.kind === 'screen').length, next: nexts.length ? Math.min(...nexts) : null }
 })
+const laterOpen = ref(true)
+function goLater(k = 0) {
+  const all = repeatAll.value.later; if (props.of || !all[k]) return
+  const order = [...all.slice(k), ...all.slice(0, k)]
+  go({ ...repeatAll.value, list: all, steps: sessionOf(order).map((o) => o.st) })
+}
+// «Позже» прямо в упражнении: в кармашек, без оценки
+function onLater(step) { const o = open.value?.list?.find((x) => x.st.id === step.id); if (o) later.park(laterKey(o), step.id) }
 // Фильтр «Повторить сейчас» по виду упражнения (card, kp, …): список, время и кнопка «Повторить» — только по выбранному
 const rvKind = ref(null)
 const rvKinds = computed(() => { const n = {}; for (const o of repeatAll.value.list) n[o.st.kind] = (n[o.st.kind] ?? 0) + 1; return Object.entries(n).map(([k, c]) => ({ k, n: c })) })
@@ -588,6 +603,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
         <div class="rpt-t">
           <b>Повторить сейчас</b>
           <p v-if="repeatAll.steps.length">Со всего курса — в какой бы главе ни был: {{ repeatAll.words ? repeatAll.words + ' ' + plural(repeatAll.words, 'слово', 'слова', 'слов') : '' }}{{ repeatAll.words && repeatAll.screens ? ' и ' : '' }}{{ repeatAll.screens ? repeatAll.screens + ' ' + plural(repeatAll.screens, 'упражнение', 'упражнения', 'упражнений') : '' }} · по алгоритму FSRS</p>
+          <p v-else-if="repeatAll.later.length">Всё отложено на потом — лежит в кармашке.</p>
           <p v-else>Повторять пока нечего — всё свежее{{ repeatAll.next ? `, следующее ${relWhen(repeatAll.next)}` : '' }}.</p>
         </div>
         <span v-if="repeatAll.steps.length" class="rpn">{{ repeatAll.list.length }}</span>
@@ -599,10 +615,17 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
           <button v-for="f in rvKinds" :key="f.k" type="button" :class="{ on: rvShown !== repeatAll && rvKind === f.k }" :aria-pressed="rvShown !== repeatAll && rvKind === f.k" @click="pickKind(f.k, $event)"><i :style="{ background: kindColor({ kind: f.k }) }" />{{ f.k }} {{ f.n }}</button>
         </div>
           <small v-if="rvShown.steps.length">≈ {{ lessonMin(rvShown.steps) }} мин</small></div>
-        <ul v-if="rvShown.list.length" class="rpl" :style="rvShown !== repeatAll && rvH ? { height: rvH + 'px' } : null"><li v-for="(o, k) in rvShown.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(rvShown, k)" @keydown.enter="goRepeatAt(rvShown, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em></li></ul>
+        <ul v-if="rvShown.list.length" class="rpl" :style="rvShown !== repeatAll && rvH ? { height: rvH + 'px' } : null"><li v-for="(o, k) in rvShown.list" :key="o.st.id" :class="{ pick: !of }" :role="of ? null : 'button'" :tabindex="of ? null : 0" :title="of ? null : 'Пройти это упражнение'" @click="goRepeatAt(rvShown, k)" @keydown.enter="goRepeatAt(rvShown, k)"><i :style="{ background: kindColor(o.st) }" :title="exName(o.st)" /><b>{{ o.w || '—' }}</b><bdi v-if="unitOfTask(o.t.id)?.title" class="pc" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ unitOfTask(o.t.id).title }}</bdi><svg v-if="unitOfTask(o.t.id)?.title" class="ar a1" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><bdi class="pn" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.t.title }}</bdi><svg class="ar a2" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" /></svg><code class="kb" :style="{ color: kindColor(o.st) }" :title="[unitOfTask(o.t.id)?.title, o.t.title, exName(o.st)].filter(Boolean).join(' › ')">{{ o.st.kind }}</code><em>{{ o.pct == null ? 'ошибка' : o.pct + '%' }}</em><button v-if="!of" type="button" class="lb" title="Повторю позже" :aria-label="'Повторю позже: ' + (o.w || exName(o.st))" @click.stop="later.park(laterKey(o), o.st.id)" @keydown.enter.stop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" /></svg></button></li></ul>
         <p v-if="repeatAll.list.length > 1 && !of" class="psub">Нажмите любое упражнение — можно проходить в любом порядке. За раз — до {{ RV_MAX }} одного типа.</p>
         <button v-if="repeatAll.steps.length && !of" class="pgo" @click="goRepeat(rvShown)">Повторить</button>
-        <p v-else-if="!repeatAll.steps.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
+        <p v-else-if="!repeatAll.steps.length && !repeatAll.later.length" class="psub">Слова и упражнения вернутся сюда сами, когда начнут забываться.</p>
+        <div v-if="repeatAll.later.length" class="pk">
+          <button type="button" class="pkh" :aria-expanded="laterOpen" @click="laterOpen = !laterOpen"><span>Повторю позже · {{ repeatAll.later.length }}</span><span aria-hidden="true">{{ laterOpen ? '▲' : '▼' }}</span></button>
+          <template v-if="laterOpen">
+            <ul><li v-for="(o, k) in repeatAll.later" :key="o.st.id"><button type="button" class="pkw" title="Пройти это упражнение" @click="goLater(k)"><i :style="{ background: kindColor(o.st) }" /><b>{{ o.w || '—' }}</b></button><button type="button" class="pkr" :aria-label="'Вернуть: ' + (o.w || exName(o.st))" @click="later.unpark(laterKey(o))">вернуть</button></li></ul>
+            <button type="button" class="pgo ghost" @click="goLater()">Повторить отложенные</button>
+          </template>
+        </div>
       </div>
       <template v-for="u in units" :key="u.id">
       <section class="un" :class="{ all: u.tasks.length && u.pct === 100, sq: u.look === 'sq' }">
@@ -729,7 +752,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" :item-of="screenItem" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; if (logged($event)) rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" :item-of="screenItem" :can-later="open.id === 'rv-all'" @later="onLater" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; if (logged($event)) rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>
@@ -882,7 +905,12 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
 .rpt-t { display: grid; gap: 3px; min-width: 0 } .rpt-t b { font-size: 16px; font-weight: 900 } .rpt-t p { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--hint); line-height: 1.45 }
 .rec { justify-self: start; font-size: 11px; font-weight: 900; color: #fff; background: #6b3fd1; padding: 2px 9px; border-radius: 8px }
 .rpv { margin: -4px 0 12px } .rpv::before { left: 40px }
-.rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 2px 8px minmax(0, 1fr) fit-content(150px) 4px fit-content(80px) 4px auto auto 2px; column-gap: 8px; row-gap: 4px; align-content: start }
+.rpl { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 2px 8px minmax(0, 1fr) fit-content(150px) 4px fit-content(80px) 4px auto auto 32px 2px; column-gap: 8px; row-gap: 4px; align-content: start }
+.rpl li > .lb { grid-column: 10 } .lb { display: grid; place-items: center; width: 32px; height: 32px; margin: -6px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer } .lb:hover, .lb:focus-visible { background: rgba(255, 255, 255, .28) } .lb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round }
+@media (max-width: 560px) { .pv .rpl .pc, .pv .rpl .a1, .pv .rpl .a2, .pv .rpl .kb { display: none } }          /* на телефоне слово важнее главы и тега: иначе с луной от него оставалось «j…» */
+.pk { display: grid; gap: 4px; padding: 4px 8px 8px; border: 2px dashed rgba(255, 255, 255, .55); border-radius: 14px } .pk ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px } .pk li { display: flex; align-items: center; gap: 6px }
+.pk button:not(.pgo) { border: 0; background: none; color: inherit; font: inherit; cursor: pointer } .pkh { display: flex; justify-content: space-between; min-height: 36px; align-items: center; padding: 0 4px; font-weight: 900 !important; font-size: 14px !important }
+.pkw { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px; text-align: left } .pkw i { flex: none; width: 8px; height: 8px; border-radius: 50% } .pkw b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px } .pkr { flex: none; min-height: 36px; padding: 0 8px; font-size: 12px !important; font-weight: 800 !important; text-decoration: underline; text-underline-offset: 3px }
 .rpl li.pick { cursor: pointer; transition: background .12s } .rpl li.pick:hover, .rpl li.pick:focus-visible { background: rgba(255, 255, 255, .32); outline: none } .rpl li.pick:active { background: rgba(255, 255, 255, .42) }
 .rpl li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 7px 0; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 13px } .rpl i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8fdcff }
 .rpl .ar { width: 14px; height: 14px; vertical-align: -3px; margin: 0; justify-self: center; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; opacity: .8 } .rpl .kb { display: inline-block; justify-self: start; font: inherit; font-size: 11.5px; font-weight: 800; line-height: 1.55; padding: 0 7px; border-radius: 99px; background: rgba(255, 255, 255, .2) }          /* боковые поля строки — две узкие крайние колонки (2px + gap 8px = 10px): у subgrid свой padding «съедает» фиксированную колонку, и кружок наезжал на слово */
