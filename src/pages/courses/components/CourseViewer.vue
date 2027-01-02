@@ -426,8 +426,6 @@ function goLater(k = 0) {
   const order = [...all.slice(k), ...all.slice(0, k)]
   go({ ...repeatAll.value, list: all, steps: sessionOf(order).map((o) => o.st) })
 }
-// «Позже» прямо в упражнении: в кармашек, без оценки
-function onLater(step) { const o = open.value?.list?.find((x) => x.st.id === step.id); if (o) later.park(laterKey(o), step.id) }
 // Фильтр «Повторить сейчас» по виду упражнения (card, kp, …): список, время и кнопка «Повторить» — только по выбранному
 const rvKind = ref(null)
 const rvKinds = computed(() => { const n = {}; for (const o of repeatAll.value.list) n[o.st.kind] = (n[o.st.kind] ?? 0) + 1; return Object.entries(n).map(([k, c]) => ({ k, n: c })) })
@@ -752,7 +750,7 @@ const edit = () => router.push({ name: 'courses', query: { id: props.id } })
             </div>
           </div>
         </template>
-        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" :item-of="screenItem" :can-later="open.id === 'rv-all'" @later="onLater" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; if (logged($event)) rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
+        <LessonPlayer v-if="steps.length" :key="open.id" :start="startAt" :steps="steps" :resolve="resolve" closable close-text="К курсу" :track="!of" :hist="histSnap" :review="of ? null : rvWords" :ck-log="of ? null : ckLog" :mem="screenMem" :item-of="screenItem" @answer="onAnswer" @word="onWord" @passed="onPassed" @step="curStep = $event; if (logged($event)) rlog?.step($event?.id); onStepRes($event)" @done="finish(open, $event)" @close="open = null" />
         <div v-else class="sh">
           <BackButton class="x" to="К курсу (Esc)" @click="open = null" />
           <template v-if="open.type === 'video'"><video v-if="fileOf(open)" class="kr" :src="fileOf(open)" controls autoplay playsinline /><p v-else>Кружок ещё не загружен</p><b>{{ open.title }}</b></template>

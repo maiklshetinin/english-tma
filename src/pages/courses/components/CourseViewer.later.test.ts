@@ -12,7 +12,7 @@ const mountCourse = () => mount(CourseViewer, { props: { id: 'c1' }, global: { p
 const open = async () => { const w = mountCourse(); await flushPromises(); await nextTick(); return w }
 
 describe('«Повторю позже»', () => {
-  it('луна откладывает, «вернуть» возвращает, «Позже» в упражнении — без оценки', async () => {
+  it('луна откладывает, «вернуть» возвращает', async () => {
     localStorage.clear(); localStorage.setItem('tma.courseRail.v1', JSON.stringify(course))
     for (const k in review.items) delete review.items[k]
     let w = await open()
@@ -29,11 +29,6 @@ describe('«Повторю позже»', () => {
     await w.find('.pkr').trigger('click')
     expect(w.find('.pk').exists()).toBe(false)
     expect(w.findAll('.rpl li')).toHaveLength(2)
-    await w.find('.rpv > .pgo').trigger('click'); await nextTick()
-    const lat = document.querySelector<HTMLElement>('.lat')!          // урок во весь экран — вне обёртки
-    lat.click(); await nextTick()
-    expect(Object.keys(JSON.parse(localStorage.getItem('tma.later.c1')!))).toHaveLength(1)
-    expect(Object.values(review.items).every((x: any) => !x.hist.some((h: any) => h.ok !== null))).toBe(true)
     w.unmount()
   })
 })
